@@ -74,17 +74,30 @@ describe('SessionService', () => {
 
   it('prunes sessions of every user that ended before the retention cutoff', async () => {
     session.deleteMany.mockResolvedValue({ count: 3 });
-    const before = Date.now();
-
-    expect(await service.pruneEnded()).toBe(3);
+    // A frozen clock: comparing against the real one fails whenever a
+    // millisecond passes between two Date.now() calls (it did on CI).
+    const now = new Date('2026-12-01T03:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    try {
+      expect(await service.pruneEnded()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
 
     const { where } = session.deleteMany.mock.calls[0][0];
     expect(where).not.toHaveProperty('userId');
-    const cutoff = where.OR[0].revokedAt.lt as Date;
-    expect(where.OR[1].expiresAt.lt).toEqual(cutoff);
-    expect(before - cutoff.getTime()).toBeGreaterThanOrEqual(
-      SESSION_HISTORY_RETENTION_MS,
-    );
+    expect(where.OR).toEqual([
+      {
+        revokedAt: {
+          lt: new Date(now.getTime() - SESSION_HISTORY_RETENTION_MS),
+        },
+      },
+      {
+        expiresAt: {
+          lt: new Date(now.getTime() - SESSION_HISTORY_RETENTION_MS),
+        },
+      },
+    ]);
   });
 
   describe('isActive', () => {
