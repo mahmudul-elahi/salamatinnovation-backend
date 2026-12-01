@@ -13,7 +13,7 @@ npm install
 cp .env.example .env          # then set JWT_SECRET and JWT_REFRESH_SECRET
 docker compose up -d          # PostgreSQL, Redis, MinIO
 npm run db:deploy             # apply migrations
-npm run db:seed               # roles, permissions, demo users
+npm run db:seed               # permissions, super admin, demo roles, branches and users
 npm run start:dev
 ```
 
@@ -21,12 +21,19 @@ npm run start:dev
 - Swagger docs: http://localhost:3000/api/docs (disabled in production unless `SWAGGER_ENABLED=true`)
 - Health: http://localhost:3000/api/health and `/api/health/storage`
 
-Demo accounts created by the seed:
+Accounts created by the seed outside production:
 
-| Email | Password | Role |
-| --- | --- | --- |
-| admin@salamatinnovation.com | Admin@123456 | Administrator (all permissions) |
-| manager@salamatinnovation.com | Manager@123456 | Store Manager |
+| Email | Password | Role | Branches |
+| --- | --- | --- | --- |
+| admin@salamatinnovation.com | Admin@123456 | Super admin (no role, every permission) | all |
+| manager@salamatinnovation.com | Manager@123456 | Store Manager | GUL-01, DHN-01 |
+| cashier@salamatinnovation.com | Cashier@123456 | Cashier | GUL-01 |
+| accountant@salamatinnovation.com | Accountant@123456 | Accountant (reads salaries) | all (`branches:access_all`) |
+| hr@salamatinnovation.com | Hr@1234567 | HR Manager (all employee and salary rights) | all (`branches:access_all`) |
+
+In production (`NODE_ENV=production`) the seed only syncs the permission catalog and creates the super admin from `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (12+ characters) if none exists. The super admin then creates roles, branches and users through the API.
+
+Branches: `GUL-01` Gulshan, `DHN-01` Dhanmondi, `CTG-01` Chattogram.
 
 ## Scripts
 
@@ -51,15 +58,18 @@ src/
   app.setup.ts            HTTP pipeline shared by main.ts and e2e tests (prefix, helmet, CORS, validation, Swagger)
   app.module.ts           root module, global guards / filter / interceptors
   config/env.schema.ts    Zod schema for every environment variable (the only place defaults live)
-  common/                 decorators, guards, filters, interceptors, pagination
+  common/                 constants (permission catalog), authorization, types, decorators, guards, filters, interceptors, pagination
   database/               PrismaService (global)
   infrastructure/
-    redis/                RedisService (ioredis) and Redis-backed rate-limit storage
-    mail/                 MailService (enqueue), BullMQ MailProcessor, SMTP transport, templates
+    redis/                RedisService (ioredis), Redis-backed rate-limit storage and lock store
+    mail/                 MailService (enqueue rendered mail), BullMQ MailProcessor, SMTP transport
     minio/                MinioService
   modules/
-    auth/                 controllers (auth, password, passkey), services (auth, token, password, passkey), JWT strategy
-    users/                UsersService: user lookups, auth-user cache, password/token-version updates
+    auth/                 controllers, services (auth, token, password, passkey, session), JWT strategy, mail templates, jobs
+    users/                UsersService: user lookups and the auth-user cache
+    employees/            employees (account + HR profile), departments, designations
+    roles/                roles CRUD, permission catalog sync
+    branches/             branch CRUD and per-request branch scoping (X-Branch-Id)
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
 test/
@@ -73,9 +83,55 @@ test/
 - **Access token**: short-lived JWT (`JWT_EXPIRES_IN`, default 15m), signed with `JWT_SECRET`.
 - **Refresh token**: JWT signed with a separate `JWT_REFRESH_SECRET`, tracked in Redis by `jti`. Each refresh consumes it and returns a new pair (rotation); reuse is rejected. `POST /api/auth/logout` revokes it.
 - **Revocation**: every token carries the user's `tokenVersion`. Password reset, password change and `POST /api/auth/logout-all` bump it, which invalidates all earlier tokens.
-- **Authorization**: `JwtAuthGuard`, `RolesGuard` and `PermissionsGuard` are global. Use `@Public()`, `@Roles('manager')` and `@RequirePermissions('users:read')` on routes. The `admin` role passes every permission check.
+- **Super admin**: exactly one user, enforced by the database. Has no role, passes every permission check and works in every branch.
+- **Roles**: created at runtime by the super admin (`/api/roles`, `GET /api/permissions` lists what a role can contain) and given to employees with `PATCH /api/employees/:id` (`roleId`). Changes apply on the user's next request. Nobody but the super admin can grant a permission they do not hold.
+- **Authorization**: `JwtAuthGuard`, `PermissionsGuard` and `BranchContextGuard` are global. Use `@Public()` and `@RequirePermissions('employees:read')` on routes; permission names come from `src/common/constants/permissions.constants.ts`. Routes never check roles.
+- **Branches**: one company, several branches. Employees are assigned to branches (`branchIds` on `POST/PATCH /api/employees`); the super admin and the `branches:access_all` permission work in every branch. Clients pick the branch with the `X-Branch-Id` header (a user with exactly one branch gets it by default); a branch the user cannot access is rejected with 403. Handlers read it with `@CurrentBranch()`.
 - **Rate limiting**: 100 requests/min per IP by default, 5/min on login and password-reset endpoints, stored in Redis. Set `TRUST_PROXY=true` behind a reverse proxy.
 - **Password reset**: 6-digit OTP (hashed in Redis, 10 min, 5 attempts, 60 s resend cooldown) -> single-use reset token (15 min).
+
+## Employees
+
+Staff are managed as employees: a sign-in account plus an HR profile.
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/employees` (search, filter by department, designation, role, status, gender) | `employees:read` |
+| `GET /api/employees/:id` | `employees:read` |
+| `POST /api/employees` | `employees:write` |
+| `PATCH /api/employees/:id` (any subset of fields) | `employees:write` |
+| `POST /api/employees/:id/invite` (new set-password link) | `employees:write` |
+| `GET /api/employees/:id/history` (this employee's audit log entries) | `employees:read` |
+| `GET /api/employees?deleted=true`, `POST /api/employees/:id/restore` | `employees:read`, `employees:delete` |
+| `GET /api/employees/me` (your own record, with your salary) | signed in |
+| `DELETE /api/employees/:id` | `employees:delete` |
+| `GET/POST/PATCH/DELETE /api/departments`, `/api/designations`, `/api/work-shifts` | `departments:*`, `designations:*`, `work_shifts:*` |
+| `GET/POST/PATCH/DELETE /api/employee-statuses` (label + code key) | `employee_statuses:*` |
+
+- Fields: name, email, phone, gender (`MALE`, `FEMALE`, `OTHER`), designation, department, employee status, joining date (`YYYY-MM-DD`), base salary (string with up to 2 decimals), optional work shift, account status (`isActive`), role, and assigned shops (branches, optional for users who work in every branch).
+- Work shifts have working hours: `startTime` and `endTime` as 24-hour `HH:mm`, local time at the branch (e.g. `08:00` to `16:00`). An end before the start is an overnight shift (`22:00` to `06:00`); responses add `durationMinutes` and `crossesMidnight`. Assign one to an employee with `workShiftId`.
+- Employee statuses are a managed list with a label and a unique code key (`PERMANENT` and `PROBATION` exist from the start). Departments, designations, statuses and work shifts cannot be deleted while an employee uses them.
+- A new active employee gets an email with a link to `${APP_URL}/set-password?token=...` (valid 7 days, single use). The frontend page posts `{ token, newPassword }` to `POST /api/auth/reset-password`. Until then they cannot sign in; afterwards "Forgot password" works as usual. `POST /api/employees/:id/invite` sends a fresh link.
+- Setting `isActive: false` (account status Inactive) signs the employee out everywhere and blocks sign-in at once; they stay in lists (filter with `isActive`). Nobody can deactivate or delete themselves.
+- Every employee gets an automatic code (`EMP-0001`, ...); search finds it as `EMP-0042` or `42`.
+- Salary is separate: `salaries:read` to see it (it is `null` otherwise) and `salaries:write` to set it. It is optional, so a branch manager can hire someone and HR sets the salary later.
+- Every create, edit, delete and restore of an employee is in the audit log (below); their history shows those entries.
+- Deleting an employee signs them out everywhere and blocks sign-in immediately. Their records are kept, their email stays reserved, and they can be restored (with their old password).
+- You only see and manage employees in your branches, and only those whose permissions you have yourself. On your own record you can change only name, email, phone and gender. The super admin is not an employee.
+
+## Audit log
+
+Every create, change, delete and restore in the app is recorded: roles, branches, employees, departments, designations, employee statuses and work shifts. So are security events:
+
+- sign-ins (`LOGIN`: method, device, session) and refused sign-ins (`LOGIN_FAILED`: wrong password, unknown email, inactive or deleted account, rejected passkey; the caller still only sees a generic message);
+- sign-outs: one session (`LOGOUT`), another device from the session list (`SESSION_REVOKED`), log out everywhere (`LOGOUT_ALL`);
+- passwords: changed, reset, reset code requested, wrong reset code; passkeys added or removed; set-password links sent;
+- requests refused for lack of permission (`ACCESS_DENIED`, HTTP 403) by signed-in users, with the URL and reason.
+
+- Each entry has the record (type, ID and its name at the time), the action, the changed fields with old and new values, who did it, their IP address and browser, and when.
+- `GET /api/audit-logs` (permission `audit_logs:read`, super admin only by default) lists entries newest first, filtered by `entityType`, `entityId`, `action`, `actorId`, `from` and `to`.
+- Salary changes are stored in entries of their own that need `salaries:read` as well.
+- Entries cannot be changed or deleted through the API, and they outlive the records they describe.
 
 ## Response format
 
@@ -92,3 +148,8 @@ Errors are produced by `AllExceptionsFilter`:
 ```
 
 Use `@BypassTransform()` for endpoints that must return a raw body (health checks, file streams).
+
+## Background work
+
+- Email goes through the BullMQ `mail` queue; each feature renders its own templates.
+- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night.
