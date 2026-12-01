@@ -51,6 +51,7 @@ describe('TokenService', () => {
     users = {
       getAuthUser: vi.fn().mockResolvedValue({ ...user, tokenVersion: 0 }),
       findById: vi.fn().mockResolvedValue(user),
+      presentUser: vi.fn(async (u) => ({ ...u, allBranches: false })),
     };
     audit = { record: vi.fn() };
     const config = {

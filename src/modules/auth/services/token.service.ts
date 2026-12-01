@@ -115,7 +115,7 @@ export class TokenService {
         session: sessionId,
       },
     });
-    return withUser(tokens, user);
+    return this.withUser(tokens, user);
   }
 
   /**
@@ -127,7 +127,7 @@ export class TokenService {
     sessionId: string,
   ): Promise<AuthResponseDto> {
     const tokens = await this.issueForSession(user, sessionId);
-    return withUser(tokens, user);
+    return this.withUser(tokens, user);
   }
 
   /** Validates and consumes a refresh token, returning a fresh token pair. */
@@ -186,6 +186,20 @@ export class TokenService {
         before: { device: session.deviceName, session: session.id },
       });
     }
+  }
+
+  private async withUser(
+    { accessToken, refreshToken, tokenType }: TokenPairDto,
+    user: UserWithPermissions,
+  ): Promise<AuthResponseDto> {
+    return {
+      accessToken,
+      refreshToken,
+      tokenType,
+      user: await this.users.presentUser(
+        UsersService.toAuthenticatedUser(user),
+      ),
+    };
   }
 
   private async issueForSession(
@@ -265,16 +279,4 @@ export class TokenService {
     }
     return payload;
   }
-}
-
-function withUser(
-  { accessToken, refreshToken, tokenType }: TokenPairDto,
-  user: UserWithPermissions,
-): AuthResponseDto {
-  return {
-    accessToken,
-    refreshToken,
-    tokenType,
-    user: UsersService.toAuthenticatedUser(user),
-  };
 }

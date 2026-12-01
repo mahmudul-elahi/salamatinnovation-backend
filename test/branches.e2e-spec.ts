@@ -29,7 +29,11 @@ const ACCOUNTS = {
 
 interface LoggedIn {
   token: string;
-  user: { id: string; branches: { id: string; code: string }[] };
+  user: {
+    id: string;
+    branches: { id: string; code: string }[];
+    allBranches: boolean;
+  };
 }
 
 describe('Branches (e2e)', () => {
@@ -92,17 +96,33 @@ describe('Branches (e2e)', () => {
     await app.close();
   });
 
-  it('returns the assigned branches on login and profile', async () => {
+  it('returns the branches each user can work in on login and profile', async () => {
     expect(as.manager.user.branches.map((b) => b.code)).toEqual([
       'DHN-01',
       'GUL-01',
     ]);
+    expect(as.manager.user).toMatchObject({ allBranches: false });
     const me = await http().get('/api/auth/me').set(auth('cashier'));
     expect(data(me).branches.map((b: { code: string }) => b.code)).toEqual([
       'GUL-01',
     ]);
-    // The super admin works everywhere without assignments.
-    expect(as.admin.user.branches).toEqual([]);
+
+    // The super admin and branches:access_all users get every active branch.
+    const active = (
+      await prisma.branch.findMany({
+        where: { isActive: true },
+        orderBy: { code: 'asc' },
+      })
+    ).map((b) => b.code);
+    for (const who of ['admin', 'accountant'] as const) {
+      const profile = data(await http().get('/api/auth/me').set(auth(who)));
+      expect(profile.allBranches).toBe(true);
+      expect(profile.branches.map((b: { code: string }) => b.code)).toEqual(
+        active,
+      );
+    }
+    expect(as.admin.user.allBranches).toBe(true);
+    expect(as.admin.user.branches.length).toBe(active.length);
   });
 
   it('accepts an assigned branch and rejects any other', async () => {

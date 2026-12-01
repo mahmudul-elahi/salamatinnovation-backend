@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { hasPermission } from '../../common/authorization/can-grant.js';
 import { PERMISSIONS } from '../../common/constants/permissions.constants.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
@@ -38,6 +39,12 @@ export type UserWithPermissions = Prisma.UserGetPayload<{
   include: typeof userWithPermissionsInclude;
 }>;
 
+/** The signed-in user as login and /auth/me show it to the client. */
+export interface PresentedUser extends AuthenticatedUser {
+  /** True when the user works in every branch (super admin, branches:access_all). */
+  allBranches: boolean;
+}
+
 /** What the JWT strategy needs per request; cached briefly in Redis. */
 export interface AuthUserRecord extends AuthenticatedUser {
   tokenVersion: number;
@@ -71,6 +78,25 @@ export class UsersService {
         : (user.role?.permissions.map((rp) => rp.permission.name) ?? []),
       branches: user.branches.map((ub) => ub.branch),
     };
+  }
+
+  /**
+   * The user as the client should see them: `branches` lists every branch
+   * they can work in, which for users with access to all branches is every
+   * active branch (their own assignments are empty). Built per response,
+   * not cached, so a new branch shows up at once.
+   */
+  async presentUser(user: AuthenticatedUser): Promise<PresentedUser> {
+    const allBranches = hasPermission(user, 'branches:access_all');
+    if (!allBranches) {
+      return { ...user, allBranches };
+    }
+    const branches = await this.prisma.branch.findMany({
+      where: { isActive: true },
+      select: branchSummarySelect,
+      orderBy: { code: 'asc' },
+    });
+    return { ...user, branches, allBranches };
   }
 
   /** Returns the user only if it exists, is active and is not soft-deleted. */

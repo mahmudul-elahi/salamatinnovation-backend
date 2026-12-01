@@ -46,9 +46,15 @@ export class AuthUserDto {
   @ApiProperty({
     type: [BranchSummaryDto],
     description:
-      'Active branches the user is assigned to. Admins and users with branches:access_all work in every branch.',
+      'Every branch the user can work in: their assigned branches, or every active branch when allBranches is true. Send one as X-Branch-Id.',
   })
   branches!: BranchSummaryDto[];
+
+  @ApiProperty({
+    description:
+      'True for the super admin and users with branches:access_all: they work in every branch, including ones created later.',
+  })
+  allBranches!: boolean;
 }
 
 export class ProfileDto extends AuthUserDto {

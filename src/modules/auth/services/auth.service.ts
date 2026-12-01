@@ -159,7 +159,7 @@ export class AuthService {
     }
 
     return {
-      ...UsersService.toAuthenticatedUser(user),
+      ...(await this.users.presentUser(UsersService.toAuthenticatedUser(user))),
       isActive: user.isActive,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

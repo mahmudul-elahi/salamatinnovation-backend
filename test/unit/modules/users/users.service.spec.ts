@@ -60,4 +60,57 @@ describe('UsersService', () => {
       expect(await service.getAuthUser('user-1')).toBeNull();
     });
   });
+
+  describe('presentUser', () => {
+    const allActive = [
+      { id: 'b1', code: 'CTG-01', name: 'Chattogram' },
+      { id: 'b2', code: 'GUL-01', name: 'Gulshan' },
+    ];
+    let findMany: ReturnType<typeof vi.fn>;
+    let service: UsersService;
+
+    beforeEach(() => {
+      findMany = vi.fn().mockResolvedValue(allActive);
+      service = new UsersService(
+        { branch: { findMany } } as unknown as PrismaService,
+        new FakeRedis().asService(),
+      );
+    });
+
+    it('keeps assigned branches for branch-bound users', async () => {
+      const user = UsersService.toAuthenticatedUser(makeUser());
+      const presented = await service.presentUser(user);
+      expect(presented).toMatchObject({
+        allBranches: false,
+        branches: user.branches,
+      });
+      expect(findMany).not.toHaveBeenCalled();
+    });
+
+    it('lists every active branch for the super admin', async () => {
+      const presented = await service.presentUser(
+        UsersService.toAuthenticatedUser(
+          makeUser({
+            isSuperAdmin: true,
+            roleId: null,
+            role: null,
+            branches: [],
+          }),
+        ),
+      );
+      expect(presented).toMatchObject({
+        allBranches: true,
+        branches: allActive,
+      });
+      expect(findMany.mock.calls[0][0].where).toEqual({ isActive: true });
+    });
+
+    it('lists every active branch for branches:access_all', async () => {
+      const user = {
+        ...UsersService.toAuthenticatedUser(makeUser()),
+        permissions: ['branches:access_all'],
+      };
+      expect((await service.presentUser(user)).branches).toEqual(allActive);
+    });
+  });
 });
