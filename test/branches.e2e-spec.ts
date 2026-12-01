@@ -1,0 +1,247 @@
+import { randomBytes } from 'node:crypto';
+import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { PrismaService } from '../src/database/prisma.service.js';
+import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttler.storage.js';
+
+// Requires the services from docker-compose.yml and a seeded database
+// (`npm run db:seed`): demo branches GUL-01, DHN-01, CTG-01; the manager is
+// assigned to GUL-01 and DHN-01, the cashier to GUL-01.
+
+const ACCOUNTS = {
+  admin: { email: 'admin@salamatinnovation.com', password: 'Admin@123456' },
+  manager: {
+    email: 'manager@salamatinnovation.com',
+    password: 'Manager@123456',
+  },
+  cashier: {
+    email: 'cashier@salamatinnovation.com',
+    password: 'Cashier@123456',
+  },
+  accountant: {
+    email: 'accountant@salamatinnovation.com',
+    password: 'Accountant@123456',
+  },
+};
+
+interface LoggedIn {
+  token: string;
+  user: { id: string; branches: { id: string; code: string }[] };
+}
+
+describe('Branches (e2e)', () => {
+  let app: NestExpressApplication;
+  let prisma: PrismaService;
+  const as: Record<keyof typeof ACCOUNTS, LoggedIn> = {} as never;
+  const branchIds: Record<string, string> = {};
+  // Branches created by this run, removed afterwards.
+  const runPrefix = `E2E${randomBytes(3).toString('hex').toUpperCase()}`;
+
+  const http = () => request(app.getHttpServer());
+  const data = (res: request.Response) => res.body?.data;
+  const auth = (who: keyof typeof ACCOUNTS, branchId?: string) => ({
+    Authorization: `Bearer ${as[who].token}`,
+    ...(branchId ? { 'X-Branch-Id': branchId } : {}),
+  });
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(RedisThrottlerStorage)
+      .useValue({
+        increment: async () => ({
+          totalHits: 1,
+          timeToExpire: 60,
+          isBlocked: false,
+          timeToBlockExpire: 0,
+        }),
+      })
+      .compile();
+
+    app = moduleFixture.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    for (const [who, credentials] of Object.entries(ACCOUNTS)) {
+      const res = await http().post('/api/auth/login').send(credentials);
+      expect(res.status).toBe(200);
+      as[who as keyof typeof ACCOUNTS] = {
+        token: data(res).accessToken,
+        user: data(res).user,
+      };
+    }
+    for (const branch of await prisma.branch.findMany()) {
+      branchIds[branch.code] = branch.id;
+    }
+  });
+
+  afterAll(async () => {
+    // Put the cashier back on the seeded assignment, then drop this run's branches.
+    await http()
+      .patch(`/api/employees/${as.cashier.user.id}`)
+      .set(auth('admin'))
+      .send({ branchIds: [branchIds['GUL-01']] });
+    await prisma.branch.deleteMany({
+      where: { code: { startsWith: runPrefix } },
+    });
+    await app.close();
+  });
+
+  it('returns the assigned branches on login and profile', async () => {
+    expect(as.manager.user.branches.map((b) => b.code)).toEqual([
+      'DHN-01',
+      'GUL-01',
+    ]);
+    const me = await http().get('/api/auth/me').set(auth('cashier'));
+    expect(data(me).branches.map((b: { code: string }) => b.code)).toEqual([
+      'GUL-01',
+    ]);
+    // The super admin works everywhere without assignments.
+    expect(as.admin.user.branches).toEqual([]);
+  });
+
+  it('accepts an assigned branch and rejects any other', async () => {
+    const ok = await http()
+      .get('/api/auth/me')
+      .set(auth('manager', branchIds['DHN-01']));
+    expect(ok.status).toBe(200);
+
+    const denied = await http()
+      .get('/api/auth/me')
+      .set(auth('manager', branchIds['CTG-01']));
+    expect(denied.status).toBe(403);
+
+    const malformed = await http()
+      .get('/api/auth/me')
+      .set(auth('manager', 'GUL-01'));
+    expect(malformed.status).toBe(400);
+  });
+
+  it('lets the super admin and branches:access_all users select any branch', async () => {
+    for (const who of ['admin', 'accountant'] as const) {
+      const res = await http()
+        .get('/api/auth/me')
+        .set(auth(who, branchIds['CTG-01']));
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it('enforces branch permissions', async () => {
+    const list = await http().get('/api/branches').set(auth('manager'));
+    expect(list.status).toBe(200);
+    expect(data(list).meta.total).toBeGreaterThanOrEqual(3);
+
+    expect(
+      (await http().get('/api/branches').set(auth('cashier'))).status,
+    ).toBe(403);
+    expect(
+      (
+        await http()
+          .post('/api/branches')
+          .set(auth('manager'))
+          .send({ code: `${runPrefix}-X`, name: 'X', timezone: 'Asia/Dhaka' })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('validates list sorting', async () => {
+    const res = await http()
+      .get('/api/branches?sortBy=password')
+      .set(auth('admin'));
+    expect(res.status).toBe(400);
+
+    const byName = await http()
+      .get('/api/branches?sortBy=name&sortOrder=asc&limit=100')
+      .set(auth('admin'));
+    const names = data(byName).items.map((b: { name: string }) => b.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  describe('lifecycle', () => {
+    let branchId: string;
+    const code = `${runPrefix}-01`;
+
+    it('creates a branch with a normalized code', async () => {
+      const res = await http()
+        .post('/api/branches')
+        .set(auth('admin'))
+        .send({
+          code: ` ${code.toLowerCase()} `,
+          name: 'Test Branch',
+          timezone: 'Asia/Dhaka',
+        });
+      expect(res.status).toBe(201);
+      expect(data(res)).toMatchObject({ code, isActive: true });
+      branchId = data(res).id;
+    });
+
+    it('rejects a duplicate code and an invalid time zone', async () => {
+      const duplicate = await http()
+        .post('/api/branches')
+        .set(auth('admin'))
+        .send({ code, name: 'Again', timezone: 'Asia/Dhaka' });
+      expect(duplicate.status).toBe(409);
+
+      const badZone = await http()
+        .post('/api/branches')
+        .set(auth('admin'))
+        .send({ code: `${runPrefix}-02`, name: 'Z', timezone: 'Mars/Base' });
+      expect(badZone.status).toBe(400);
+    });
+
+    it('assigns a user, who can then work in the branch', async () => {
+      const res = await http()
+        .patch(`/api/employees/${as.cashier.user.id}`)
+        .set(auth('admin'))
+        .send({ branchIds: [branchIds['GUL-01'], branchId] });
+      expect(res.status).toBe(200);
+      expect(data(res).branches).toHaveLength(2);
+
+      // Takes effect immediately, on the same access token.
+      const me = await http()
+        .get('/api/auth/me')
+        .set(auth('cashier', branchId));
+      expect(me.status).toBe(200);
+      expect(data(me).branches).toHaveLength(2);
+    });
+
+    it('cuts off access as soon as the branch is deactivated', async () => {
+      const res = await http()
+        .patch(`/api/branches/${branchId}`)
+        .set(auth('admin'))
+        .send({ isActive: false });
+      expect(res.status).toBe(200);
+      expect(data(res).isActive).toBe(false);
+
+      expect(
+        (await http().get('/api/auth/me').set(auth('cashier', branchId)))
+          .status,
+      ).toBe(403);
+      expect(
+        (await http().get('/api/auth/me').set(auth('admin', branchId))).status,
+      ).toBe(403);
+    });
+
+    it('refuses to assign an inactive branch', async () => {
+      const res = await http()
+        .patch(`/api/employees/${as.cashier.user.id}`)
+        .set(auth('admin'))
+        .send({ branchIds: [branchId] });
+      expect(res.status).toBe(400);
+    });
+
+    it('requires employees:write to change assignments', async () => {
+      // The accountant can read employees but not edit them.
+      const res = await http()
+        .patch(`/api/employees/${as.cashier.user.id}`)
+        .set(auth('accountant'))
+        .send({ branchIds: [branchIds['GUL-01']] });
+      expect(res.status).toBe(403);
+    });
+  });
+});

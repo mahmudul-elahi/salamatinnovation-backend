@@ -1,0 +1,38 @@
+// Branches (store locations) of the company, and which users work in which.
+// Branch-scoped models (inventory, sales, cash drawers) carry an indexed
+// `branchId` that references Branch.
+
+/// A store location. Branches are deactivated, never deleted, because
+/// branch-scoped records keep referencing them.
+model Branch {
+  id        String       @id @default(uuid())
+  /// Short unique code shown on receipts and reports, e.g. "GUL-01".
+  code      String       @unique
+  name      String
+  address   String?
+  phone     String?
+  email     String?
+  /// IANA time zone used to show local times, e.g. "Asia/Dhaka".
+  timezone  String
+  isActive  Boolean      @default(true)
+  users     UserBranch[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([isActive])
+  @@map("branches")
+}
+
+/// A user's assignment to a branch. Users with the admin role or the
+/// `branches:access_all` permission work in every branch without one.
+model UserBranch {
+  userId    String
+  branchId  String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, branchId])
+  @@index([branchId])
+  @@map("user_branches")
+}
