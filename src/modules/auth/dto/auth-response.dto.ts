@@ -7,13 +7,6 @@ export class MessageResponseDto {
 }
 
 export class UserRoleDto {
-  @ApiPropertyOptional({
-    type: String,
-    nullable: true,
-    description: 'Null for the super admin, who has no role record',
-  })
-  id!: string | null;
-
   @ApiProperty({
     example: 'Store Manager',
     description: '"Super Admin" for the super admin',
@@ -42,7 +35,7 @@ export class AuthUserDto {
   @ApiProperty({
     type: UserRoleDto,
     description:
-      'Always set. For the super admin: { id: null, name: "Super Admin", isSuperAdmin: true }.',
+      'Always set. For the super admin: { name: "Super Admin", isSuperAdmin: true }. Decide what to show from permissions, not from the role.',
   })
   role!: UserRoleDto;
 

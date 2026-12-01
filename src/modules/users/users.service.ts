@@ -45,10 +45,11 @@ export interface PresentedUser extends Omit<
   'isSuperAdmin' | 'role'
 > {
   /**
-   * Always an object, so clients can show `role.name` for everyone. The super
-   * admin has no role record: `id` is null and `isSuperAdmin` is true.
+   * Always an object, so clients can show `role.name` for everyone. No id:
+   * clients decide by `permissions`, never by which role someone has (the
+   * employee endpoints carry role ids where a form needs them).
    */
-  role: { id: string | null; name: string; isSuperAdmin: boolean };
+  role: { name: string; isSuperAdmin: boolean };
   /** True when the user works in every branch (super admin, branches:access_all). */
   allBranches: boolean;
 }
@@ -100,8 +101,8 @@ export class UsersService {
   async presentUser(user: AuthenticatedUser): Promise<PresentedUser> {
     const { isSuperAdmin, role, ...rest } = user;
     const presentedRole = isSuperAdmin
-      ? { id: null, name: SUPER_ADMIN_ROLE_NAME, isSuperAdmin: true }
-      : { id: role?.id ?? null, name: role?.name ?? '', isSuperAdmin: false };
+      ? { name: SUPER_ADMIN_ROLE_NAME, isSuperAdmin: true }
+      : { name: role?.name ?? '', isSuperAdmin: false };
 
     const allBranches = hasPermission(user, 'branches:access_all');
     const branches = allBranches

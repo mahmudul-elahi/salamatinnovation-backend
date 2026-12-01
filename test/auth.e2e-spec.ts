@@ -91,7 +91,6 @@ describe('Authentication (e2e)', () => {
       expect(data.user.email).toBe(ADMIN.email);
       // The seeded admin is the one super admin: no role record behind it.
       expect(data.user.role).toEqual({
-        id: null,
         name: 'Super Admin',
         isSuperAdmin: true,
       });

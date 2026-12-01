@@ -97,7 +97,6 @@ describe('Roles and the super admin (e2e)', () => {
     it('has no role and every permission', async () => {
       const profile = await me('superAdmin');
       expect(profile.role).toEqual({
-        id: null,
         name: 'Super Admin',
         isSuperAdmin: true,
       });
@@ -105,8 +104,7 @@ describe('Roles and the super admin (e2e)', () => {
     });
 
     it('is the only one: other users are not super admins', async () => {
-      expect((await me('manager')).role).toMatchObject({
-        id: expect.any(String),
+      expect((await me('manager')).role).toEqual({
         name: 'Store Manager',
         isSuperAdmin: false,
       });

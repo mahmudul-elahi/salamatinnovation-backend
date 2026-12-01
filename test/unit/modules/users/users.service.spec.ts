@@ -83,7 +83,7 @@ describe('UsersService', () => {
       expect(presented).toMatchObject({
         allBranches: false,
         branches: user.branches,
-        role: { id: 'role-1', name: 'Store Manager', isSuperAdmin: false },
+        role: { name: 'Store Manager', isSuperAdmin: false },
       });
       expect(presented).not.toHaveProperty('isSuperAdmin');
       expect(findMany).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe('UsersService', () => {
       expect(presented).toMatchObject({
         allBranches: true,
         branches: allActive,
-        role: { id: null, name: 'Super Admin', isSuperAdmin: true },
+        role: { name: 'Super Admin', isSuperAdmin: true },
       });
       expect(findMany.mock.calls[0][0].where).toEqual({ isActive: true });
     });
