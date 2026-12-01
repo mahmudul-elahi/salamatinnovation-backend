@@ -32,7 +32,7 @@ interface LoggedIn {
   user: {
     id: string;
     branches: { id: string; code: string }[];
-    allBranches: boolean;
+    permissions: string[];
   };
 }
 
@@ -101,7 +101,7 @@ describe('Branches (e2e)', () => {
       'DHN-01',
       'GUL-01',
     ]);
-    expect(as.manager.user).toMatchObject({ allBranches: false });
+    expect(as.manager.user.permissions).not.toContain('branches:access_all');
     const me = await http().get('/api/auth/me').set(auth('cashier'));
     expect(data(me).branches.map((b: { code: string }) => b.code)).toEqual([
       'GUL-01',
@@ -116,13 +116,13 @@ describe('Branches (e2e)', () => {
     ).map((b) => b.code);
     for (const who of ['admin', 'accountant'] as const) {
       const profile = data(await http().get('/api/auth/me').set(auth(who)));
-      expect(profile.allBranches).toBe(true);
+      expect(profile.permissions).toContain('branches:access_all');
       expect(profile.branches.map((b: { code: string }) => b.code)).toEqual(
         active,
       );
     }
-    expect(as.admin.user.allBranches).toBe(true);
     expect(as.admin.user.branches.length).toBe(active.length);
+    expect(as.admin.user).not.toHaveProperty('allBranches');
   });
 
   it('accepts an assigned branch and rejects any other', async () => {

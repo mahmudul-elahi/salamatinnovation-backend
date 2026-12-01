@@ -50,8 +50,6 @@ export interface PresentedUser extends Omit<
    * employee endpoints carry role ids where a form needs them).
    */
   role: { name: string; isSuperAdmin: boolean };
-  /** True when the user works in every branch (super admin, branches:access_all). */
-  allBranches: boolean;
 }
 
 /** How the super admin's role reads in responses. */
@@ -104,15 +102,16 @@ export class UsersService {
       ? { name: SUPER_ADMIN_ROLE_NAME, isSuperAdmin: true }
       : { name: role?.name ?? '', isSuperAdmin: false };
 
-    const allBranches = hasPermission(user, 'branches:access_all');
-    const branches = allBranches
+    // Users who work everywhere get every active branch; whether that is the
+    // case is in their permissions (branches:access_all), so no extra flag.
+    const branches = hasPermission(user, 'branches:access_all')
       ? await this.prisma.branch.findMany({
           where: { isActive: true },
           select: branchSummarySelect,
           orderBy: { code: 'asc' },
         })
       : user.branches;
-    return { ...rest, role: presentedRole, branches, allBranches };
+    return { ...rest, role: presentedRole, branches };
   }
 
   /** Returns the user only if it exists, is active and is not soft-deleted. */

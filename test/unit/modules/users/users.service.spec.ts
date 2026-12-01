@@ -81,7 +81,6 @@ describe('UsersService', () => {
       const user = UsersService.toAuthenticatedUser(makeUser());
       const presented = await service.presentUser(user);
       expect(presented).toMatchObject({
-        allBranches: false,
         branches: user.branches,
         role: { name: 'Store Manager', isSuperAdmin: false },
       });
@@ -101,7 +100,6 @@ describe('UsersService', () => {
         ),
       );
       expect(presented).toMatchObject({
-        allBranches: true,
         branches: allActive,
         role: { name: 'Super Admin', isSuperAdmin: true },
       });
