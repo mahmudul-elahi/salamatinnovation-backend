@@ -1,0 +1,87 @@
+// Employees: the HR profile of a staff account, plus the departments and
+// designations it refers to. Accounts are created and deleted through the
+// employees API; every user except the super admin has an Employee row.
+
+model Employee {
+  /// Same id as the user account (one profile per account).
+  userId        String         @id
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Sequential number behind the employee code: 1 is shown as EMP-0001.
+  employeeNo    Int            @unique @default(autoincrement())
+  gender        Gender
+  statusId      String
+  status        EmployeeStatus @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  joiningDate   DateTime       @db.Date
+  /// Monthly base salary; null until someone with salaries:write sets it.
+  salary        Decimal?       @db.Decimal(15, 4)
+  designationId String
+  designation   Designation    @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  departmentId  String
+  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  workShiftId   String?
+  workShift     WorkShift?     @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([designationId])
+  @@index([departmentId])
+  @@index([statusId])
+  @@index([workShiftId])
+  @@map("employees")
+}
+
+/// e.g. Sales, Accounts. Cannot be deleted while employees are in it.
+model Department {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  employees   Employee[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("departments")
+}
+
+/// Job title, e.g. Cashier, Store Manager. Cannot be deleted while in use.
+model Designation {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  employees   Employee[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("designations")
+}
+
+/// Employment status, e.g. Probation (PROBATION), Permanent (PERMANENT).
+/// Cannot be deleted while in use.
+model EmployeeStatus {
+  id        String     @id @default(uuid())
+  label     String     @unique
+  /// Stable key for integrations and reports, e.g. "PROBATION".
+  code      String     @unique
+  employees Employee[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("employee_statuses")
+}
+
+/// Work shift with its working hours, e.g. Morning 08:00-16:00. Times are
+/// wall-clock times at the employee's branch (Branch.timezone), not UTC. An
+/// end before the start means the shift ends the next day (22:00-06:00).
+/// Optional on an employee; cannot be deleted while in use.
+model WorkShift {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  /// Time of day only; the date part is unused.
+  startTime   DateTime   @db.Time(0)
+  endTime     DateTime   @db.Time(0)
+  description String?
+  employees   Employee[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("work_shifts")
+}
