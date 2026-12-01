@@ -68,16 +68,20 @@ jobs:
           node-version: 24
           cache: npm
       # Service containers cannot take a command, and MinIO needs `server /data`.
+      # The image runs as user "minio" but never creates /data for it, so the
+      # volume Docker makes there is root-owned: run as root, as compose does.
       - name: Start MinIO
         run: |
-          docker run -d --name minio -p 9000:9000 \
+          docker run -d --name minio --user root -p 9000:9000 \
             -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
             alpine/minio:latest-release server /data
           for i in $(seq 1 30); do
             curl -sf http://localhost:9000/minio/health/live && exit 0
             sleep 2
           done
-          echo "[ERROR] MinIO did not become ready" && exit 1
+          echo "[ERROR] MinIO did not become ready"
+          docker logs minio
+          exit 1
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy

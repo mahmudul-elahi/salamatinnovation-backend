@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import sharp from 'sharp';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/database/prisma.service.js';
@@ -443,6 +444,161 @@ describe('Employees (e2e)', () => {
       expect(superAdmin.status).toBe(404);
     });
 
+    describe('profile photo', () => {
+      // A real phone-like photo: 3000x2000 JPEG with camera and GPS metadata.
+      let cameraPhoto: Buffer;
+      const asEmployee = () => ({ Authorization: `Bearer ${employeeToken}` });
+      const download = async (url: string) => {
+        const res = await fetch(url);
+        return {
+          status: res.status,
+          type: res.headers.get('content-type'),
+          body: Buffer.from(await res.arrayBuffer()),
+        };
+      };
+
+      beforeAll(async () => {
+        cameraPhoto = await sharp({
+          create: {
+            width: 3000,
+            height: 2000,
+            channels: 3,
+            background: '#3366cc',
+          },
+        })
+          .withMetadata({
+            exif: {
+              IFD0: { Make: 'Phone', Model: 'Camera' },
+              IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '23/1 48/1 0/1' },
+            },
+          })
+          .jpeg()
+          .toBuffer();
+      });
+
+      it('is uploaded by the employee, stored small, as WebP, without GPS', async () => {
+        const res = await http()
+          .put('/api/employees/me/photo')
+          .set(asEmployee())
+          .attach('photo', cameraPhoto, {
+            filename: 'IMG_0001.jpg',
+            contentType: 'image/jpeg',
+          });
+        expect(res.status).toBe(200);
+
+        const photo = await download(data(res).photoUrl);
+        const thumb = await download(data(res).photoThumbUrl);
+        expect([photo.status, thumb.status]).toEqual([200, 200]);
+        expect([photo.type, thumb.type]).toEqual(['image/webp', 'image/webp']);
+
+        const photoMeta = await sharp(photo.body).metadata();
+        const thumbMeta = await sharp(thumb.body).metadata();
+        expect([photoMeta.width, photoMeta.height]).toEqual([512, 512]);
+        expect([thumbMeta.width, thumbMeta.height]).toEqual([128, 128]);
+        expect(photoMeta.exif).toBeUndefined();
+        // Far smaller than the upload.
+        expect(photo.body.length).toBeLessThan(cameraPhoto.length / 5);
+      });
+
+      it('is replaced through the edit route, and the old files are deleted', async () => {
+        const before = data(
+          await http().get(`/api/employees/${employeeId}`).set(auth('hr')),
+        );
+
+        // Same edit route, as multipart/form-data with the new photo.
+        const res = await http()
+          .patch(`/api/employees/${employeeId}`)
+          .set(auth('hr'))
+          .field('phone', '+8801799999999')
+          .attach('photo', cameraPhoto, {
+            filename: 'new.jpg',
+            contentType: 'image/jpeg',
+          });
+        expect(res.status).toBe(200);
+        expect(data(res).photoUrl).toMatch(/\.webp\?/);
+        expect(data(res).phone).toBe('+8801799999999');
+        expect((await download(before.photoUrl)).status).toBe(404);
+        expect((await download(before.photoThumbUrl)).status).toBe(404);
+      });
+
+      it('rejects fakes, missing files and files over 10 MB', async () => {
+        const fake = await http()
+          .put('/api/employees/me/photo')
+          .set(asEmployee())
+          .attach('photo', Buffer.from('<svg onload="alert(1)"/>'), {
+            filename: 'evil.png',
+            contentType: 'image/png',
+          });
+        expect(fake.status).toBe(400);
+
+        // A JPEG header followed by garbage: decoding fails.
+        const corrupt = await http()
+          .put('/api/employees/me/photo')
+          .set(asEmployee())
+          .attach(
+            'photo',
+            Buffer.concat([
+              Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+              Buffer.alloc(64),
+            ]),
+            { filename: 'broken.jpg', contentType: 'image/jpeg' },
+          );
+        expect(corrupt.status).toBe(400);
+
+        const missing = await http()
+          .put('/api/employees/me/photo')
+          .set(asEmployee())
+          .field('nothing', 'here');
+        expect(missing.status).toBe(400);
+
+        const huge = await http()
+          .put('/api/employees/me/photo')
+          .set(asEmployee())
+          .attach(
+            'photo',
+            Buffer.concat([cameraPhoto, Buffer.alloc(10 * 1024 * 1024)]),
+            { filename: 'big.jpg', contentType: 'image/jpeg' },
+          );
+        expect(huge.status).toBe(413);
+      });
+
+      it('needs employees:write for someone else, and is audited', async () => {
+        const accountant = await http()
+          .patch(`/api/employees/${employeeId}`)
+          .set(auth('accountant'))
+          .attach('photo', cameraPhoto, {
+            filename: 'x.jpg',
+            contentType: 'image/jpeg',
+          });
+        expect(accountant.status).toBe(403);
+
+        const history = data(
+          await http()
+            .get(`/api/employees/${employeeId}/history?limit=100`)
+            .set(auth('hr')),
+        ).items as { changes: { field: string }[] }[];
+        const photoChanges = history.flatMap((e) =>
+          e.changes.filter((c) => c.field === 'photo'),
+        );
+        expect(photoChanges.length).toBeGreaterThanOrEqual(2);
+      });
+
+      it('is removed, files included', async () => {
+        const before = data(
+          await http().get(`/api/employees/${employeeId}`).set(auth('hr')),
+        );
+        const res = await http()
+          .delete('/api/employees/me/photo')
+          .set(asEmployee());
+        expect(res.status).toBe(200);
+        expect(data(res)).toMatchObject({
+          photoUrl: null,
+          photoThumbUrl: null,
+        });
+        expect((await download(before.photoThumbUrl)).status).toBe(404);
+      });
+    });
+
     it('blocks the department from being deleted while in use', async () => {
       const res = await http()
         .delete(`/api/departments/${ids.department}`)
@@ -808,6 +964,86 @@ describe('Employees (e2e)', () => {
       workShift: null,
       salary: null,
     });
+  });
+
+  it('creates an employee from multipart/form-data with a photo, in one request', async () => {
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    // Everything a browser FormData sends is text.
+    const res = await http()
+      .post('/api/employees')
+      .set(auth('superAdmin'))
+      .field('name', 'E2E form')
+      .field('email', emailFor('form'))
+      .field('phone', '')
+      .field('gender', 'MALE')
+      .field('designationId', ids.designation)
+      .field('departmentId', ids.department)
+      .field('statusId', ids.status['PERMANENT'])
+      .field('workShiftId', ids.workShift)
+      .field('joiningDate', '2026-11-15')
+      .field('salary', '30000.50')
+      .field('isActive', 'false')
+      .field('roleId', ids.role['Cashier'])
+      .field('branchIds', ids.branch['GUL-01'])
+      .field('branchIds', ids.branch['DHN-01'])
+      .attach('photo', PNG, { filename: 'form.png', contentType: 'image/png' });
+    expect(res.status).toBe(201);
+    expect(data(res)).toMatchObject({
+      name: 'E2E form',
+      phone: null,
+      isActive: false,
+      salary: '30000.50',
+      workShift: { id: ids.workShift },
+      branches: [{ code: 'DHN-01' }, { code: 'GUL-01' }],
+    });
+    expect((await fetch(data(res).photoUrl)).status).toBe(200);
+    const id = data(res).id as string;
+
+    // branchIds[] and a JSON array work too; an empty workShiftId clears it;
+    // removePhoto=true removes the photo.
+    const edited = await http()
+      .patch(`/api/employees/${id}`)
+      .set(auth('superAdmin'))
+      .field('branchIds[]', ids.branch['CTG-01'])
+      .field('workShiftId', '')
+      .field('removePhoto', 'true');
+    expect(edited.status).toBe(200);
+    expect(data(edited)).toMatchObject({
+      branches: [{ code: 'CTG-01' }],
+      workShift: null,
+      photoUrl: null,
+    });
+
+    const json = await http()
+      .patch(`/api/employees/${id}`)
+      .set(auth('superAdmin'))
+      .field('branchIds', JSON.stringify([ids.branch['GUL-01']]));
+    expect(data(json).branches).toEqual([
+      expect.objectContaining({ code: 'GUL-01' }),
+    ]);
+
+    // An empty salary field is ignored: it does not clear the salary, and a
+    // user without salaries:write is not refused for it.
+    const manager = await http()
+      .patch(`/api/employees/${id}`)
+      .set(auth('manager'))
+      .field('salary', '')
+      .field('name', 'E2E form 2');
+    expect(manager.status).toBe(200);
+    const after = data(
+      await http().get(`/api/employees/${id}`).set(auth('hr')),
+    );
+    expect(after).toMatchObject({ name: 'E2E form 2', salary: '30000.50' });
+
+    const both = await http()
+      .patch(`/api/employees/${id}`)
+      .set(auth('superAdmin'))
+      .field('removePhoto', 'true')
+      .attach('photo', PNG, { filename: 'x.png', contentType: 'image/png' });
+    expect(both.status).toBe(400);
   });
 
   it('validates the form', async () => {

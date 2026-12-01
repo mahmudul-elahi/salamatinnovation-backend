@@ -20,6 +20,11 @@ model Employee {
   department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   workShiftId   String?
   workShift     WorkShift?     @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
+  /// Object key of the profile photo in the storage bucket (MinIO); the API
+  /// hands out short-lived links to it, never the key's bucket publicly.
+  photoKey      String?
+  /// Object key of the 128x128 thumbnail of the same photo, for lists.
+  photoThumbKey String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 

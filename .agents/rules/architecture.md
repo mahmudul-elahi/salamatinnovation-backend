@@ -22,8 +22,9 @@
 - `src/config/`: `env.schema.ts` - Zod schema validating every environment variable; the only place defaults live. Inject `ConfigService<Env, true>` and read values with `config.get('KEY', { infer: true })`. Never read `process.env` in services.
 - `src/database/`: Global database access via `PrismaModule` and `PrismaService`.
 - `src/infrastructure/`: Low-level third-party infrastructure integrations:
-  - `minio/`: S3-compatible object storage service for product images, documents, and attachments (`MinioService`, `MinioModule`).
+  - `minio/`: S3-compatible object storage service for product images, documents, and attachments (`MinioService`, `MinioModule`). The bucket is private: store the object key on the record and return short-lived presigned links (`getPresignedUrl`), never public URLs. Uploads use `FileInterceptor` with a size limit, and file types are checked from the bytes, not the client's name or MIME type (see `employees/image-type.ts`).
   - `redis/`: `RedisService` (ioredis client with atomic helpers: `consume`, `increment`, `setIfAbsent`), `RedisThrottlerStorage`, and `RedisLockStore` (the `@nestjs/locks` store). Use `CACHE_MANAGER` for plain read-through caching.
+  - `images/`: `squareWebp()` (sharp): decodes an upload, checks its real format and pixel count (decompression bombs), turns it upright, strips metadata (GPS) and produces square WebP sizes. Process every user-uploaded image through it before storing; never store the original.
   - `mail/`: Generic delivery only. `MailService.send(to, renderedMail, { sensitive })` enqueues on the BullMQ `mail` queue; `MailProcessor` delivers it via `MailTransportService`. Infrastructure knows no individual emails: each feature owns its templates (e.g. `modules/auth/mail/`), renders them, and escapes user input with `escapeHtml()`. Pass `sensitive: true` for mail that contains a secret (OTP, reset link).
 - `src/modules/`: High-level domain and business feature modules (`auth/`, `users/`, `employees/`, `roles/`, `branches/`, `health/`, later `inventory/`, `sales/`).
   - Split large features into `controllers/`, `services/`, `dto/` (request DTOs and Swagger response DTOs), `strategies/`, `mail/` (the feature's email templates), `jobs/` (scheduled jobs).
@@ -95,6 +96,7 @@ MinIO provides high-performance, S3-compatible object storage for file uploads, 
 docker run -d \
   --name salamat-minio \
   --restart unless-stopped \
+  --user root \
   -p 9000:9000 \
   -p 9001:9001 \
   -e MINIO_ROOT_USER=minioadmin \
@@ -110,6 +112,7 @@ services:
     image: alpine/minio:latest-release
     container_name: salamat-minio
     restart: unless-stopped
+    user: root # the image does not create /data for its own "minio" user
     ports:
       - "9000:9000"
       - "9001:9001"

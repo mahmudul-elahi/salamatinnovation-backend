@@ -53,12 +53,23 @@ export function employeeLabel(row: EmployeeRow): string {
 
 export function toEmployeeDto(
   row: EmployeeRow,
-  { showSalary }: { showSalary: boolean },
+  {
+    showSalary,
+    photoUrl,
+    photoThumbUrl,
+  }: {
+    showSalary: boolean;
+    /** Short-lived links made by the caller from `photoKey`/`photoThumbKey`. */
+    photoUrl: string | null;
+    photoThumbUrl: string | null;
+  },
 ): EmployeeDto {
   return {
     id: row.userId,
     code: formatEmployeeCode(row.employeeNo),
     name: row.user.name,
+    photoUrl,
+    photoThumbUrl,
     email: row.user.email,
     phone: row.user.phone,
     gender: row.gender,
@@ -98,6 +109,7 @@ export const TRACKED_FIELDS = [
   'salary',
   'accountStatus',
   'branches',
+  'photo',
 ] as const;
 
 export type TrackedField = (typeof TRACKED_FIELDS)[number];
@@ -129,5 +141,7 @@ export function snapshotEmployee(row: EmployeeRow): EmployeeSnapshot {
         .map((ub) => ub.branch.code)
         .sort()
         .join(', ') || null,
+    // The file name; each upload gets a new one.
+    photo: row.photoKey?.split('/').pop() ?? null,
   };
 }

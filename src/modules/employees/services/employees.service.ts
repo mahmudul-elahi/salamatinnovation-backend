@@ -1,9 +1,10 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -22,6 +23,10 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import type { Env } from '../../../config/env.schema.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { MailService } from '../../../infrastructure/mail/mail.service.js';
+import {
+  type FileToUpload,
+  MinioService,
+} from '../../../infrastructure/minio/minio.service.js';
 import { PASSWORD_SETUP_TOKEN_TTL_MS } from '../../auth/auth.constants.js';
 import { PasswordService } from '../../auth/services/password.service.js';
 import { SessionService } from '../../auth/services/session.service.js';
@@ -46,6 +51,15 @@ import {
   type EmployeeRow,
 } from '../employee-row.js';
 import { renderEmployeeInvite } from '../mail/employee-invite.mail.js';
+import {
+  InvalidImageError,
+  squareWebp,
+} from '../../../infrastructure/images/image-processor.js';
+import {
+  PHOTO_FORMATS,
+  PHOTO_SIZE,
+  PHOTO_THUMB_SIZE,
+} from '../photo.constants.js';
 
 /** The lookups an employee refers to; undefined means "not being set". */
 interface EmployeeReferences {
@@ -56,9 +70,24 @@ interface EmployeeReferences {
 }
 
 /** On their own record, people may change only their contact details. */
-const SELF_EDITABLE_FIELDS = new Set(['name', 'email', 'phone', 'gender']);
+const SELF_EDITABLE_FIELDS = new Set([
+  'name',
+  'email',
+  'phone',
+  'gender',
+  'removePhoto',
+]);
 
 type AccountState = 'active' | 'deleted' | 'any';
+
+/** The stored files of one photo upload. */
+interface StoredPhoto {
+  photoKey: string;
+  photoThumbKey: string;
+}
+
+/** How long a photo link in a response stays valid. */
+const PHOTO_URL_TTL_SECONDS = 60 * 60;
 
 /** Salary changes are audited in entries only salary readers see. */
 const SENSITIVE = { salary: 'salaries:read' } as const;
@@ -81,6 +110,7 @@ const SENSITIVE = { salary: 'salaries:read' } as const;
  */
 @Injectable()
 export class EmployeesService {
+  private readonly logger = new Logger(EmployeesService.name);
   private readonly appUrl: string;
 
   constructor(
@@ -90,6 +120,7 @@ export class EmployeesService {
     private readonly sessions: SessionService,
     private readonly mail: MailService,
     private readonly audit: AuditService,
+    private readonly storage: MinioService,
     config: ConfigService<Env, true>,
   ) {
     this.appUrl = config.get('APP_URL', { infer: true }).replace(/\/+$/, '');
@@ -129,7 +160,7 @@ export class EmployeesService {
     ]);
     const showSalary = hasPermission(actor, 'salaries:read');
     return createPaginatedResult(
-      rows.map((row) => toEmployeeDto(row, { showSalary })),
+      await Promise.all(rows.map((row) => this.toDto(row, showSalary))),
       total,
       query.page,
       query.limit,
@@ -141,31 +172,35 @@ export class EmployeesService {
     scope: BranchScope,
     id: string,
   ): Promise<EmployeeDto> {
-    return toEmployeeDto(await this.load(scope, id), {
-      showSalary: hasPermission(actor, 'salaries:read'),
-    });
+    return this.toDto(
+      await this.load(scope, id),
+      hasPermission(actor, 'salaries:read'),
+    );
   }
 
   /** The signed-in person's own record, salary included. */
   async findOwn(actor: AuthenticatedUser): Promise<EmployeeDto> {
-    const row = await this.prisma.employee.findFirst({
-      where: { userId: actor.id, user: { deletedAt: null } },
-      include: employeeInclude,
-    });
-    if (!row) {
-      throw new NotFoundException('You do not have an employee profile.');
-    }
-    return toEmployeeDto(row, { showSalary: true });
+    return this.toDto(await this.loadOwn(actor), true);
+  }
+
+  /** Your own photo: needs no permission. */
+  async setOwnPhoto(
+    actor: AuthenticatedUser,
+    file: FileToUpload | null,
+  ): Promise<EmployeeDto> {
+    return this.replacePhoto(actor, await this.loadOwn(actor), file);
   }
 
   /**
-   * Creates the account and profile, then (if the account is active) emails
-   * a link to set the password. Nobody can sign in to it until then.
+   * Creates the account and profile, with an optional photo, then (if the
+   * account is active) emails a link to set the password. Nobody can sign in
+   * to it until then.
    */
   async create(
     actor: AuthenticatedUser,
     scope: BranchScope,
     dto: CreateEmployeeDto,
+    photo?: FileToUpload,
   ): Promise<EmployeeDto> {
     const branchIds = dto.branchIds ?? [];
     const isActive = dto.isActive ?? true;
@@ -178,50 +213,58 @@ export class EmployeesService {
     await this.assertEmailFree(dto.email);
     // Unknown to anyone: the employee sets a real one from the email link.
     const password = await hash(randomBytes(32).toString('base64url'));
+    // Chosen here so the photo can be stored under it before the insert.
+    const userId = randomUUID();
+    const stored = photo ? await this.uploadPhoto(userId, photo) : null;
 
-    const { user, label } = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          email: dto.email,
-          name: dto.name,
-          phone: dto.phone,
-          password,
-          roleId: dto.roleId,
-          isActive,
-          branches: {
-            create: branchIds.map((branchId) => ({ branchId })),
-          },
-          employee: {
-            create: {
-              gender: dto.gender,
-              statusId: dto.statusId,
-              workShiftId: dto.workShiftId ?? null,
-              joiningDate: toDate(dto.joiningDate),
-              salary: dto.salary ?? null,
-              departmentId: dto.departmentId,
-              designationId: dto.designationId,
+    const { user, label } = await this.withUploadedPhoto(stored, () =>
+      this.prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            id: userId,
+            email: dto.email,
+            name: dto.name,
+            phone: dto.phone,
+            password,
+            roleId: dto.roleId,
+            isActive,
+            branches: {
+              create: branchIds.map((branchId) => ({ branchId })),
+            },
+            employee: {
+              create: {
+                gender: dto.gender,
+                statusId: dto.statusId,
+                workShiftId: dto.workShiftId ?? null,
+                joiningDate: toDate(dto.joiningDate),
+                salary: dto.salary ?? null,
+                photoKey: stored?.photoKey ?? null,
+                photoThumbKey: stored?.photoThumbKey ?? null,
+                departmentId: dto.departmentId,
+                designationId: dto.designationId,
+              },
             },
           },
-        },
-        select: { id: true, email: true, name: true },
-      });
-      const row = await tx.employee.findUniqueOrThrow({
-        where: { userId: created.id },
-        include: employeeInclude,
-      });
-      await this.audit.record(
-        {
-          entityType: AuditEntity.Employee,
-          entityId: created.id,
-          entityLabel: employeeLabel(row),
-          action: AuditAction.CREATED,
-          after: snapshotEmployee(row),
-          sensitive: SENSITIVE,
-        },
-        tx,
-      );
-      return { user: created, label: employeeLabel(row) };
-    });
+          select: { id: true, email: true, name: true },
+        });
+        const row = await tx.employee.findUniqueOrThrow({
+          where: { userId: created.id },
+          include: employeeInclude,
+        });
+        await this.audit.record(
+          {
+            entityType: AuditEntity.Employee,
+            entityId: created.id,
+            entityLabel: employeeLabel(row),
+            action: AuditAction.CREATED,
+            after: snapshotEmployee(row),
+            sensitive: SENSITIVE,
+          },
+          tx,
+        );
+        return { user: created, label: employeeLabel(row) };
+      }),
+    );
 
     // An inactive account cannot set a password; send the link on activation
     // with POST /employees/:id/invite.
@@ -231,15 +274,25 @@ export class EmployeesService {
     return this.findById(actor, scope, user.id);
   }
 
+  /**
+   * Updates the fields sent. A new `photo` file replaces the photo and
+   * `removePhoto` removes it; the old file is deleted afterwards.
+   */
   async update(
     actor: AuthenticatedUser,
     scope: BranchScope,
     id: string,
     dto: UpdateEmployeeDto,
+    photo?: FileToUpload,
   ): Promise<EmployeeDto> {
     const current = await this.loadManageable(actor, scope, id);
     if (id === actor.id) {
       assertSelfEditable(dto);
+    }
+    if (photo && dto.removePhoto) {
+      throw new BadRequestException(
+        'Send either a new photo or removePhoto, not both.',
+      );
     }
     if (dto.salary !== undefined) {
       requirePermission(actor, 'salaries:write', 'change a salary');
@@ -258,60 +311,71 @@ export class EmployeesService {
     if (dto.email && dto.email !== current.user.email) {
       await this.assertEmailFree(dto.email);
     }
+    const photoChanges = Boolean(photo) || dto.removePhoto === true;
+    const stored = photo ? await this.uploadPhoto(id, photo) : null;
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id },
-        data: {
-          name: dto.name,
-          email: dto.email,
-          phone: dto.phone,
-          roleId: dto.roleId,
-          isActive: dto.isActive,
-          // Deactivation revokes every token at once.
-          ...(deactivating && { tokenVersion: { increment: 1 } }),
-        },
-      });
-      await tx.employee.update({
-        where: { userId: id },
-        data: {
-          gender: dto.gender,
-          statusId: dto.statusId,
-          workShiftId: dto.workShiftId,
-          joiningDate: dto.joiningDate ? toDate(dto.joiningDate) : undefined,
-          salary: dto.salary,
-          departmentId: dto.departmentId,
-          designationId: dto.designationId,
-        },
-      });
-      if (branchIds) {
-        await tx.userBranch.deleteMany({
-          where: { userId: id, branchId: { notIn: branchIds } },
+    await this.withUploadedPhoto(stored, () =>
+      this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id },
+          data: {
+            name: dto.name,
+            email: dto.email,
+            phone: dto.phone,
+            roleId: dto.roleId,
+            isActive: dto.isActive,
+            // Deactivation revokes every token at once.
+            ...(deactivating && { tokenVersion: { increment: 1 } }),
+          },
         });
-        await tx.userBranch.createMany({
-          data: branchIds.map((branchId) => ({ userId: id, branchId })),
-          skipDuplicates: true,
+        await tx.employee.update({
+          where: { userId: id },
+          data: {
+            gender: dto.gender,
+            statusId: dto.statusId,
+            workShiftId: dto.workShiftId,
+            joiningDate: dto.joiningDate ? toDate(dto.joiningDate) : undefined,
+            salary: dto.salary,
+            departmentId: dto.departmentId,
+            designationId: dto.designationId,
+            ...(photoChanges && {
+              photoKey: stored?.photoKey ?? null,
+              photoThumbKey: stored?.photoThumbKey ?? null,
+            }),
+          },
         });
-      }
+        if (branchIds) {
+          await tx.userBranch.deleteMany({
+            where: { userId: id, branchId: { notIn: branchIds } },
+          });
+          await tx.userBranch.createMany({
+            data: branchIds.map((branchId) => ({ userId: id, branchId })),
+            skipDuplicates: true,
+          });
+        }
 
-      const after = await tx.employee.findUniqueOrThrow({
-        where: { userId: id },
-        include: employeeInclude,
-      });
-      await this.audit.record(
-        {
-          entityType: AuditEntity.Employee,
-          entityId: id,
-          entityLabel: employeeLabel(after),
-          action: AuditAction.UPDATED,
-          before: snapshotEmployee(current),
-          after: snapshotEmployee(after),
-          sensitive: SENSITIVE,
-        },
-        tx,
-      );
-    });
+        const after = await tx.employee.findUniqueOrThrow({
+          where: { userId: id },
+          include: employeeInclude,
+        });
+        await this.audit.record(
+          {
+            entityType: AuditEntity.Employee,
+            entityId: id,
+            entityLabel: employeeLabel(after),
+            action: AuditAction.UPDATED,
+            before: snapshotEmployee(current),
+            after: snapshotEmployee(after),
+            sensitive: SENSITIVE,
+          },
+          tx,
+        );
+      }),
+    );
 
+    if (photoChanges) {
+      await this.deleteStoredPhoto(current);
+    }
     if (deactivating) {
       await this.sessions.revokeAll(id, SessionEndReason.ACCOUNT_DEACTIVATED);
     }
@@ -425,6 +489,165 @@ export class EmployeesService {
       page,
       limit,
     );
+  }
+
+  private async loadOwn(actor: AuthenticatedUser): Promise<EmployeeRow> {
+    const row = await this.prisma.employee.findFirst({
+      where: { userId: actor.id, user: { deletedAt: null } },
+      include: employeeInclude,
+    });
+    if (!row) {
+      throw new NotFoundException('You do not have an employee profile.');
+    }
+    return row;
+  }
+
+  /**
+   * Uploads the new photo, points the employee at it and audits the change
+   * in one transaction, then deletes the old file. If saving fails, the
+   * uploaded file is removed again.
+   */
+  private async replacePhoto(
+    actor: AuthenticatedUser,
+    employee: EmployeeRow,
+    file: FileToUpload | null,
+  ): Promise<EmployeeDto> {
+    if (!file && !employee.photoKey) {
+      return this.toDto(employee, this.canSeeSalary(actor, employee));
+    }
+    const stored = file ? await this.uploadPhoto(employee.userId, file) : null;
+
+    const updated = await this.withUploadedPhoto(stored, () =>
+      this.prisma.$transaction(async (tx) => {
+        const row = await tx.employee.update({
+          where: { userId: employee.userId },
+          data: {
+            photoKey: stored?.photoKey ?? null,
+            photoThumbKey: stored?.photoThumbKey ?? null,
+          },
+          include: employeeInclude,
+        });
+        await this.audit.record(
+          {
+            entityType: AuditEntity.Employee,
+            entityId: employee.userId,
+            entityLabel: employeeLabel(row),
+            action: AuditAction.UPDATED,
+            before: snapshotEmployee(employee),
+            after: snapshotEmployee(row),
+            sensitive: SENSITIVE,
+          },
+          tx,
+        );
+        return row;
+      }),
+    );
+
+    await this.deleteStoredPhoto(employee);
+    return this.toDto(updated, this.canSeeSalary(actor, employee));
+  }
+
+  /**
+   * Turns the upload into a 512px photo and a 128px thumbnail (square WebP,
+   * upright, without metadata such as GPS location) and stores both under
+   * new keys. Anything that is not a usable JPEG, PNG or WebP is refused.
+   */
+  private async uploadPhoto(
+    userId: string,
+    file: FileToUpload,
+  ): Promise<StoredPhoto> {
+    let photo: Buffer;
+    let thumb: Buffer;
+    try {
+      [{ buffer: photo }, { buffer: thumb }] = await squareWebp(
+        file.buffer,
+        [PHOTO_SIZE, PHOTO_THUMB_SIZE],
+        { formats: PHOTO_FORMATS },
+      );
+    } catch (err) {
+      if (err instanceof InvalidImageError) {
+        throw new BadRequestException(`Photo: ${err.message}`);
+      }
+      throw err;
+    }
+
+    const base = `employees/${userId}/photo-${randomUUID()}`;
+    const stored = {
+      photoKey: `${base}.webp`,
+      photoThumbKey: `${base}-thumb.webp`,
+    };
+    await this.storage.uploadBuffer(photo, stored.photoKey, 'image/webp');
+    try {
+      await this.storage.uploadBuffer(
+        thumb,
+        stored.photoThumbKey,
+        'image/webp',
+      );
+    } catch (err) {
+      await this.deleteStoredFile(stored.photoKey);
+      throw err;
+    }
+    return stored;
+  }
+
+  /** Runs the save; if it fails, the just-uploaded files are deleted again. */
+  private async withUploadedPhoto<T>(
+    stored: StoredPhoto | null,
+    save: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await save();
+    } catch (err) {
+      if (stored) await this.deleteStoredPhoto(stored);
+      throw err;
+    }
+  }
+
+  /** Deletes a photo's files (the previous one, after a replace or removal). */
+  private async deleteStoredPhoto(photo: {
+    photoKey: string | null;
+    photoThumbKey: string | null;
+  }): Promise<void> {
+    for (const key of [photo.photoKey, photo.photoThumbKey]) {
+      if (key) await this.deleteStoredFile(key);
+    }
+  }
+
+  /** Best effort: a leftover file is harmless, a failed request is not. */
+  private async deleteStoredFile(key: string): Promise<void> {
+    try {
+      await this.storage.deleteFile(key);
+    } catch (err) {
+      this.logger.warn(
+        `[EMPLOYEES] Could not delete stored file ${key}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  private canSeeSalary(actor: AuthenticatedUser, employee: EmployeeRow) {
+    return (
+      employee.userId === actor.id || hasPermission(actor, 'salaries:read')
+    );
+  }
+
+  private async toDto(
+    row: EmployeeRow,
+    showSalary: boolean,
+  ): Promise<EmployeeDto> {
+    const link = (key: string | null) =>
+      key
+        ? this.storage.getPresignedUrl(key, PHOTO_URL_TTL_SECONDS)
+        : Promise.resolve(null);
+    const [photoUrl, thumbUrl] = await Promise.all([
+      link(row.photoKey),
+      link(row.photoThumbKey),
+    ]);
+    // Photos uploaded before thumbnails existed fall back to the photo.
+    return toEmployeeDto(row, {
+      showSalary,
+      photoUrl,
+      photoThumbUrl: thumbUrl ?? photoUrl,
+    });
   }
 
   /** Loads an employee the request can see; 404 otherwise. */

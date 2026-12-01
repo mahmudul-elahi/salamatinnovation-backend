@@ -38,6 +38,9 @@ services:
     image: alpine/minio:latest-release
     container_name: salamat-minio
     restart: unless-stopped
+    # The image runs as user "minio" but does not create /data for it; the
+    # volume is root-owned, so MinIO could not write to it otherwise.
+    user: root
     ports:
       - "9000:9000"
       - "9001:9001"

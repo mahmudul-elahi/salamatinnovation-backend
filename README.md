@@ -104,6 +104,7 @@ Staff are managed as employees: a sign-in account plus an HR profile.
 | `GET /api/employees/:id/history` (this employee's audit log entries) | `employees:read` |
 | `GET /api/employees?deleted=true`, `POST /api/employees/:id/restore` | `employees:read`, `employees:delete` |
 | `GET /api/employees/me` (your own record, with your salary) | signed in |
+| `PUT /api/employees/me/photo`, `DELETE /api/employees/me/photo` (your own photo) | signed in |
 | `DELETE /api/employees/:id` | `employees:delete` |
 | `GET/POST/PATCH/DELETE /api/departments`, `/api/designations`, `/api/work-shifts` | `departments:*`, `designations:*`, `work_shifts:*` |
 | `GET/POST/PATCH/DELETE /api/employee-statuses` (label + code key) | `employee_statuses:*` |
@@ -113,6 +114,8 @@ Staff are managed as employees: a sign-in account plus an HR profile.
 - Employee statuses are a managed list with a label and a unique code key (`PERMANENT` and `PROBATION` exist from the start). Departments, designations, statuses and work shifts cannot be deleted while an employee uses them.
 - A new active employee gets an email with a link to `${APP_URL}/set-password?token=...` (valid 7 days, single use). The frontend page posts `{ token, newPassword }` to `POST /api/auth/reset-password`. Until then they cannot sign in; afterwards "Forgot password" works as usual. `POST /api/employees/:id/invite` sends a fresh link.
 - Setting `isActive: false` (account status Inactive) signs the employee out everywhere and blocks sign-in at once; they stay in lists (filter with `isActive`). Nobody can deactivate or delete themselves.
+- `POST` and `PATCH /api/employees` accept JSON, or `multipart/form-data` with the same fields plus an optional `photo` file, so the Add/Edit Employee form is one request. In form-data, booleans are `"true"`/`"false"`, `branchIds` is repeated (or `branchIds[]`, or a JSON array), an empty `phone` or `workShiftId` clears it, an empty `salary` is ignored, and `removePhoto=true` removes the photo.
+- Profile photo: JPEG, PNG or WebP up to 10 MB (a phone camera original is fine). It is decoded and checked with sharp, turned upright, stripped of metadata (GPS location included) and stored in MinIO as two square WebP images: 512x512 (`photoUrl`) and a 128x128 thumbnail for lists (`photoThumbUrl`). Both are links valid for 1 hour, for use directly in an `<img>` tag. The bucket stays private, so `MINIO_ENDPOINT` must be reachable by browsers as well as by the API. Replacing or removing a photo deletes the old files.
 - Every employee gets an automatic code (`EMP-0001`, ...); search finds it as `EMP-0042` or `42`.
 - Salary is separate: `salaries:read` to see it (it is `null` otherwise) and `salaries:write` to set it. It is optional, so a branch manager can hire someone and HR sets the salary later.
 - Every create, edit, delete and restore of an employee is in the audit log (below); their history shows those entries.

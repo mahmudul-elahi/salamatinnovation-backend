@@ -26,6 +26,11 @@ import {
   UPDATE_DTO_OPTIONS,
   IsOptionalNotNull,
 } from '../../../common/validation/optional-not-null.js';
+import {
+  FormArray,
+  FormBoolean,
+  FormNullable,
+} from '../../../common/validation/form-data.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -50,11 +55,16 @@ export class CreateEmployeeDto {
   @MaxLength(254)
   email!: string;
 
-  @ApiPropertyOptional({ example: '+8801712345678' })
-  @Transform(trim)
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '+8801712345678',
+    description: 'null, or an empty form field, clears it',
+  })
+  @FormNullable()
   @IsOptional()
   @Matches(/^\+?[0-9 ()-]{6,20}$/, { message: 'phone must be a phone number' })
-  phone?: string;
+  phone?: string | null;
 
   @ApiProperty({ enum: Gender, enumName: 'Gender' })
   @IsEnum(Gender)
@@ -78,8 +88,9 @@ export class CreateEmployeeDto {
     type: String,
     nullable: true,
     description:
-      'Work shift ID from GET /work-shifts. Optional; send null on edit to clear it.',
+      'Work shift ID from GET /work-shifts. Optional; null (or an empty form field) clears it.',
   })
+  @FormNullable()
   @IsOptional()
   @IsUUID()
   workShiftId?: string | null;
@@ -89,6 +100,7 @@ export class CreateEmployeeDto {
     description:
       'Account status. false (Inactive) blocks sign-in at once and signs them out everywhere; the employee stays in lists.',
   })
+  @FormBoolean()
   @IsOptionalNotNull()
   @IsBoolean()
   isActive?: boolean;
@@ -103,10 +115,14 @@ export class CreateEmployeeDto {
     nullable: true,
     example: '25000.00',
     description:
-      'Monthly base salary, up to 2 decimal places, as a string (a number is accepted) to avoid floating-point rounding. Needs salaries:write; leave it out otherwise and someone with that permission sets it later. null clears it.',
+      'Monthly base salary, up to 2 decimal places, as a string (a number is accepted) to avoid floating-point rounding. Needs salaries:write; leave it out otherwise and someone with that permission sets it later. null clears it in JSON; an empty form field is ignored, because the field is hidden from people without salaries:read.',
   })
   @IsOptional()
-  @Transform(({ value }) => (typeof value === 'number' ? String(value) : value))
+  @Transform(({ value }) => {
+    if (typeof value === 'number') return String(value);
+    if (typeof value === 'string' && value.trim() === '') return undefined;
+    return typeof value === 'string' ? value.trim() : value;
+  })
   @IsString()
   @Matches(/^\d{1,11}(\.\d{1,2})?$/, {
     message: 'salary must be a non-negative amount with up to 2 decimals',
@@ -121,8 +137,9 @@ export class CreateEmployeeDto {
     type: [String],
     default: [],
     description:
-      'Assigned shops (branches). You can only use branches you have access to, and unless you work in every branch, at least one must be yours.',
+      'Assigned shops (branches). You can only use branches you have access to, and unless you work in every branch, at least one must be yours. In form-data: repeat the field, use branchIds[], or send a JSON array.',
   })
+  @FormArray()
   @IsOptionalNotNull()
   @IsArray()
   @ArrayMaxSize(50)
@@ -134,12 +151,21 @@ export class CreateEmployeeDto {
 /**
  * Every field is optional. `branchIds` replaces the employee's branches, but
  * branches outside your own access are kept. On your own record only name,
- * email, phone and gender can be changed.
+ * email, phone, gender and the photo can be changed.
  */
 export class UpdateEmployeeDto extends PartialType(
   CreateEmployeeDto,
   UPDATE_DTO_OPTIONS,
-) {}
+) {
+  @ApiPropertyOptional({
+    description:
+      'true removes the profile photo. To replace it, send a new "photo" file instead.',
+  })
+  @FormBoolean()
+  @IsOptionalNotNull()
+  @IsBoolean()
+  removePhoto?: boolean;
+}
 
 export const EMPLOYEE_SORT_FIELDS = [
   'name',
@@ -222,6 +248,20 @@ export class EmployeeDto {
   @ApiProperty({ example: 'EMP-0042', description: 'Assigned automatically' })
   code!: string;
   @ApiProperty({ example: 'Rahim Uddin' }) name!: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Profile photo, 512x512 WebP: a temporary link (valid 1 hour) to use directly in an img tag; null without a photo',
+  })
+  photoUrl!: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The same photo as a 128x128 WebP thumbnail, for lists; temporary link (valid 1 hour)',
+  })
+  photoThumbUrl!: string | null;
   @ApiProperty() email!: string;
   @ApiPropertyOptional({ type: String, nullable: true }) phone!: string | null;
   @ApiProperty({ enum: Gender, enumName: 'Gender' }) gender!: Gender;

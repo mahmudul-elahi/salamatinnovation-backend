@@ -26,18 +26,33 @@ describe('employee codes', () => {
 describe('toEmployeeDto', () => {
   it('shows salary only when allowed', () => {
     const row = makeEmployeeRow();
-    expect(toEmployeeDto(row, { showSalary: true })).toMatchObject({
+    expect(
+      toEmployeeDto(row, {
+        showSalary: true,
+        photoUrl: null,
+        photoThumbUrl: null,
+      }),
+    ).toMatchObject({
       code: 'EMP-0007',
       salary: '22000.00',
       workShift: { startTime: '08:00', endTime: '16:00' },
     });
-    expect(toEmployeeDto(row, { showSalary: false }).salary).toBeNull();
+    expect(
+      toEmployeeDto(row, {
+        showSalary: false,
+        photoUrl: null,
+        photoThumbUrl: null,
+      }).salary,
+    ).toBeNull();
   });
 
   it('reports an unset salary as null', () => {
     expect(
-      toEmployeeDto(makeEmployeeRow({ salary: null }), { showSalary: true })
-        .salary,
+      toEmployeeDto(makeEmployeeRow({ salary: null }), {
+        showSalary: true,
+        photoUrl: null,
+        photoThumbUrl: null,
+      }).salary,
     ).toBeNull();
   });
 });
@@ -51,7 +66,13 @@ describe('history snapshots', () => {
       salary: '22000.00',
       accountStatus: 'Active',
       branches: 'DHN-01, GUL-01',
+      photo: null,
     });
+    expect(
+      snapshotEmployee(
+        makeEmployeeRow({ photoKey: 'employees/emp-1/photo-abc.png' }),
+      ).photo,
+    ).toBe('photo-abc.png');
   });
 
   it('names the employee by code and name', () => {
