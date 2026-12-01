@@ -3,11 +3,10 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
 import {
   MAIL_QUEUE,
-  MailJob,
-  type PasswordResetOtpJob,
+  MAIL_SEND_JOB,
+  type MailJobData,
 } from './mail.constants.js';
 import { MailTransportService } from './mail-transport.service.js';
-import { renderPasswordResetOtp } from './templates/password-reset-otp.template.js';
 
 @Processor(MAIL_QUEUE)
 export class MailProcessor extends WorkerHost {
@@ -17,16 +16,11 @@ export class MailProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job): Promise<void> {
-    switch (job.name) {
-      case MailJob.PasswordResetOtp: {
-        const data = job.data as PasswordResetOtpJob;
-        await this.transport.send(data.email, renderPasswordResetOtp(data));
-        return;
-      }
-      default:
-        throw new Error(`Unknown mail job: ${job.name}`);
+  async process(job: Job<MailJobData>): Promise<void> {
+    if (job.name !== MAIL_SEND_JOB) {
+      throw new Error(`Unknown mail job: ${job.name}`);
     }
+    await this.transport.send(job.data.to, job.data.mail);
   }
 
   @OnWorkerEvent('failed')

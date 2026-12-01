@@ -1,14 +1,16 @@
-import type { PasswordResetOtpJob } from '../mail.constants.js';
-import { escapeHtml } from './escape-html.js';
+import { escapeHtml } from '../../../infrastructure/mail/escape-html.js';
+import type { RenderedMail } from '../../../infrastructure/mail/mail.constants.js';
 
-export interface RenderedMail {
-  subject: string;
-  text: string;
-  html: string;
+export interface PasswordResetOtpMail {
+  otp: string;
+  name?: string;
+  expiresInMinutes: number;
 }
 
-export function renderPasswordResetOtp(job: PasswordResetOtpJob): RenderedMail {
-  const greeting = job.firstName ? `Hello ${job.firstName},` : 'Hello,';
+export function renderPasswordResetOtp(
+  job: PasswordResetOtpMail,
+): RenderedMail {
+  const greeting = job.name ? `Hello ${job.name},` : 'Hello,';
   const safeGreeting = escapeHtml(greeting);
   const safeOtp = escapeHtml(job.otp);
 

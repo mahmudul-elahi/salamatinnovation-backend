@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import nodemailer, { Transporter } from 'nodemailer';
 import type { Env } from '../../config/env.schema.js';
-import type { RenderedMail } from './templates/password-reset-otp.template.js';
+import type { RenderedMail } from './mail.constants.js';
 
 /**
  * Low-level SMTP delivery. Only the mail queue worker calls this; request
