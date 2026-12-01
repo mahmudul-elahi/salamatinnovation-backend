@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { RequestContext } from './common/context/request-context.js';
 import type { Env } from './config/env.schema.js';
 
 export const API_PREFIX = 'api';
@@ -22,6 +23,9 @@ export function configureApp(app: NestExpressApplication): void {
     // Needed behind a reverse proxy so rate limiting sees real client IPs.
     app.set('trust proxy', 1);
   }
+
+  // Opens the per-request context (actor, IP) that the audit log reads.
+  app.use(RequestContext.middleware);
 
   app.use(helmet());
 
@@ -47,7 +51,7 @@ export function configureApp(app: NestExpressApplication): void {
       new DocumentBuilder()
         .setTitle('Salamat Innovation POS & ERP API')
         .setDescription(
-          'REST API for the Point of Sale & ERP backend. Successful responses are wrapped as { success, statusCode, data, timestamp }.',
+          'REST API for the Point of Sale & ERP backend. Successful responses are wrapped as { success, statusCode, data, timestamp }. Branch-scoped endpoints read the branch to work in from the X-Branch-Id header; users assigned to exactly one branch get it by default.',
         )
         .setVersion('1.0')
         .addBearerAuth()

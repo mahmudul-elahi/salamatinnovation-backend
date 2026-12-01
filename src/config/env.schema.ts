@@ -45,6 +45,8 @@ export const envSchema = z
     TRUST_PROXY: z.stringbool().default(false),
     CORS_ORIGINS: csvList('http://localhost:3000,http://localhost:5173'),
     SWAGGER_ENABLED: z.stringbool().optional(),
+    /** Frontend base URL, for links in emails (e.g. the set-password page). */
+    APP_URL: z.url().default('http://localhost:5173'),
 
     DATABASE_URL: z.string().min(1),
 

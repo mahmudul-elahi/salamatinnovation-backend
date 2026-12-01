@@ -6,12 +6,19 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
+import {
+  ACCESS_DENIED_EVENT,
+  type AccessDeniedEvent,
+} from '../events/security.events.js';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
+
+  constructor(private readonly events: EventEmitter2) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
@@ -96,6 +103,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(
         `[HTTP] ${request.method} ${request.url} - Status ${status} - Message: ${JSON.stringify(message)}`,
       );
+    }
+
+    if (status === HttpStatus.FORBIDDEN) {
+      const event: AccessDeniedEvent = {
+        method: request.method,
+        path: request.originalUrl.slice(0, 500),
+        reason: Array.isArray(message) ? message.join('; ') : message,
+      };
+      this.events.emit(ACCESS_DENIED_EVENT, event);
     }
 
     response.status(status).json(errorPayload);

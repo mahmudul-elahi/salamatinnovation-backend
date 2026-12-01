@@ -2,31 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { Controller, Get, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { RequirePermissions } from '../../../../src/common/decorators/permissions.decorator.js';
-import { Roles } from '../../../../src/common/decorators/roles.decorator.js';
 import { PermissionsGuard } from '../../../../src/common/guards/permissions.guard.js';
-import { RolesGuard } from '../../../../src/common/guards/roles.guard.js';
 
 @Controller()
 class TestController {
   @Get()
   open() {}
 
-  @RequirePermissions('users:read', 'users:write')
+  @RequirePermissions('employees:read', 'employees:write')
   @Get()
   needsPermissions() {}
-
-  @Roles('manager')
-  @Get()
-  needsRole() {}
 }
 
-const userWith = (slug: string, permissions: string[]) => ({
+const userWith = (permissions: string[], isSuperAdmin = false) => ({
   id: 'u',
   email: 'u@example.com',
-  firstName: 'U',
-  lastName: 'U',
-  role: { id: 'r', name: slug, slug },
+  name: 'U U',
+  isSuperAdmin,
+  role: isSuperAdmin ? null : { id: 'r', name: 'Store Manager' },
   permissions,
+  branches: [],
 });
 
 function contextFor(
@@ -50,44 +45,26 @@ describe('PermissionsGuard', () => {
   it('requires every listed permission', () => {
     expect(
       guard.canActivate(
-        contextFor('needsPermissions', userWith('manager', ['users:read'])),
+        contextFor('needsPermissions', userWith(['employees:read'])),
       ),
     ).toBe(false);
     expect(
       guard.canActivate(
         contextFor(
           'needsPermissions',
-          userWith('manager', ['users:read', 'users:write']),
+          userWith(['employees:read', 'employees:write']),
         ),
       ),
     ).toBe(true);
   });
 
-  it('lets the super admin role through', () => {
+  it('lets the super admin through', () => {
     expect(
-      guard.canActivate(contextFor('needsPermissions', userWith('admin', []))),
+      guard.canActivate(contextFor('needsPermissions', userWith([], true))),
     ).toBe(true);
   });
 
   it('denies when there is no user', () => {
     expect(guard.canActivate(contextFor('needsPermissions'))).toBe(false);
-  });
-});
-
-describe('RolesGuard', () => {
-  const guard = new RolesGuard(new Reflector());
-
-  it('allows routes without role metadata', () => {
-    expect(guard.canActivate(contextFor('open'))).toBe(true);
-  });
-
-  it('matches on role slug', () => {
-    expect(
-      guard.canActivate(contextFor('needsRole', userWith('manager', []))),
-    ).toBe(true);
-    expect(
-      guard.canActivate(contextFor('needsRole', userWith('cashier', []))),
-    ).toBe(false);
-    expect(guard.canActivate(contextFor('needsRole'))).toBe(false);
   });
 });

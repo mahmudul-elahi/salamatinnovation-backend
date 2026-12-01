@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import type { SortOrder } from './order-by.js';
 
 export class PaginationDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
@@ -23,15 +24,16 @@ export class PaginationDto {
   @IsOptional()
   search?: string;
 
+  /** Validate per endpoint with `toOrderBy()`: free text from the client. */
   @ApiPropertyOptional({ description: 'Field to sort by' })
   @IsString()
   @IsOptional()
   sortBy?: string;
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })
-  @IsString()
+  @IsIn(['asc', 'desc'])
   @IsOptional()
-  sortOrder: 'asc' | 'desc' = 'desc';
+  sortOrder: SortOrder = 'desc';
 
   get skip(): number {
     return (this.page - 1) * this.limit;

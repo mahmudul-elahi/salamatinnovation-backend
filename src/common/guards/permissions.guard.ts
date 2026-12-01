@@ -1,8 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator.js';
-import type { AuthenticatedUser } from '../decorators/current-user.decorator.js';
-import { SUPER_ADMIN_ROLE_SLUG } from '../constants/roles.constants.js';
+import type { AuthenticatedUser } from '../types/authenticated-user.js';
 
 /**
  * Registered globally. Routes without `@RequirePermissions()` pass through;
@@ -28,7 +27,7 @@ export class PermissionsGuard implements CanActivate {
       return false;
     }
 
-    if (user.role.slug === SUPER_ADMIN_ROLE_SLUG) {
+    if (user.isSuperAdmin) {
       return true;
     }
 
