@@ -8,6 +8,9 @@ import type { Env } from './config/env.schema.js';
 
 export const API_PREFIX = 'api';
 export const SWAGGER_PATH = 'api/docs';
+/** The raw OpenAPI document, e.g. for API clients and code generators. */
+export const OPENAPI_JSON_PATH = 'api/openapi.json';
+export const OPENAPI_YAML_PATH = 'api/openapi.yaml';
 
 /**
  * Applies the HTTP-level configuration shared by `main.ts` and the e2e tests,
@@ -57,6 +60,9 @@ export function configureApp(app: NestExpressApplication): void {
         .addBearerAuth()
         .build(),
     );
-    SwaggerModule.setup(SWAGGER_PATH, app, document);
+    SwaggerModule.setup(SWAGGER_PATH, app, document, {
+      jsonDocumentUrl: OPENAPI_JSON_PATH,
+      yamlDocumentUrl: OPENAPI_YAML_PATH,
+    });
   }
 }

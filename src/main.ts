@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
-import { configureApp, SWAGGER_PATH } from './app.setup.js';
+import { configureApp, OPENAPI_JSON_PATH, SWAGGER_PATH } from './app.setup.js';
 import type { Env } from './config/env.schema.js';
 
 async function bootstrap() {
@@ -22,6 +22,9 @@ async function bootstrap() {
   ) {
     logger.log(
       `[SWAGGER] API documentation available at http://localhost:${port}/${SWAGGER_PATH}`,
+    );
+    logger.log(
+      `[SWAGGER] OpenAPI document available at http://localhost:${port}/${OPENAPI_JSON_PATH}`,
     );
   }
 }
