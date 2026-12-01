@@ -40,10 +40,21 @@ export type UserWithPermissions = Prisma.UserGetPayload<{
 }>;
 
 /** The signed-in user as login and /auth/me show it to the client. */
-export interface PresentedUser extends AuthenticatedUser {
+export interface PresentedUser extends Omit<
+  AuthenticatedUser,
+  'isSuperAdmin' | 'role'
+> {
+  /**
+   * Always an object, so clients can show `role.name` for everyone. The super
+   * admin has no role record: `id` is null and `isSuperAdmin` is true.
+   */
+  role: { id: string | null; name: string; isSuperAdmin: boolean };
   /** True when the user works in every branch (super admin, branches:access_all). */
   allBranches: boolean;
 }
+
+/** How the super admin's role reads in responses. */
+export const SUPER_ADMIN_ROLE_NAME = 'Super Admin';
 
 /** What the JWT strategy needs per request; cached briefly in Redis. */
 export interface AuthUserRecord extends AuthenticatedUser {
@@ -87,16 +98,20 @@ export class UsersService {
    * not cached, so a new branch shows up at once.
    */
   async presentUser(user: AuthenticatedUser): Promise<PresentedUser> {
+    const { isSuperAdmin, role, ...rest } = user;
+    const presentedRole = isSuperAdmin
+      ? { id: null, name: SUPER_ADMIN_ROLE_NAME, isSuperAdmin: true }
+      : { id: role?.id ?? null, name: role?.name ?? '', isSuperAdmin: false };
+
     const allBranches = hasPermission(user, 'branches:access_all');
-    if (!allBranches) {
-      return { ...user, allBranches };
-    }
-    const branches = await this.prisma.branch.findMany({
-      where: { isActive: true },
-      select: branchSummarySelect,
-      orderBy: { code: 'asc' },
-    });
-    return { ...user, branches, allBranches };
+    const branches = allBranches
+      ? await this.prisma.branch.findMany({
+          where: { isActive: true },
+          select: branchSummarySelect,
+          orderBy: { code: 'asc' },
+        })
+      : user.branches;
+    return { ...rest, role: presentedRole, branches, allBranches };
   }
 
   /** Returns the user only if it exists, is active and is not soft-deleted. */

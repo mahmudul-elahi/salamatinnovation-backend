@@ -6,12 +6,24 @@ export class MessageResponseDto {
   message!: string;
 }
 
-export class RoleSummaryDto {
-  @ApiProperty()
-  id!: string;
+export class UserRoleDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Null for the super admin, who has no role record',
+  })
+  id!: string | null;
 
-  @ApiProperty({ example: 'Store Manager' })
+  @ApiProperty({
+    example: 'Store Manager',
+    description: '"Super Admin" for the super admin',
+  })
   name!: string;
+
+  @ApiProperty({
+    description: 'True for the one super admin: every permission, every branch',
+  })
+  isSuperAdmin!: boolean;
 }
 
 export class AuthUserDto {
@@ -28,17 +40,11 @@ export class AuthUserDto {
   phone?: string | null;
 
   @ApiProperty({
+    type: UserRoleDto,
     description:
-      'The one super admin: passes every permission check and works in every branch.',
+      'Always set. For the super admin: { id: null, name: "Super Admin", isSuperAdmin: true }.',
   })
-  isSuperAdmin!: boolean;
-
-  @ApiPropertyOptional({
-    type: RoleSummaryDto,
-    nullable: true,
-    description: 'Null for the super admin, who has no role.',
-  })
-  role!: RoleSummaryDto | null;
+  role!: UserRoleDto;
 
   @ApiProperty({ type: [String], example: ['employees:read'] })
   permissions!: string[];

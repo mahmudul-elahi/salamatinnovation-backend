@@ -89,9 +89,13 @@ describe('Authentication (e2e)', () => {
       expect(data).toHaveProperty('accessToken');
       expect(data).toHaveProperty('refreshToken');
       expect(data.user.email).toBe(ADMIN.email);
-      // The seeded admin is the one super admin, who has no role.
-      expect(data.user.isSuperAdmin).toBe(true);
-      expect(data.user.role).toBeNull();
+      // The seeded admin is the one super admin: no role record behind it.
+      expect(data.user.role).toEqual({
+        id: null,
+        name: 'Super Admin',
+        isSuperAdmin: true,
+      });
+      expect(data.user).not.toHaveProperty('isSuperAdmin');
     });
 
     it('rejects unauthenticated profile requests', async () => {

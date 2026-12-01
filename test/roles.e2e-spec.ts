@@ -96,13 +96,20 @@ describe('Roles and the super admin (e2e)', () => {
   describe('super admin', () => {
     it('has no role and every permission', async () => {
       const profile = await me('superAdmin');
-      expect(profile.isSuperAdmin).toBe(true);
-      expect(profile.role).toBeNull();
+      expect(profile.role).toEqual({
+        id: null,
+        name: 'Super Admin',
+        isSuperAdmin: true,
+      });
       expect(profile.permissions).toEqual(PERMISSIONS.map((p) => p.name));
     });
 
     it('is the only one: other users are not super admins', async () => {
-      expect((await me('manager')).isSuperAdmin).toBe(false);
+      expect((await me('manager')).role).toMatchObject({
+        id: expect.any(String),
+        name: 'Store Manager',
+        isSuperAdmin: false,
+      });
       expect(await prisma.user.count({ where: { isSuperAdmin: true } })).toBe(
         1,
       );
