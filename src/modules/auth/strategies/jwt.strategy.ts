@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Env } from '../../../config/env.schema.js';
-import type { RequestUser } from '../../../common/decorators/current-user.decorator.js';
+import { RequestContext } from '../../../common/context/request-context.js';
+import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import { UsersService } from '../../users/users.service.js';
 import { SessionService } from '../services/session.service.js';
 import type { AccessTokenPayload } from '../services/token.service.js';
@@ -44,6 +45,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       );
     }
 
+    RequestContext.setActor(user.id);
     const { tokenVersion: _tv, isActive: _active, ...authenticated } = user;
     return { ...authenticated, sessionId: payload.sid };
   }

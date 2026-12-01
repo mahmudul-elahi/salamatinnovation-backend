@@ -35,7 +35,8 @@ function fakeSessions() {
 describe('TokenService', () => {
   let redis: FakeRedis;
   let jwt: JwtService;
-  let users: { getAuthUser: ReturnType<typeof vi.fn> };
+  let users: Record<string, ReturnType<typeof vi.fn>>;
+  let audit: { record: ReturnType<typeof vi.fn> };
   let sessions: ReturnType<typeof fakeSessions>;
   let service: TokenService;
   const user = makeUser();
@@ -49,7 +50,9 @@ describe('TokenService', () => {
     sessions = fakeSessions();
     users = {
       getAuthUser: vi.fn().mockResolvedValue({ ...user, tokenVersion: 0 }),
+      findById: vi.fn().mockResolvedValue(user),
     };
+    audit = { record: vi.fn() };
     const config = {
       get: vi.fn(
         (key: string) =>
@@ -64,6 +67,7 @@ describe('TokenService', () => {
       redis.asService(),
       users as unknown as UsersService,
       sessions as unknown as SessionService,
+      audit as never,
       config as never,
     );
   });
@@ -91,6 +95,28 @@ describe('TokenService', () => {
       sub: user.id,
       type: 'refresh',
       sid: access.sid,
+    });
+  });
+
+  it('audits the sign-in with its method, device and session', async () => {
+    const { refreshToken } = await service.startSession(
+      user,
+      LoginMethod.PASSKEY,
+      CLIENT,
+    );
+    const sid = jwt.decode<{ sid: string }>(refreshToken).sid;
+    expect(audit.record).toHaveBeenCalledWith({
+      entityType: 'User',
+      entityId: user.id,
+      entityLabel: user.email,
+      action: 'LOGIN',
+      actorId: user.id,
+      after: {
+        method: LoginMethod.PASSKEY,
+        // "test-agent" is no recognisable browser or app.
+        device: null,
+        session: sid,
+      },
     });
   });
 
@@ -220,6 +246,13 @@ describe('TokenService', () => {
       user.id,
       sid,
       SessionEndReason.LOGOUT,
+    );
+    expect(audit.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'LOGOUT',
+        entityId: user.id,
+        actorId: user.id,
+      }),
     );
     await expect(
       service.rotateRefreshToken(refreshToken),

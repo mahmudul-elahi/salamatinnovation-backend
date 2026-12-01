@@ -17,11 +17,8 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import { SessionEndReason } from '@prisma/client';
-import {
-  CurrentUser,
-  type RequestUser,
-} from '../../../common/decorators/current-user.decorator.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import { MessageResponseDto } from '../dto/auth-response.dto.js';
 import {
   SessionDto,
@@ -29,13 +26,17 @@ import {
   SessionHistoryQueryDto,
   SessionsRevokedDto,
 } from '../dto/session.dto.js';
+import { AuthService } from '../services/auth.service.js';
 import { SessionService } from '../services/session.service.js';
 
 @ApiTags('Sessions')
 @ApiBearerAuth()
 @Controller('auth/sessions')
 export class SessionController {
-  constructor(private readonly sessions: SessionService) {}
+  constructor(
+    private readonly sessions: SessionService,
+    private readonly auth: AuthService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -81,11 +82,7 @@ export class SessionController {
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MessageResponseDto> {
-    const reason =
-      id === user.sessionId
-        ? SessionEndReason.LOGOUT
-        : SessionEndReason.SIGNED_OUT_REMOTELY;
-    if (!(await this.sessions.revoke(user.id, id, reason))) {
+    if (!(await this.auth.signOutSession(user, id))) {
       throw new NotFoundException('No active session with this ID.');
     }
     return { message: 'Session signed out.' };
@@ -102,11 +99,7 @@ export class SessionController {
   async revokeOthers(
     @CurrentUser() user: RequestUser,
   ): Promise<SessionsRevokedDto> {
-    const revokedCount = await this.sessions.revokeAll(
-      user.id,
-      SessionEndReason.SIGNED_OUT_REMOTELY,
-      user.sessionId,
-    );
+    const revokedCount = await this.auth.signOutOtherSessions(user);
     return {
       message:
         revokedCount === 0

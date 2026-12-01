@@ -7,11 +7,12 @@ import type { UsersService } from '../../../../../src/modules/users/users.servic
 const authUser = {
   id: 'user-1',
   email: 'jane@example.com',
-  firstName: 'Jane',
-  lastName: 'Doe',
+  name: 'Jane Doe',
   phone: null,
-  role: { id: 'role-1', name: 'Store Manager', slug: 'manager' },
-  permissions: ['users:read'],
+  isSuperAdmin: false,
+  role: { id: 'role-1', name: 'Store Manager' },
+  permissions: ['employees:read'],
+  branches: [{ id: 'branch-1', code: 'GUL-01', name: 'Gulshan Branch' }],
   tokenVersion: 2,
   isActive: true,
 };
@@ -31,7 +32,6 @@ function makeStrategy(
 const payload = {
   sub: 'user-1',
   email: 'jane@example.com',
-  role: 'manager',
   tv: 2,
   sid: 'session-1',
   type: 'access' as const,
@@ -43,11 +43,12 @@ describe('JwtStrategy', () => {
     expect(user).toEqual({
       id: 'user-1',
       email: 'jane@example.com',
-      firstName: 'Jane',
-      lastName: 'Doe',
+      name: 'Jane Doe',
       phone: null,
+      isSuperAdmin: false,
       role: authUser.role,
-      permissions: ['users:read'],
+      permissions: ['employees:read'],
+      branches: authUser.branches,
       sessionId: 'session-1',
     });
   });

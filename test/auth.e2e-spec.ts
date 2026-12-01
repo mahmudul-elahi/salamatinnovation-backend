@@ -6,7 +6,7 @@ import { configureApp } from '../src/app.setup.js';
 import { MailService } from '../src/infrastructure/mail/mail.service.js';
 import { RedisService } from '../src/infrastructure/redis/redis.service.js';
 import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttler.storage.js';
-import type { PasswordResetOtpJob } from '../src/infrastructure/mail/mail.constants.js';
+import type { RenderedMail } from '../src/infrastructure/mail/mail.constants.js';
 
 // Requires the services from docker-compose.yml (Postgres, Redis, MinIO) and a
 // seeded database (`npm run db:seed`).
@@ -19,7 +19,7 @@ const ADMIN = {
 describe('Authentication (e2e)', () => {
   let app: NestExpressApplication;
   let redis: RedisService;
-  const sentOtps: PasswordResetOtpJob[] = [];
+  const sentMail: { to: string; mail: RenderedMail }[] = [];
 
   const http = () => request(app.getHttpServer());
   const payload = (res: request.Response) => res.body?.data ?? res.body;
@@ -30,11 +30,11 @@ describe('Authentication (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
-      // Capture OTP emails instead of queueing them.
+      // Capture emails instead of queueing them.
       .overrideProvider(MailService)
       .useValue({
-        sendPasswordResetOtp: async (job: PasswordResetOtpJob) => {
-          sentOtps.push(job);
+        send: async (to: string, mail: RenderedMail) => {
+          sentMail.push({ to, mail });
         },
       })
       // The suite logs in many times from one IP; rate limiting is covered separately.
@@ -89,7 +89,9 @@ describe('Authentication (e2e)', () => {
       expect(data).toHaveProperty('accessToken');
       expect(data).toHaveProperty('refreshToken');
       expect(data.user.email).toBe(ADMIN.email);
-      expect(data.user.role.slug).toBe('admin');
+      // The seeded admin is the one super admin, who has no role.
+      expect(data.user.isSuperAdmin).toBe(true);
+      expect(data.user.role).toBeNull();
     });
 
     it('rejects unauthenticated profile requests', async () => {
@@ -298,8 +300,10 @@ describe('Authentication (e2e)', () => {
       expect(res.status).toBe(200);
       expect(payload(res).expiresInSeconds).toBe(600);
 
-      otp = sentOtps.at(-1)!.otp;
-      expect(otp).toMatch(/^\d{6}$/);
+      const sent = sentMail.at(-1)!;
+      expect(sent.to).toBe(ADMIN.email);
+      otp = /\b(\d{6})\b/.exec(sent.mail.text)![1];
+      expect(sent.mail.html).toContain(otp);
     });
 
     it('enforces the resend cooldown', async () => {

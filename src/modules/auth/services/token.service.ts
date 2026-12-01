@@ -1,7 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
-import { type LoginMethod, SessionEndReason } from '@prisma/client';
+import {
+  AuditAction,
+  type LoginMethod,
+  SessionEndReason,
+} from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
 import type { Env } from '../../../config/env.schema.js';
@@ -10,7 +14,10 @@ import {
   UsersService,
   type UserWithPermissions,
 } from '../../users/users.service.js';
+import { AuditEntity } from '../../audit/audit.constants.js';
+import { AuditService } from '../../audit/audit.service.js';
 import { RedisKeys } from '../auth.constants.js';
+import { describeDevice } from '../utils/device-name.js';
 import type {
   AuthResponseDto,
   TokenPairDto,
@@ -20,7 +27,6 @@ import { SessionService } from './session.service.js';
 export interface AccessTokenPayload {
   sub: string;
   email: string;
-  role: string;
   /** User's tokenVersion at issue time; a mismatch means the token was revoked. */
   tv: number;
   /** Login session id; ending the session revokes the token. */
@@ -43,7 +49,6 @@ interface TokenUser {
   id: string;
   email: string;
   tokenVersion: number;
-  role: { slug: string };
 }
 
 /**
@@ -69,6 +74,7 @@ export class TokenService {
     private readonly redis: RedisService,
     private readonly users: UsersService,
     private readonly sessions: SessionService,
+    private readonly audit: AuditService,
     config: ConfigService<Env, true>,
   ) {
     this.refreshSecret = config.get('JWT_REFRESH_SECRET', { infer: true });
@@ -96,6 +102,19 @@ export class TokenService {
       expiresAt,
     });
     await this.storeRefreshToken(jti, user.id, expiresAt);
+    // Not signed in yet when this runs, so the actor is named explicitly.
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user.id,
+      entityLabel: user.email,
+      action: AuditAction.LOGIN,
+      actorId: user.id,
+      after: {
+        method: loginMethod,
+        device: describeDevice(client.userAgent),
+        session: sessionId,
+      },
+    });
     return withUser(tokens, user);
   }
 
@@ -150,11 +169,23 @@ export class TokenService {
       return; // Logging out with an already-invalid token is a no-op.
     }
     await this.redis.del(RedisKeys.refreshToken(payload.jti));
+    const session = await this.sessions.findActive(payload.sid, payload.sub);
     await this.sessions.revoke(
       payload.sub,
       payload.sid,
       SessionEndReason.LOGOUT,
     );
+    if (session) {
+      const user = await this.users.findById(payload.sub);
+      await this.audit.record({
+        entityType: AuditEntity.User,
+        entityId: payload.sub,
+        entityLabel: user?.email ?? null,
+        action: AuditAction.LOGOUT,
+        actorId: payload.sub,
+        before: { device: session.deviceName, session: session.id },
+      });
+    }
   }
 
   private async issueForSession(
@@ -177,7 +208,6 @@ export class TokenService {
     const accessPayload: AccessTokenPayload = {
       sub: user.id,
       email: user.email,
-      role: user.role.slug,
       tv: user.tokenVersion,
       sid: sessionId,
       type: 'access',

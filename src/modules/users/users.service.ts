@@ -1,12 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { PERMISSIONS } from '../../common/constants/permissions.constants.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
-import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
+import type { AuthenticatedUser } from '../../common/types/authenticated-user.js';
 
-/** Prisma include that loads a user's role together with its permissions. */
+export const branchSummarySelect = {
+  id: true,
+  code: true,
+  name: true,
+} satisfies Prisma.BranchSelect;
+
+/** Loads the active branches a user is assigned to, ordered by code. */
+export const activeBranchesInclude = {
+  where: { branch: { isActive: true } },
+  select: { branch: { select: branchSummarySelect } },
+  orderBy: { branch: { code: 'asc' } },
+} satisfies Prisma.User$branchesArgs;
+
+/**
+ * Prisma include that loads a user's role with its permissions, and the
+ * user's active branches.
+ */
 export const userWithPermissionsInclude = {
-  role: { include: { permissions: { include: { permission: true } } } },
+  role: {
+    include: {
+      permissions: {
+        include: { permission: true },
+        orderBy: { permission: { name: 'asc' } },
+      },
+    },
+  },
+  branches: activeBranchesInclude,
 } satisfies Prisma.UserInclude;
 
 export type UserWithPermissions = Prisma.UserGetPayload<{
@@ -37,11 +62,14 @@ export class UsersService {
     return {
       id: user.id,
       email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
+      name: user.name,
       phone: user.phone,
-      role: { id: user.role.id, name: user.role.name, slug: user.role.slug },
-      permissions: user.role.permissions.map((rp) => rp.permission.name),
+      isSuperAdmin: user.isSuperAdmin === true,
+      role: user.role ? { id: user.role.id, name: user.role.name } : null,
+      permissions: user.isSuperAdmin
+        ? PERMISSIONS.map((p) => p.name)
+        : (user.role?.permissions.map((rp) => rp.permission.name) ?? []),
+      branches: user.branches.map((ub) => ub.branch),
     };
   }
 
@@ -106,9 +134,9 @@ export class UsersService {
     return record;
   }
 
-  /** Call after any change to a user's status, role or permissions. */
-  async invalidateAuthCache(userId: string): Promise<void> {
-    await this.redis.del(authUserCacheKey(userId));
+  /** Call after any change to a user's status, role, permissions or branches. */
+  async invalidateAuthCache(...userIds: string[]): Promise<void> {
+    await this.redis.del(...userIds.map(authUserCacheKey));
   }
 
   /**

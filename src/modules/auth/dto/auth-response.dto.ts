@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { BranchSummaryDto } from '../../branches/dto/branch.dto.js';
 
 export class MessageResponseDto {
   @ApiProperty()
@@ -9,11 +10,8 @@ export class RoleSummaryDto {
   @ApiProperty()
   id!: string;
 
-  @ApiProperty({ example: 'Administrator' })
+  @ApiProperty({ example: 'Store Manager' })
   name!: string;
-
-  @ApiProperty({ example: 'admin' })
-  slug!: string;
 }
 
 export class AuthUserDto {
@@ -23,20 +21,34 @@ export class AuthUserDto {
   @ApiProperty()
   email!: string;
 
-  @ApiProperty()
-  firstName!: string;
-
-  @ApiProperty()
-  lastName!: string;
+  @ApiProperty({ example: 'Rahim Uddin' })
+  name!: string;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   phone?: string | null;
 
-  @ApiProperty({ type: RoleSummaryDto })
-  role!: RoleSummaryDto;
+  @ApiProperty({
+    description:
+      'The one super admin: passes every permission check and works in every branch.',
+  })
+  isSuperAdmin!: boolean;
 
-  @ApiProperty({ type: [String], example: ['users:read'] })
+  @ApiPropertyOptional({
+    type: RoleSummaryDto,
+    nullable: true,
+    description: 'Null for the super admin, who has no role.',
+  })
+  role!: RoleSummaryDto | null;
+
+  @ApiProperty({ type: [String], example: ['employees:read'] })
   permissions!: string[];
+
+  @ApiProperty({
+    type: [BranchSummaryDto],
+    description:
+      'Active branches the user is assigned to. Admins and users with branches:access_all work in every branch.',
+  })
+  branches!: BranchSummaryDto[];
 }
 
 export class ProfileDto extends AuthUserDto {

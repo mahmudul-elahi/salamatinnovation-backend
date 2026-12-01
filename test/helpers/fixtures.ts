@@ -8,11 +8,11 @@ export function makeUser(
     id: 'user-1',
     email: 'jane@example.com',
     password: 'hashed',
-    firstName: 'Jane',
-    lastName: 'Doe',
+    name: 'Jane Doe',
     phone: null,
     isActive: true,
     tokenVersion: 0,
+    isSuperAdmin: null,
     roleId: 'role-1',
     createdAt: now,
     updatedAt: now,
@@ -20,9 +20,7 @@ export function makeUser(
     role: {
       id: 'role-1',
       name: 'Store Manager',
-      slug: 'manager',
       description: null,
-      isSystem: true,
       createdAt: now,
       updatedAt: now,
       permissions: [
@@ -31,7 +29,7 @@ export function makeUser(
           permissionId: 'perm-1',
           permission: {
             id: 'perm-1',
-            name: 'users:read',
+            name: 'employees:read',
             description: null,
             module: 'users',
             createdAt: now,
@@ -40,6 +38,9 @@ export function makeUser(
         },
       ],
     },
+    branches: [
+      { branch: { id: 'branch-1', code: 'GUL-01', name: 'Gulshan Branch' } },
+    ],
     ...overrides,
   };
 }

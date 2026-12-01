@@ -15,16 +15,16 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from '@simplewebauthn/server';
-import { LoginMethod } from '@prisma/client';
+import { AuditAction, LoginMethod } from '@prisma/client';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
 import type { Env } from '../../../config/env.schema.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { RedisService } from '../../../infrastructure/redis/redis.service.js';
-import {
-  UsersService,
-  userWithPermissionsInclude,
-} from '../../users/users.service.js';
+import { AuditEntity } from '../../audit/audit.constants.js';
+import { AuditService } from '../../audit/audit.service.js';
+import { UsersService } from '../../users/users.service.js';
 import { PASSKEY_CHALLENGE_TTL_MS, RedisKeys } from '../auth.constants.js';
+import { describeDevice } from '../utils/device-name.js';
 import {
   asAuthenticationResponse,
   asRegistrationResponse,
@@ -55,6 +55,7 @@ export class PasskeyService {
     private readonly redis: RedisService,
     private readonly users: UsersService,
     private readonly tokens: TokenService,
+    private readonly audit: AuditService,
     config: ConfigService<Env, true>,
   ) {
     this.rpName = config.get('WEBAUTHN_RP_NAME', { infer: true });
@@ -65,22 +66,20 @@ export class PasskeyService {
   async generateRegistrationOptions(
     userId: string,
   ): Promise<PublicKeyCredentialCreationOptionsJSON> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: { passkeys: true },
-    });
+    const user = await this.users.findById(userId);
     if (!user || user.deletedAt) {
       throw new NotFoundException('User profile not found.');
     }
+    const passkeys = await this.findUserPasskeys(user.id);
 
     const options = await generateRegistrationOptions({
       rpName: this.rpName,
       rpID: this.rpID,
       userID: new TextEncoder().encode(user.id),
       userName: user.email,
-      userDisplayName: `${user.firstName} ${user.lastName}`.trim(),
+      userDisplayName: user.name,
       attestationType: 'none',
-      excludeCredentials: user.passkeys.map((p) => ({
+      excludeCredentials: passkeys.map((p) => ({
         id: p.credentialId,
         transports: toTransports(p.transports),
       })),
@@ -152,6 +151,11 @@ export class PasskeyService {
         name: dto.name?.trim() || 'Biometric Passkey',
       },
     });
+    await this.recordPasskeyEvent(
+      userId,
+      AuditAction.PASSKEY_ADDED,
+      passkey.name,
+    );
 
     return {
       message: 'Passkey registered successfully.',
@@ -171,12 +175,10 @@ export class PasskeyService {
       { id: string; transports: AuthenticatorTransport[] }[] | undefined;
 
     if (dto?.email) {
-      const user = await this.prisma.user.findUnique({
-        where: { email: UsersService.normalizeEmail(dto.email) },
-        include: { passkeys: true },
-      });
-      if (user?.passkeys.length) {
-        allowCredentials = user.passkeys.map((p) => ({
+      const user = await this.users.findByEmail(dto.email);
+      const passkeys = user ? await this.findUserPasskeys(user.id) : [];
+      if (passkeys.length) {
+        allowCredentials = passkeys.map((p) => ({
           id: p.credentialId,
           transports: toTransports(p.transports),
         }));
@@ -216,9 +218,16 @@ export class PasskeyService {
 
     const passkey = await this.prisma.passkey.findUnique({
       where: { credentialId: response.id },
-      include: { user: { include: userWithPermissionsInclude } },
     });
-    if (!passkey || !UsersService.isUsable(passkey.user)) {
+    const user =
+      passkey && (await this.users.findWithPermissionsById(passkey.userId));
+    if (!passkey || !UsersService.isUsable(user)) {
+      await this.recordFailedLogin(
+        client,
+        !passkey ? 'Unknown passkey' : 'Account inactive or deleted',
+        user ?? null,
+        passkey?.name ?? null,
+      );
       throw new UnauthorizedException('Unrecognized or deactivated passkey.');
     }
 
@@ -241,10 +250,22 @@ export class PasskeyService {
       this.logger.warn(
         `[PASSKEY] Login verification failed for passkey ${passkey.id}: ${(err as Error).message}`,
       );
+      await this.recordFailedLogin(
+        client,
+        'Passkey verification failed',
+        user,
+        passkey.name,
+      );
       throw new UnauthorizedException('Passkey authentication failed.');
     }
 
     if (!verification.verified) {
+      await this.recordFailedLogin(
+        client,
+        'Passkey verification failed',
+        user,
+        passkey.name,
+      );
       throw new UnauthorizedException('Passkey authentication failed.');
     }
 
@@ -256,7 +277,7 @@ export class PasskeyService {
       },
     });
 
-    return this.tokens.startSession(passkey.user, LoginMethod.PASSKEY, client);
+    return this.tokens.startSession(user, LoginMethod.PASSKEY, client);
   }
 
   listUserPasskeys(userId: string): Promise<PasskeySummaryDto[]> {
@@ -278,13 +299,67 @@ export class PasskeyService {
     userId: string,
     passkeyId: string,
   ): Promise<MessageResponseDto> {
+    const passkey = await this.prisma.passkey.findFirst({
+      where: { id: passkeyId, userId },
+      select: { name: true },
+    });
     const { count } = await this.prisma.passkey.deleteMany({
       where: { id: passkeyId, userId },
     });
-    if (count === 0) {
+    if (!passkey || count === 0) {
       throw new NotFoundException('Passkey device not found.');
     }
+    await this.recordPasskeyEvent(
+      userId,
+      AuditAction.PASSKEY_REMOVED,
+      passkey.name,
+    );
     return { message: 'Passkey deleted successfully.' };
+  }
+
+  private async recordFailedLogin(
+    client: ClientInfo,
+    reason: string,
+    user: { id: string; email: string } | null,
+    passkeyName: string | null,
+  ): Promise<void> {
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user?.id ?? null,
+      entityLabel: user?.email ?? null,
+      action: AuditAction.LOGIN_FAILED,
+      actorId: null,
+      after: {
+        method: LoginMethod.PASSKEY,
+        reason,
+        passkey: passkeyName,
+        device: describeDevice(client.userAgent),
+      },
+    });
+  }
+
+  private async recordPasskeyEvent(
+    userId: string,
+    action: AuditAction,
+    passkeyName: string | null,
+  ): Promise<void> {
+    const user = await this.users.findById(userId);
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: userId,
+      entityLabel: user?.email ?? null,
+      action,
+      ...(action === AuditAction.PASSKEY_ADDED
+        ? { after: { passkey: passkeyName } }
+        : { before: { passkey: passkeyName } }),
+    });
+  }
+
+  private findUserPasskeys(userId: string) {
+    return this.prisma.passkey.findMany({
+      where: { userId },
+      select: { credentialId: true, transports: true },
+    });
   }
 
   private extractChallenge(clientDataJSON: string | undefined): string {

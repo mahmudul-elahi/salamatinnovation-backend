@@ -19,9 +19,10 @@ const EMAIL = 'jane@example.com';
 describe('PasswordService', () => {
   let redis: FakeRedis;
   let users: Record<string, ReturnType<typeof vi.fn>>;
-  let mail: { sendPasswordResetOtp: ReturnType<typeof vi.fn> };
+  let mail: { send: ReturnType<typeof vi.fn> };
   let tokens: { continueSession: ReturnType<typeof vi.fn> };
   let sessions: { revokeAll: ReturnType<typeof vi.fn> };
+  let audit: { record: ReturnType<typeof vi.fn> };
   let service: PasswordService;
 
   beforeEach(() => {
@@ -31,25 +32,30 @@ describe('PasswordService', () => {
       findById: vi.fn(),
       updatePassword: vi.fn().mockResolvedValue(makeUser({ tokenVersion: 1 })),
     };
-    mail = { sendPasswordResetOtp: vi.fn().mockResolvedValue(undefined) };
+    mail = { send: vi.fn().mockResolvedValue(undefined) };
     tokens = {
       continueSession: vi
         .fn()
         .mockResolvedValue({ accessToken: 'a', refreshToken: 'r' }),
     };
     sessions = { revokeAll: vi.fn().mockResolvedValue(1) };
+    audit = { record: vi.fn() };
     service = new PasswordService(
       users as unknown as UsersService,
       redis.asService(),
       mail as unknown as MailService,
       tokens as unknown as TokenService,
       sessions as unknown as SessionService,
+      audit as never,
     );
   });
 
   const requestOtp = async () => {
     await service.forgotPassword({ email: EMAIL });
-    return mail.sendPasswordResetOtp.mock.calls.at(-1)![0].otp as string;
+    const [to, rendered, options] = mail.send.mock.calls.at(-1)!;
+    expect(to).toBe(EMAIL);
+    expect(options).toEqual({ sensitive: true });
+    return /\b(\d{6})\b/.exec(rendered.text)![1];
   };
 
   describe('forgotPassword', () => {
@@ -67,7 +73,7 @@ describe('PasswordService', () => {
       });
 
       expect(result.message).toContain('If this email is registered');
-      expect(mail.sendPasswordResetOtp).not.toHaveBeenCalled();
+      expect(mail.send).not.toHaveBeenCalled();
     });
 
     it('enforces the cooldown for known and unknown emails alike', async () => {

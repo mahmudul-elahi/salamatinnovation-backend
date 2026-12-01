@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { LoginMethod, SessionEndReason } from '@prisma/client';
 import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 
 export class SessionDto {
   @ApiProperty()
@@ -52,15 +53,6 @@ export class SessionHistoryQueryDto extends PickType(PaginationDto, [
   'page',
   'limit',
 ] as const) {}
-
-class PaginationMetaDto {
-  @ApiProperty() total!: number;
-  @ApiProperty() page!: number;
-  @ApiProperty() limit!: number;
-  @ApiProperty() totalPages!: number;
-  @ApiProperty() hasNextPage!: boolean;
-  @ApiProperty() hasPrevPage!: boolean;
-}
 
 export class SessionHistoryDto {
   @ApiProperty({ type: [SessionDto] })

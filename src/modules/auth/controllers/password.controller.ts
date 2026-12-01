@@ -7,10 +7,8 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../../common/decorators/public.decorator.js';
-import {
-  CurrentUser,
-  type RequestUser,
-} from '../../../common/decorators/current-user.decorator.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import { AUTH_THROTTLE } from '../auth.constants.js';
 import { PasswordService } from '../services/password.service.js';
 import {
@@ -63,8 +61,10 @@ export class PasswordController {
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Reset password using verified resetToken',
-    description: 'Updates the password and signs out every existing session.',
+    summary:
+      'Set a new password with a resetToken or a set-password link token',
+    description:
+      'Takes the resetToken from verify-otp, or the token from the set-password link emailed to a new employee. Updates the password and signs out every existing session.',
   })
   @ApiOkResponse({ type: MessageResponseDto })
   resetPassword(@Body() dto: ResetPasswordDto) {

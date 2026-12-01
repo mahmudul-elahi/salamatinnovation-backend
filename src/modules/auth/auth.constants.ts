@@ -3,6 +3,8 @@ export const OTP_TTL_MS = 10 * 60_000;
 export const OTP_COOLDOWN_MS = 60_000;
 export const OTP_MAX_ATTEMPTS = 5;
 export const RESET_TOKEN_TTL_MS = 15 * 60_000;
+/** How long the set-password link sent to a new employee stays valid. */
+export const PASSWORD_SETUP_TOKEN_TTL_MS = 7 * 24 * 60 * 60_000;
 export const PASSKEY_CHALLENGE_TTL_MS = 5 * 60_000;
 
 /** How long the per-request "is this session still active?" answer is cached. */

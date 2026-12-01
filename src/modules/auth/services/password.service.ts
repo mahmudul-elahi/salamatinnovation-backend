@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 // @node-rs/bcrypt defaults to cost 12.
 import { compare, hash } from '@node-rs/bcrypt';
-import { SessionEndReason } from '@prisma/client';
+import { AuditAction, SessionEndReason } from '@prisma/client';
 import {
   createHash,
   randomInt,
@@ -16,11 +16,15 @@ import {
 } from 'node:crypto';
 import { RedisService } from '../../../infrastructure/redis/redis.service.js';
 import { MailService } from '../../../infrastructure/mail/mail.service.js';
+import { AuditEntity } from '../../audit/audit.constants.js';
+import { AuditService } from '../../audit/audit.service.js';
 import { UsersService } from '../../users/users.service.js';
+import { renderPasswordResetOtp } from '../mail/password-reset-otp.mail.js';
 import {
   OTP_COOLDOWN_MS,
   OTP_MAX_ATTEMPTS,
   OTP_TTL_MS,
+  PASSWORD_SETUP_TOKEN_TTL_MS,
   RESET_TOKEN_TTL_MS,
   RedisKeys,
 } from '../auth.constants.js';
@@ -49,6 +53,7 @@ export class PasswordService {
     private readonly mail: MailService,
     private readonly tokens: TokenService,
     private readonly sessions: SessionService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -77,7 +82,16 @@ export class PasswordService {
     }
 
     const user = await this.users.findByEmail(email);
-    if (!UsersService.isUsable(user)) {
+    const usable = UsersService.isUsable(user);
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user?.id ?? null,
+      entityLabel: email,
+      action: AuditAction.PASSWORD_RESET_REQUESTED,
+      actorId: null,
+      after: { result: usable ? 'Code sent' : 'No active account' },
+    });
+    if (!usable) {
       return response;
     }
 
@@ -90,12 +104,15 @@ export class PasswordService {
     );
     await this.redis.del(RedisKeys.otpAttempts(email));
 
-    await this.mail.sendPasswordResetOtp({
+    await this.mail.send(
       email,
-      otp,
-      firstName: user.firstName,
-      expiresInMinutes: OTP_TTL_MS / 60_000,
-    });
+      renderPasswordResetOtp({
+        otp,
+        name: user.name,
+        expiresInMinutes: OTP_TTL_MS / 60_000,
+      }),
+      { sensitive: true },
+    );
 
     return response;
   }
@@ -116,6 +133,10 @@ export class PasswordService {
     const attempt = await this.redis.increment(attemptsKey, OTP_TTL_MS);
     if (attempt > OTP_MAX_ATTEMPTS) {
       await this.redis.del(otpKey, attemptsKey);
+      await this.recordResetFailure(
+        email,
+        'Too many wrong codes; code cancelled',
+      );
       throw new BadRequestException(
         'Too many invalid attempts. This OTP has been invalidated. Please request a new code.',
       );
@@ -127,6 +148,10 @@ export class PasswordService {
     );
     if (!matches) {
       const remaining = OTP_MAX_ATTEMPTS - attempt;
+      await this.recordResetFailure(
+        email,
+        `Wrong code (${remaining} attempt(s) left)`,
+      );
       throw new BadRequestException(
         `Invalid OTP code. ${remaining} attempt(s) remaining.`,
       );
@@ -154,6 +179,33 @@ export class PasswordService {
     };
   }
 
+  /**
+   * A single-use token that lets a new account holder choose their password
+   * with POST /auth/reset-password, like a reset token but valid for
+   * PASSWORD_SETUP_TOKEN_TTL_MS. Only its holder (the email recipient) knows it.
+   */
+  async createSetupToken(email: string): Promise<string> {
+    const token = randomUUID();
+    await this.redis.set(
+      RedisKeys.resetToken(token),
+      UsersService.normalizeEmail(email),
+      PASSWORD_SETUP_TOKEN_TTL_MS,
+    );
+    return token;
+  }
+
+  private async recordResetFailure(email: string, reason: string) {
+    const user = await this.users.findByEmail(email);
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user?.id ?? null,
+      entityLabel: email,
+      action: AuditAction.PASSWORD_RESET_FAILED,
+      actorId: null,
+      after: { reason },
+    });
+  }
+
   async resetPassword(dto: ResetPasswordDto): Promise<MessageResponseDto> {
     const email = await this.redis.consume(RedisKeys.resetToken(dto.token));
     if (!email) {
@@ -172,6 +224,14 @@ export class PasswordService {
     // Also revokes every existing token (tokenVersion bump).
     await this.users.updatePassword(user.id, await hash(dto.newPassword));
     await this.sessions.revokeAll(user.id, SessionEndReason.PASSWORD_RESET);
+    // Not signed in: the account holder proved who they are with the token.
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user.id,
+      entityLabel: user.email,
+      action: AuditAction.PASSWORD_RESET,
+      actorId: user.id,
+    });
 
     return {
       message:
@@ -212,6 +272,12 @@ export class PasswordService {
       SessionEndReason.PASSWORD_CHANGED,
       sessionId,
     );
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user.id,
+      entityLabel: user.email,
+      action: AuditAction.PASSWORD_CHANGED,
+    });
     const {
       accessToken,
       refreshToken,

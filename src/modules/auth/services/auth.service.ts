@@ -4,8 +4,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { compare } from '@node-rs/bcrypt';
-import { LoginMethod, SessionEndReason } from '@prisma/client';
+import { AuditAction, LoginMethod, SessionEndReason } from '@prisma/client';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
+import type { RequestUser } from '../../../common/types/authenticated-user.js';
+import { AuditEntity } from '../../audit/audit.constants.js';
+import { AuditService } from '../../audit/audit.service.js';
 import { UsersService } from '../../users/users.service.js';
 import type { LoginDto } from '../dto/login.dto.js';
 import type {
@@ -14,6 +17,7 @@ import type {
   ProfileDto,
   TokenPairDto,
 } from '../dto/auth-response.dto.js';
+import { describeDevice } from '../utils/device-name.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 
@@ -28,8 +32,14 @@ export class AuthService {
     private readonly users: UsersService,
     private readonly tokens: TokenService,
     private readonly sessions: SessionService,
+    private readonly audit: AuditService,
   ) {}
 
+  /**
+   * Password sign-in. Every refusal is audited with its real reason, while
+   * the caller only learns "invalid email or password" (or, for a correct
+   * password, that the account is deactivated).
+   */
   async login(
     { email, password }: LoginDto,
     client: ClientInfo,
@@ -40,17 +50,38 @@ export class AuthService {
       password,
       user?.password ?? DUMMY_PASSWORD_HASH,
     );
-    if (!user || user.deletedAt || !passwordValid) {
+    const refusal = !user
+      ? 'Unknown email'
+      : user.deletedAt
+        ? 'Account deleted'
+        : !passwordValid
+          ? 'Wrong password'
+          : !user.isActive
+            ? 'Account inactive'
+            : null;
+
+    if (refusal) {
+      await this.audit.record({
+        entityType: AuditEntity.User,
+        entityId: user?.id ?? null,
+        entityLabel: user?.email ?? UsersService.normalizeEmail(email),
+        action: AuditAction.LOGIN_FAILED,
+        actorId: null,
+        after: {
+          method: LoginMethod.PASSWORD,
+          reason: refusal,
+          device: describeDevice(client.userAgent),
+        },
+      });
+      if (refusal === 'Account inactive') {
+        throw new UnauthorizedException(
+          'Your account has been deactivated. Please contact your administrator.',
+        );
+      }
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    if (!user.isActive) {
-      throw new UnauthorizedException(
-        'Your account has been deactivated. Please contact your administrator.',
-      );
-    }
-
-    return this.tokens.startSession(user, LoginMethod.PASSWORD, client);
+    return this.tokens.startSession(user!, LoginMethod.PASSWORD, client);
   }
 
   refresh(refreshToken: string): Promise<TokenPairDto> {
@@ -62,10 +93,63 @@ export class AuthService {
     return { message: 'Logged out successfully.' };
   }
 
-  async logoutAll(userId: string): Promise<MessageResponseDto> {
-    await this.users.revokeAllTokens(userId);
-    await this.sessions.revokeAll(userId, SessionEndReason.LOGOUT_ALL);
+  async logoutAll(user: RequestUser): Promise<MessageResponseDto> {
+    await this.users.revokeAllTokens(user.id);
+    const ended = await this.sessions.revokeAll(
+      user.id,
+      SessionEndReason.LOGOUT_ALL,
+    );
+    await this.audit.record({
+      entityType: AuditEntity.User,
+      entityId: user.id,
+      entityLabel: user.email,
+      action: AuditAction.LOGOUT_ALL,
+      after: { sessionsEnded: String(ended) },
+    });
     return { message: 'All sessions have been signed out.' };
+  }
+
+  /**
+   * Ends one of the user's sessions from their session list. Returns false
+   * if it was not active.
+   */
+  async signOutSession(user: RequestUser, sessionId: string): Promise<boolean> {
+    const own = sessionId === user.sessionId;
+    const session = await this.sessions.findActive(sessionId, user.id);
+    const ended = await this.sessions.revoke(
+      user.id,
+      sessionId,
+      own ? SessionEndReason.LOGOUT : SessionEndReason.SIGNED_OUT_REMOTELY,
+    );
+    if (ended) {
+      await this.audit.record({
+        entityType: AuditEntity.User,
+        entityId: user.id,
+        entityLabel: user.email,
+        action: own ? AuditAction.LOGOUT : AuditAction.SESSION_REVOKED,
+        before: { device: session?.deviceName, session: sessionId },
+      });
+    }
+    return ended;
+  }
+
+  /** Ends every session but the caller's own. Returns how many ended. */
+  async signOutOtherSessions(user: RequestUser): Promise<number> {
+    const ended = await this.sessions.revokeAll(
+      user.id,
+      SessionEndReason.SIGNED_OUT_REMOTELY,
+      user.sessionId,
+    );
+    if (ended > 0) {
+      await this.audit.record({
+        entityType: AuditEntity.User,
+        entityId: user.id,
+        entityLabel: user.email,
+        action: AuditAction.SESSION_REVOKED,
+        after: { sessionsEnded: String(ended), kept: user.sessionId },
+      });
+    }
+    return ended;
   }
 
   async getProfile(userId: string): Promise<ProfileDto> {

@@ -14,6 +14,7 @@ import { PasswordService } from './services/password.service.js';
 import { PasskeyService } from './services/passkey.service.js';
 import { SessionService } from './services/session.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
+import { SessionCleanupJob } from './jobs/session-cleanup.job.js';
 
 @Module({
   imports: [
@@ -45,7 +46,8 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     PasskeyService,
     SessionService,
     JwtStrategy,
+    SessionCleanupJob,
   ],
-  exports: [AuthService, TokenService],
+  exports: [AuthService, TokenService, PasswordService, SessionService],
 })
 export class AuthModule {}

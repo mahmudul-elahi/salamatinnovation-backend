@@ -16,6 +16,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import {
   Client,
   type ClientInfo,
@@ -78,8 +79,8 @@ export class AuthController {
     summary: 'Revoke every access and refresh token of the current user',
   })
   @ApiOkResponse({ type: MessageResponseDto })
-  logoutAll(@CurrentUser('id') userId: string) {
-    return this.authService.logoutAll(userId);
+  logoutAll(@CurrentUser() user: RequestUser) {
+    return this.authService.logoutAll(user);
   }
 
   @Get('me')

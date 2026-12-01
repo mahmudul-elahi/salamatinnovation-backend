@@ -53,7 +53,10 @@ export class VerifyOtpDto {
 }
 
 export class ResetPasswordDto {
-  @ApiProperty({ description: 'resetToken returned by verify-otp' })
+  @ApiProperty({
+    description:
+      'resetToken returned by verify-otp, or the token from a set-password link',
+  })
   @IsUUID()
   token!: string;
 
