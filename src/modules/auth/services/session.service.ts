@@ -56,7 +56,6 @@ export class SessionService {
         expiresAt,
       },
     });
-    await this.pruneHistory(userId);
   }
 
   /** Returns the session if it belongs to the user and has not ended. */
@@ -190,15 +189,18 @@ export class SessionService {
     );
   }
 
-  /** Drops sessions that ended longer ago than the history retention period. */
-  private async pruneHistory(userId: string): Promise<void> {
+  /**
+   * Deletes every session that ended longer ago than the history retention
+   * period. Run daily by `SessionCleanupJob`. Returns how many were deleted.
+   */
+  async pruneEnded(): Promise<number> {
     const cutoff = new Date(Date.now() - SESSION_HISTORY_RETENTION_MS);
-    await this.prisma.session.deleteMany({
+    const { count } = await this.prisma.session.deleteMany({
       where: {
-        userId,
         OR: [{ revokedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }],
       },
     });
+    return count;
   }
 }
 

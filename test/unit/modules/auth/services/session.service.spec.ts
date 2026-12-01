@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LoginMethod, SessionEndReason } from '@prisma/client';
 import { FakeRedis } from '../../../../helpers/fake-redis.js';
-import { RedisKeys } from '../../../../../src/modules/auth/auth.constants.js';
+import {
+  RedisKeys,
+  SESSION_HISTORY_RETENTION_MS,
+} from '../../../../../src/modules/auth/auth.constants.js';
 import {
   SessionService,
   sessionStatus,
@@ -48,7 +51,7 @@ describe('SessionService', () => {
     );
   });
 
-  it('records the device name and prunes old history on create', async () => {
+  it('records the device name on create', async () => {
     await service.create({
       id: 'session-1',
       userId: 'user-1',
@@ -65,9 +68,23 @@ describe('SessionService', () => {
         deviceName: 'Postman',
       }),
     });
-    expect(session.deleteMany).toHaveBeenCalledWith({
-      where: expect.objectContaining({ userId: 'user-1' }),
-    });
+    // Old history is pruned by the daily job, not on the login path.
+    expect(session.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('prunes sessions of every user that ended before the retention cutoff', async () => {
+    session.deleteMany.mockResolvedValue({ count: 3 });
+    const before = Date.now();
+
+    expect(await service.pruneEnded()).toBe(3);
+
+    const { where } = session.deleteMany.mock.calls[0][0];
+    expect(where).not.toHaveProperty('userId');
+    const cutoff = where.OR[0].revokedAt.lt as Date;
+    expect(where.OR[1].expiresAt.lt).toEqual(cutoff);
+    expect(before - cutoff.getTime()).toBeGreaterThanOrEqual(
+      SESSION_HISTORY_RETENTION_MS,
+    );
   });
 
   describe('isActive', () => {
