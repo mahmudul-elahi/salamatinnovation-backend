@@ -1,14 +1,20 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { seedRolesAndPermissions } from './seeds/roles.seed.js';
-import { seedUsers } from './seeds/users.seed.js';
+import { syncPermissionCatalog } from '../src/modules/roles/permission-catalog.js';
+import { seedSuperAdmin } from './seeds/super-admin.seed.js';
+import { seedDemoRoles } from './seeds/roles.seed.js';
+import { seedBranches } from './seeds/branches.seed.js';
+import { seedEmployeeStatuses, seedOrgUnits } from './seeds/org-units.seed.js';
+import { seedEmployees } from './seeds/employees.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error('[SEED] DATABASE_URL is not set.');
   process.exit(1);
 }
+
+const isProduction = process.env.NODE_ENV === 'production';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
@@ -17,9 +23,26 @@ const prisma = new PrismaClient({
 async function main() {
   console.log('[SEED] Starting database seeding...');
 
-  // Order respects foreign keys: roles/permissions -> users.
-  const roles = await seedRolesAndPermissions(prisma);
-  await seedUsers(prisma, roles);
+  // Order respects foreign keys: permissions -> super admin -> roles ->
+  // branches -> departments/designations -> employees. The permission catalog and the super admin are needed
+  // everywhere, production included (the app also syncs permissions on boot).
+  console.log('[SEED] Syncing the permission catalog...');
+  await syncPermissionCatalog(prisma);
+  await seedSuperAdmin(prisma, { isProduction });
+  const statuses = await seedEmployeeStatuses(prisma);
+
+  // Demo roles, branches and accounts have well-known passwords: never in
+  // production, where the super admin creates them through the API.
+  if (isProduction) {
+    console.log(
+      '[WARN] NODE_ENV=production: skipping demo roles, branches and employees.',
+    );
+  } else {
+    const roles = await seedDemoRoles(prisma);
+    const branches = await seedBranches(prisma);
+    const orgUnits = await seedOrgUnits(prisma, statuses);
+    await seedEmployees(prisma, roles, branches, orgUnits);
+  }
 
   console.log('[SEED] Database seeding completed successfully.');
 }
