@@ -1,0 +1,21 @@
+/**
+ * The kinds of record the audit log covers. Add one here when a new module
+ * starts recording its changes.
+ */
+export const AuditEntity = {
+  Employee: 'Employee',
+  Role: 'Role',
+  Branch: 'Branch',
+  Department: 'Department',
+  Designation: 'Designation',
+  EmployeeStatus: 'EmployeeStatus',
+  WorkShift: 'WorkShift',
+  /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */
+  User: 'User',
+  /** An HTTP request that was refused (ACCESS_DENIED); label "METHOD /path". */
+  Request: 'Request',
+} as const;
+
+export type AuditEntityType = (typeof AuditEntity)[keyof typeof AuditEntity];
+
+export const AUDIT_ENTITY_TYPES = Object.values(AuditEntity);
