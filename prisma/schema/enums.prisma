@@ -12,4 +12,43 @@ enum SessionEndReason {
   LOGOUT_ALL
   PASSWORD_CHANGED
   PASSWORD_RESET
+  /// The employee was deleted.
+  ACCOUNT_DELETED
+  /// The employee's account was set to inactive.
+  ACCOUNT_DEACTIVATED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+/// What an audit log entry records.
+enum AuditAction {
+  CREATED
+  UPDATED
+  DELETED
+  RESTORED
+  PASSWORD_CHANGED
+  PASSWORD_RESET
+  PASSKEY_ADDED
+  PASSKEY_REMOVED
+  INVITE_SENT
+  /// Signed in (password or passkey).
+  LOGIN
+  /// A sign-in attempt was refused; the reason is in the changes.
+  LOGIN_FAILED
+  /// Signed out of one session.
+  LOGOUT
+  /// "Log out everywhere".
+  LOGOUT_ALL
+  /// A session was ended from another device's session list.
+  SESSION_REVOKED
+  /// A password reset code was requested.
+  PASSWORD_RESET_REQUESTED
+  /// A wrong or blocked password reset code was entered.
+  PASSWORD_RESET_FAILED
+  /// A signed-in user was refused an action (HTTP 403).
+  ACCESS_DENIED
 }

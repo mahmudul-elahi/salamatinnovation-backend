@@ -1,106 +1,119 @@
 import { PrismaClient } from '@prisma/client';
-
-export const INITIAL_PERMISSIONS = [
-  // User Management
-  {
-    name: 'users:read',
-    module: 'users',
-    description: 'View user list and user profiles',
-  },
-  {
-    name: 'users:write',
-    module: 'users',
-    description: 'Create, update, and manage user accounts',
-  },
-
-  // Role Management
-  {
-    name: 'roles:read',
-    module: 'roles',
-    description: 'View system roles and permissions',
-  },
-  {
-    name: 'roles:write',
-    module: 'roles',
-    description: 'Manage roles and assign permissions',
-  },
-];
+import type { Permission } from '../../src/common/constants/permissions.constants.js';
 
 interface RoleSeed {
-  slug: string;
   name: string;
   description: string;
-  isSystem: boolean;
-  /** Permission names to link. The admin role also bypasses checks via SUPER_ADMIN_ROLE_SLUG. */
-  permissions: string[];
+  permissions: Permission[];
 }
 
-export const INITIAL_ROLES: RoleSeed[] = [
+/**
+ * Example roles for local development. In a real deployment the super admin
+ * creates roles through the API (POST /api/roles), so none are seeded there.
+ */
+export const DEMO_ROLES = [
   {
-    slug: 'admin',
-    name: 'Administrator',
-    description: 'Full system access with all administrative privileges',
-    isSystem: true,
-    permissions: INITIAL_PERMISSIONS.map((p) => p.name),
-  },
-  {
-    slug: 'manager',
     name: 'Store Manager',
-    description: 'Manages day-to-day store operations and views staff accounts',
-    isSystem: true,
-    permissions: ['users:read', 'roles:read'],
+    description:
+      'Runs day-to-day operations of the branches they are assigned to',
+    permissions: [
+      'employees:read',
+      'employees:write',
+      'departments:read',
+      'designations:read',
+      'employee_statuses:read',
+      'work_shifts:read',
+      'roles:read',
+      'branches:read',
+    ],
   },
-];
+  {
+    name: 'Cashier',
+    description: 'Operates the point of sale in their assigned branch',
+    permissions: [],
+  },
+  {
+    name: 'Inventory Clerk',
+    description:
+      'Receives, counts and transfers stock in their assigned branch',
+    permissions: [],
+  },
+  {
+    name: 'Accountant',
+    description: 'Reviews financial records and reports across every branch',
+    permissions: [
+      'employees:read',
+      'departments:read',
+      'designations:read',
+      'employee_statuses:read',
+      'work_shifts:read',
+      'salaries:read',
+      'branches:read',
+      'branches:access_all',
+    ],
+  },
+  {
+    name: 'HR Manager',
+    description:
+      'Hires, edits and removes staff in every branch, and manages salaries and the HR lists',
+    permissions: [
+      'employees:read',
+      'employees:write',
+      'employees:delete',
+      'salaries:read',
+      'salaries:write',
+      'departments:read',
+      'departments:write',
+      'designations:read',
+      'designations:write',
+      'employee_statuses:read',
+      'employee_statuses:write',
+      'work_shifts:read',
+      'work_shifts:write',
+      'roles:read',
+      'branches:read',
+      'branches:access_all',
+    ],
+  },
+] as const satisfies readonly RoleSeed[];
+
+export type DemoRoleName = (typeof DEMO_ROLES)[number]['name'];
+export type SeededRoles = Record<DemoRoleName, { id: string }>;
 
 /**
- * Idempotent: upserts permissions and roles and adds missing role-permission
- * links. It never deletes anything, so permissions or links created at runtime
- * survive re-seeding.
+ * Idempotent: creates each demo role, with its permissions, only if no role
+ * of that name exists. Existing roles are left exactly as they are, since
+ * roles are edited at runtime.
  */
-export async function seedRolesAndPermissions(prisma: PrismaClient) {
-  console.log('[SEED] Seeding permissions and roles...');
+export async function seedDemoRoles(
+  prisma: PrismaClient,
+): Promise<SeededRoles> {
+  console.log('[SEED] Seeding demo roles...');
 
-  const permissionIds = new Map<string, string>();
-  for (const perm of INITIAL_PERMISSIONS) {
-    const record = await prisma.permission.upsert({
-      where: { name: perm.name },
-      update: { description: perm.description, module: perm.module },
-      create: perm,
+  const roles = {} as SeededRoles;
+  for (const { name, description, permissions } of DEMO_ROLES) {
+    const existing = await prisma.role.findUnique({ where: { name } });
+    if (existing) {
+      roles[name] = existing;
+      continue;
+    }
+
+    const linked = await prisma.permission.findMany({
+      where: { name: { in: [...permissions] } },
+      select: { id: true },
     });
-    permissionIds.set(record.name, record.id);
-  }
-
-  const roles: Record<string, { id: string; name: string; slug: string }> = {};
-  for (const roleSeed of INITIAL_ROLES) {
-    const { permissions, ...data } = roleSeed;
-    const role = await prisma.role.upsert({
-      where: { slug: data.slug },
-      update: {
-        name: data.name,
-        description: data.description,
-        isSystem: data.isSystem,
+    roles[name] = await prisma.role.create({
+      data: {
+        name,
+        description,
+        permissions: {
+          create: linked.map((p) => ({ permissionId: p.id })),
+        },
       },
-      create: data,
     });
-    roles[role.slug] = role;
-
-    await prisma.rolePermission.createMany({
-      data: permissions.map((name) => {
-        const permissionId = permissionIds.get(name);
-        if (!permissionId) {
-          throw new Error(
-            `[SEED] Role "${data.slug}" references unknown permission "${name}"`,
-          );
-        }
-        return { roleId: role.id, permissionId };
-      }),
-      skipDuplicates: true,
-    });
-
     console.log(
-      `[SEED] Role "${role.name}" configured with ${permissions.length} permissions.`,
+      `[SEED] Role "${name}" created with ${linked.length} permissions.`,
     );
   }
-
-  return { adminRole: roles['admin'], managerRole: roles['manager'] };
+  return roles;
 }

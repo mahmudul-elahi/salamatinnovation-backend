@@ -1,33 +1,42 @@
-// Users, roles and permissions (RBAC), passkeys and login sessions.
+// Users (login accounts), roles and permissions (RBAC), passkeys and login
+// sessions. HR details of a user live in Employee (employees.prisma).
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
+  id           String       @id @default(uuid())
+  email        String       @unique
   password     String
-  firstName    String
-  lastName     String
+  name         String
   phone        String?
-  isActive     Boolean   @default(true)
+  isActive     Boolean      @default(true)
   /// Incremented to revoke every token issued to this user (password change, logout-all).
-  tokenVersion Int       @default(0)
-  roleId       String
-  role         Role      @relation(fields: [roleId], references: [id])
+  tokenVersion Int          @default(0)
+  /// The one super admin: true for exactly one user, NULL for everyone else
+  /// (never false), so the unique index allows a single super admin. The
+  /// super admin has no role, passes every permission check and works in
+  /// every branch. A CHECK constraint (see migrations) enforces: super admin
+  /// <=> roleId IS NULL.
+  isSuperAdmin Boolean?     @unique
+  roleId       String?
+  role         Role?        @relation(fields: [roleId], references: [id], onDelete: Restrict)
   passkeys     Passkey[]
   sessions     Session[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  branches     UserBranch[]
+  employee     Employee?
+  /// Actions this user performed (AuditLog.actor).
+  auditLogs    AuditLog[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
   deletedAt    DateTime?
 
   @@index([roleId])
   @@map("users")
 }
 
+/// A named set of permissions, created and edited at runtime (roles API).
 model Role {
   id          String           @id @default(uuid())
   name        String           @unique
-  slug        String           @unique
   description String?
-  isSystem    Boolean          @default(false)
   users       User[]
   permissions RolePermission[]
   createdAt   DateTime         @default(now())
