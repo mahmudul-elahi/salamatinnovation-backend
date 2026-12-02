@@ -20,6 +20,7 @@ import { HealthModule } from './modules/health/health.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { EmployeesModule } from './modules/employees/employees.module.js';
+import { AccountsModule } from './modules/accounts/accounts.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
@@ -93,6 +94,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     AuditModule,
     RolesModule,
     EmployeesModule,
+    AccountsModule,
     BranchesModule,
     HealthModule,
   ],
