@@ -112,11 +112,22 @@ export class MinioService implements OnModuleInit {
     return this.client.getObject(this.bucket, key);
   }
 
+  /**
+   * A temporary download link. With `downloadName`, the browser saves the
+   * file under that name instead of opening it (Content-Disposition:
+   * attachment), so an uploaded HTML or SVG file can never run as a page.
+   */
   async getPresignedUrl(
     key: string,
     expirySeconds: number = 86400,
+    downloadName?: string,
   ): Promise<string> {
-    return this.client.presignedGetObject(this.bucket, key, expirySeconds);
+    if (!downloadName) {
+      return this.client.presignedGetObject(this.bucket, key, expirySeconds);
+    }
+    return this.client.presignedGetObject(this.bucket, key, expirySeconds, {
+      'response-content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`,
+    });
   }
 
   async deleteFile(key: string): Promise<void> {

@@ -12,7 +12,9 @@ import { EmployeesController } from './controllers/employees.controller.js';
 import { DepartmentsService } from './services/departments.service.js';
 import { DesignationsService } from './services/designations.service.js';
 import { EmployeesService } from './services/employees.service.js';
+import { EmployeeDetailsController } from './controllers/employee-details.controller.js';
 import { UserEmployeeController } from './controllers/user-employee.controller.js';
+import { EmployeeDetailsService } from './services/employee-details.service.js';
 import { JobHistoryService } from './services/job-history.service.js';
 
 /**
@@ -25,6 +27,7 @@ import { JobHistoryService } from './services/job-history.service.js';
   imports: [UsersModule, AuthModule, AccountsModule],
   controllers: [
     EmployeesController,
+    EmployeeDetailsController,
     UserEmployeeController,
     DepartmentsController,
     DesignationsController,
@@ -33,6 +36,7 @@ import { JobHistoryService } from './services/job-history.service.js';
   ],
   providers: [
     EmployeesService,
+    EmployeeDetailsService,
     JobHistoryService,
     DepartmentsService,
     DesignationsService,
