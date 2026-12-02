@@ -1,0 +1,86 @@
+# Step 30: Data migration, frontend switch, go-live
+
+**Status:** ⬜ · **Depends on:** all steps. Write each importer as soon as its step is done, not at the end.
+
+## Goal
+Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match, switch the frontend and every outside integration, and run production safely.
+
+## 1. Import tool (`prisma/legacy-import/`)
+`npm run legacy:import -- --step=<name>` reads MySQL with a read-only user (`mysql2`) and writes through Prisma in batches of 1,000.
+- `legacy_id_map (entity, legacyId, newId)`: every row keeps its Laravel id, so foreign keys can be resolved and imports re-run without duplicates.
+- Each importer lists exactly the tables in its step's parity checklist ([coverage/data.md](coverage/data.md)).
+
+| Order | From (MySQL) | To | Notes |
+|---|---|---|---|
+| 1 | `tenants`, `tenant_user` | branches (`type` from `is_ecommerce`), user_branches | keep `slug` |
+| 2 | `users`, `roles`, `permissions`, `role_user`, `permission_role` | users (`kind` DIRECTOR when `role = 'director'`), roles with permissions renamed through [coverage/permissions.md](coverage/permissions.md) | bcrypt hashes can be copied (`@node-rs/bcrypt` reads `$2y$`); users with several roles: see step 03 decision |
+| 3 | `employee_profiles`, `employee_contacts`, `employee_documents`, `employee_departments`, `employee_designations`, `employee_status`, `employee_salaries`, `departments`, `designations`, `employee_statuses`, `work_shifts`, `work_shift_*`, `break_times` | employees, personal, emergency contacts, documents, job history, org units, shifts | |
+| 4 | `settings`, `customizations`, `widgets`, `payment_methods`, `templates`, `template_types` | settings (by group), policies, payment methods (with director), email templates | secrets re-encrypted |
+| 5 | `media`, `media_folders`, `attachments` | files (objects copied S3 → MinIO, old URL kept) | |
+| 6 | `contacts`, `offline_customers`, `partners`, `customers`, `suppliers`, `party_mappings`, `supplier_tenant`, `customer_addresses`, `countries`, `new_districts`, `areas` + live `divisions`, `upazilas`, `unions` | contacts (merged by normalised phone; duplicates reported), addresses, geo | |
+| 7 | catalog tables (step 12–13) | catalog | |
+| 8 | `stocks`, `product_serials`, `tenant_product_serials`, `sale_product_temps` | **opening stock** per branch (OPENING movements at cut-over cost) + serial units with current status; pending back-orders | full stock history stays readable in the archive |
+| 9 | `ledgers`, `transactions`, `advance_credits`, `incomes`, `investments`, `expenses`, categories | **opening journal entry** per branch: receivable/payable/advance per contact, balance per payment method, director balances | ⚠️ owners decide whether to also import the full history (recommended: last 12–24 months as documents) |
+| 10 | `sales`, `sale_items`, `sale_returns`, `purchases`, `purchase_returns` (+ items) | documents for the chosen history window, marked `legacy = true` (no new postings) | needed for returns, warranty and reports |
+| 11 | online store tables (steps 25–27) | per the step 25 decision | |
+| 12 | HR attendance, leave, payroll | last 12 months + leave balances as opening ADJUST rows | |
+| 13 | chat (`chat_*`, `teams`) | last 90 days | |
+
+**Not imported** (listed in [coverage/data.md](coverage/data.md)): about 38 live tables that no salamat-pos code uses (`bkash_tokens`, `corporate_orders`, `dealer_prices`, `supports`, …); the empty `entry_jobs`/`job_applications` (step 27); the AI tables; framework tables (`cache`, `jobs`, `failed_jobs`, `migrations`, `personal_access_tokens`).
+
+## 2. Prove it matches: `npm run legacy:verify`
+Prints a table and exits non-zero on any unexplained difference:
+- stock per branch × variant, and serial counts by status;
+- balance per customer, supplier and director; balance per payment method;
+- row counts per entity;
+- for imported history: monthly sales, purchases, returns, expenses and the profit statistic per branch (step 21 formula).
+
+## 3. Frontend switch
+- Generate a typed API client from Swagger (`/api/docs-json` → `openapi-typescript` or `orval`).
+- Per screen: new URLs (the parity checklists give old → new), permission names, response wrapper and pagination (`data`, `meta`), `X-Branch-Id` instead of `X-domain`, refresh-token login, `socket.io-client` instead of Laravel Echo, `/api/documents` instead of per-report PDF polling.
+- Move screens module by module, and test each one against its step's parity checklist.
+
+## 4. Cut-over weekend
+1. Dry run on staging with a fresh production copy, timed, until `legacy:verify` is clean.
+2. Announce downtime. Put Laravel in read-only mode (maintenance for writes).
+3. Run the final import and `legacy:verify`. Stop if anything is unexplained.
+4. Switch DNS / reverse proxy to the new API and frontend.
+5. Re-register the outside URLs and test each one: Meta webhook (one URL for WhatsApp, Messenger, Instagram), SSLCommerz IPN, Pathao, Steadfast and RedX webhooks; storefront revalidation; Meilisearch index (full reindex).
+6. Smoke test with the owners:
+   - a serial sale with care plan and two payments;
+   - a return;
+   - a purchase that completes a back-order;
+   - a transfer;
+   - an online order through to approval;
+   - a courier booking;
+   - a chat reply;
+   - a punch-in;
+   - a payroll preview.
+7. Keep Laravel read-only for 90 days for lookups, then archive the MySQL dump.
+
+**Rollback:** until step 6 is signed off, point DNS back to Laravel (nothing was written there). After sign-off, fix forward.
+
+## 5. Production
+| Area | Setup |
+|---|---|
+| Hosting | ≥ 2 API containers, separate worker containers (BullMQ), PostgreSQL with point-in-time recovery, Redis with persistence, S3/MinIO with versioning, CDN for public images |
+| Observability | `ObserveModule`; alerts on 5xx rate, queue backlog, failed webhooks, outbox lag, slow endpoints |
+| Data checks | nightly `stock/verify` + trial balance check, emailed to the owners when anything is off |
+| Backups | daily full + WAL; a restore test every month |
+| Security | HTTPS only, `TRUST_PROXY`, encrypted settings with yearly key rotation, `npm audit` in CI, rate limits on public routes |
+| Performance | load-test sale create (p95 < 300 ms) and the dashboard before go-live |
+
+## Done when
+- [ ] `legacy:verify` is clean on a production copy.
+- [ ] A full staging rehearsal was completed and timed.
+- [ ] Every parity checklist in steps 01–29 is complete.
+- [ ] Owners signed the go-live checklist.
+
+<!-- PARITY -->
+## Laravel parity checklist
+
+_Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each box when NestJS covers it, or write "replaced by …" / "dropped: reason" next to it._
+
+### Routes
+
+None of its own. This step builds shared pieces used by other steps' routes.

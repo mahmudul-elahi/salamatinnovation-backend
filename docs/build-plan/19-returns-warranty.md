@@ -1,0 +1,129 @@
+# Step 19: Sale returns, exchanges, warranty, product verification
+
+**Status:** ⬜ · **Depends on:** 18
+
+## Goal
+Take goods back and refund or credit the customer; handle warranty requests from the storefront and in-store warranty claims by serial; review "is this product genuine" requests.
+
+## Laravel code to read
+- `Services/Pos/SaleReturn/SaleReturnService.php` (`create`, `createItem`, `saleReturnTransaction`, `tenantProductSerialLog` (serial → `sale_return`, back in stock), `updateStock`, `updateSaleReturn`, `updateSaleReturnItems`, delete chain), `Pos/SaleReturn/*` controllers, `Requests/Pos/SaleReturn/SaleReturnRequest.php`; number prefix `SRT-`; view `pdf/sale-return-invoice`; lookup `selected/sale-return-search-product`
+- Storefront warranty requests: `Pos/Warranty/WarrantyController.php`, model `Ecommerce/Warranty/Warranty` → table **`claims`** (`name, phone, message, attachments, others, status`), actions `PATCH warranties/{warranty}/{action}` with `approved` / `rejected`
+- In-store warranty claims: `Pos/Warranty/WarrantyClaimController.php`, model `WarrantyClaim` → `warranty_claims` (`serial_number, product_id, product_variant_id, sale_id, reason, warranty_end_date, is_within_warranty, status`), actions `pending` / `approved` / `rejected`; `Requests/Pos/Warranty/WarrantyClaimRequest.php`
+- Product verification: `Pos/verify/ProductVerifyController.php`, model `ProductVerify` → `product_verifies` (`name, phone, email, product_id, barcode_number, shope_name, invoice_attachment, postcode, address, status, district_id, upazila_id, union_id, area_id`), actions `approved` / `rejected`
+
+## Laravel behaviour to match
+1. **Sale return:** pick lines and serials from the customer's sales; serials go back in stock (`sale_return`); stock counts up; refund payments (`sale-return-payment/{id}`) or reduce what the customer owes; invoice and PDF; update and delete with full reversal; payments list (`sale-return-transactions`).
+2. **Warranty requests** (from the storefront form): list, view, create (staff can also enter one), update, delete, approve/reject.
+3. **Warranty claims:** by serial; the system works out the warranty end date from the sale and product warranty days, and whether the item is still covered; status pending → approved/rejected.
+4. **Product verification requests:** list, view, create, update, delete, approve/reject.
+
+## NestJS design
+```prisma
+model SaleReturn {
+  id             String   @id @default(uuid())
+  number         String   @unique  /// "SRT-…"
+  branchId       String
+  saleId         String?
+  customerId     String
+  date           DateTime
+  reason         String?
+  refundMethod   RefundMethod /// CASH (payment out), REDUCE_DUE, STORE_CREDIT (⭐ advance), EXCHANGE
+  subTotal       Decimal  @db.Decimal(15, 4)
+  grandTotal     Decimal  @db.Decimal(15, 4)
+  refundedAmount Decimal  @db.Decimal(15, 4) @default(0)
+  paymentStatus  DocPaymentStatus
+  note           String?
+  items          SaleReturnItem[]
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@map("sale_returns")
+}
+model SaleReturnItem { id String @id @default(uuid())  returnId String  saleItemId String?  variantId String  serial String?  quantity Decimal @db.Decimal(15, 4)  unitPrice Decimal @db.Decimal(15, 4)  condition ItemCondition @default(RESELLABLE) /// ⭐ RESELLABLE, FAULTY
+  @@map("sale_return_items") }
+
+model WarrantyRequest { id String @id @default(uuid())  name String  phone String  message String  attachmentFileIds String[]  extra Json?  status ReviewStatus /// PENDING, APPROVED, REJECTED
+  decidedBy String?  createdAt DateTime @default(now())  updatedAt DateTime @updatedAt  @@map("warranty_requests") }   /// Laravel "claims"
+model WarrantyClaim { id String @id @default(uuid())  number String @unique  branchId String?  serial String  variantId String  saleId String?  reason String  warrantyEndDate DateTime? @db.Date  isWithinWarranty Boolean  status ReviewStatus  events WarrantyClaimEvent[] /// ⭐ timeline of status changes
+  createdBy String  createdAt DateTime @default(now())  updatedAt DateTime @updatedAt  @@map("warranty_claims") }
+model ProductVerification { id String @id @default(uuid())  name String  phone String  email String?  productId String?  barcode String?  shopName String?  invoiceFileId String?  postcode String?  address String?  districtId Int?  upazilaId Int?  unionId Int?  areaId Int?  status ReviewStatus  createdAt DateTime @default(now())  updatedAt DateTime @updatedAt  @@map("product_verifications") }
+```
+- **Return create** (one transaction, Idempotency-Key): check quantities against the sale lines (⭐ can't return more than was sold; Laravel didn't check), refund at the price actually paid (coupon share included) → `InventoryService.receive()` at the original cost (FAULTY → serial `DAMAGED`, not back in sellable stock) → `PostingService.saleReturn()` → refund payment or reduce due → `sale.returned` event (loyalty points taken back, step 26).
+- **Update and delete (1:1):** reverse and re-apply, as in step 18.
+- ⭐ EXCHANGE refund method: the return and a new sale in one call, with the return value used as payment on the new sale.
+- ⭐ Warranty end date is calculated from `SaleItem.warrantyUntil` (step 18), so `GET /api/warranty/check/:serial` answers immediately.
+- ⭐ The public storefront forms (warranty request, product verification) post to `@Public()` endpoints with rate limits and captcha, if the storefront moves to this API (step 25).
+- Product verification uses upazila and union ids; add `Upazila` and `Union` geo tables (from the live DB tables `upazilas`, `unions`, `divisions`) to step 11's geo seed.
+
+| Endpoint | Permission | Laravel |
+|---|---|---|
+| `/api/sale-returns` list/create/get/update/delete | `sale_returns:*` | `pos/sale-returns*` |
+| `POST /api/sale-returns/:id/payments`, `GET /api/sale-returns/payments` | `payments:send`, `sale_returns:read` | `sale-return-payment/{id}`, `sale-return-transactions` |
+| `GET /api/sale-returns/:id/invoice` | `sale_returns:read` | `sale-return-invoice-data/{id}` |
+| `GET /api/sales/:id/returnable` | `sale_returns:write` | `selected/sale-return-search-product` |
+| `/api/warranty-requests` CRUD, `PATCH /:id/status` | `warranties:*` | `ecommerce/warranties*`, `warranties/{id}/{action}` |
+| `/api/warranty-claims` list/create, `PATCH /:id/status`, `GET /api/warranty/check/:serial` | `warranty_claims:*` | `ecommerce/warranty-claims*` |
+| `/api/product-verifications` CRUD, `PATCH /:id/status` | `product_verifications:*` | `ecommerce/product-verifies*` |
+
+## Tests
+- E2e: returning 1 of 2 → a second return of 2 is rejected; refund to cash posts a payment out; faulty return doesn't come back as sellable stock; deleting a return restores the sale; warranty check shows in/out of warranty correctly.
+
+<!-- PARITY -->
+## Laravel parity checklist
+
+_Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each box when NestJS covers it, or write "replaced by …" / "dropped: reason" next to it._
+
+### Routes (23)
+
+- [ ] `GET /api/admin/ecommerce/product-verifies` (ProductVerifyController@index)
+- [ ] `POST /api/admin/ecommerce/product-verifies` (ProductVerifyController@store)
+- [ ] `PATCH /api/admin/ecommerce/product-verifies/{productVerify}/{action}` (ProductVerifyController@productVerifyStatus)
+- [ ] `DELETE /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@destroy)
+- [ ] `GET /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@show)
+- [ ] `PUT|PATCH /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@update)
+- [ ] `GET /api/admin/ecommerce/warranties` (WarrantyController@index)
+- [ ] `POST /api/admin/ecommerce/warranties` (WarrantyController@store)
+- [ ] `DELETE /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@destroy)
+- [ ] `GET /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@show)
+- [ ] `PUT|PATCH /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@update)
+- [ ] `PATCH /api/admin/ecommerce/warranties/{warranty}/{action}` (WarrantyController@warrantyStatus)
+- [ ] `GET /api/admin/ecommerce/warranty-claims` (WarrantyClaimController@index)
+- [ ] `POST /api/admin/ecommerce/warranty-claims` (WarrantyClaimController@store)
+- [ ] `PATCH /api/admin/ecommerce/warranty-claims/{warrantyClaim}/{action}` (WarrantyClaimController@warrantyClaimStatus)
+- [ ] `GET /api/admin/pos/sale-return-invoice-data/{saleReturn}` (SaleReturnDownloadController@invoiceData)
+- [ ] `POST /api/admin/pos/sale-return-payment/{saleReturn}` (PurchasePaymentController@saleReturnPayment)
+- [ ] `GET /api/admin/pos/sale-return-transactions` (TransactionController@saleReturnTransaction)
+- [ ] `GET /api/admin/pos/sale-returns` (SaleReturnController@index)
+- [ ] `POST /api/admin/pos/sale-returns` (SaleReturnController@store)
+- [ ] `DELETE /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@destroy)
+- [ ] `GET /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@show)
+- [ ] `PUT|PATCH /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@update)
+
+### Tables (5)
+
+- [ ] `claims` (legacy (no migration)): Ecommerce/Warranty/Warranty
+- [ ] `product_verifies` (legacy (no migration)): Ecommerce/ProductVerify/ProductVerify
+- [ ] `sale_return_items`: Pos/SaleReturn/SaleReturnItem
+- [ ] `sale_returns`: Pos/SaleReturn/SaleReturn
+- [ ] `warranty_claims`: Ecommerce/Warranty/WarrantyClaim
+
+### Permissions (14)
+
+<details><summary>Laravel permission → suggested NestJS permission</summary>
+
+- [ ] `create_sale_returns` → `sale_returns:write`
+- [ ] `create_warranty_claims` → `warranties:write`
+- [ ] `delete_sale_returns` → `sale_returns:delete`
+- [ ] `delete_warranties` → `warranties:delete`
+- [ ] `download_sale_return_details` → `sale_returns:export`
+- [ ] `status_update_product_verifies` → `product_verifications:write`
+- [ ] `status_update_warranties` → `warranties:write`
+- [ ] `status_update_warranty_claims` → `warranties:write`
+- [ ] `update_sale_returns` → `sale_returns:write`
+- [ ] `update_warranties` → `warranties:write`
+- [ ] `view_product_verifies` → `product_verifications:read`
+- [ ] `view_sale_returns` → `sale_returns:read`
+- [ ] `view_warranties` → `warranties:read`
+- [ ] `view_warranty_claims` → `warranties:read`
+
+</details>

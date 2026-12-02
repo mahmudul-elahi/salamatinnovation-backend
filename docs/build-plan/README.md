@@ -1,0 +1,80 @@
+# Build plan: Salamat POS & ERP on NestJS
+
+This plan rebuilds **every feature of the Laravel app `salamat-pos`** in this NestJS project, either 1:1 or improved, in 30 steps.
+
+## How the plan proves it is complete
+
+The plan was checked against the Laravel code itself, not written from memory:
+
+| Laravel item | Count | Where it is mapped |
+|---|---|---|
+| API and web routes (`php artisan route:list`) | **846** (844 app + `broadcasting/auth` + `up`) | every route belongs to exactly one step → [coverage/routes.md](coverage/routes.md) |
+| Database tables used by the app (migrations + models + raw queries) | **195** | every table belongs to exactly one step → [coverage/data.md](coverage/data.md) |
+| Permissions (`PermissionSeeder`) | **558** in 91 groups | every permission has a step and a suggested new name → [coverage/permissions.md](coverage/permissions.md) |
+| Jobs, commands, schedules, emails, notifications, events, observers, PDF templates, middleware, helpers, settings keys | all | [coverage/code.md](coverage/code.md) |
+
+Each step file ends with a **Laravel parity checklist** generated from the same data: its routes, its tables and its permissions. A step is finished when every box in that checklist is ticked, or the box is marked as replaced or dropped, with the reason written next to it.
+
+## Scope
+
+- **In scope:** everything in `salamat-pos` (admin/POS/ERP backend).
+- **Shared database:** the storefront API (`tekzo/tekzo-api`, 136 routes) reads and writes the same MySQL database. Of the 195 tables salamat-pos uses, **160** are created by its own migrations, **11** by the storefront's migrations (carts, wishlists, reviews, loyalty points, sell-device requests, order payment history…), and **24** have **no migration in either app**. Those 24 come from an older system's database: `orders`, `order_payment_histories`, `variant_prices`, `attributes`, `partners`, `offline_customers`, `careers`… Each table is labelled in [coverage/data.md](coverage/data.md). Steps 25–27 build the admin side of the storefront tables. How the storefront switches over is decided in step 25 (§ "Decide first").
+- **Not ported:** about 38 tables in the live database that no salamat-pos code uses (legacy or storefront-only), plus one-off scripts (`app:michael-japan-shift-command`). See [coverage/data.md](coverage/data.md) § "Live tables not used by salamat-pos" and step 30.
+
+## Steps
+
+| # | Step | Status | Depends on |
+|---|---|---|---|
+| 01 | [Project foundation](01-foundation.md) | ✅ Done | — |
+| 02 | [Authentication](02-authentication.md) | ✅ Done | 01 |
+| 03 | [Roles, permissions, audit log](03-roles-permissions-audit.md) | ✅ Done (gaps listed) | 02 |
+| 04 | [Branches (Laravel shops, warehouses, online stores)](04-branches.md) | ✅ Done (gaps listed) | 03 |
+| 05 | [Employees and HR setup](05-employees.md) | ✅ Done (gaps listed) | 04 |
+| 06 | [User accounts, profile, employee details](06-user-accounts-employee-profile.md) | ⬜ | 05 |
+| 07 | [Settings, document numbering, payment methods, lookups](07-settings-numbering-lookups.md) | ⬜ | 04 |
+| 08 | [Files and media library](08-files-media.md) | ⬜ | 07 |
+| 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ⬜ | 08 |
+| 10 | [Notifications, realtime, email templates, languages](10-notifications-realtime-templates.md) | ⬜ | 07 |
+| 11 | [Contacts and partners](11-contacts-partners.md) | ⬜ | 07, 08 |
+| 12 | [Catalog: categories, brands, attributes, products, variants, prices](12-catalog-products-prices.md) | ⬜ | 08 |
+| 13 | [Product content: specs, SEO, care, gifts, barcodes](13-product-content.md) | ⬜ | 12, 09 |
+| 14 | [Inventory and serials/IMEI](14-inventory-serials.md) | ⬜ | 12 |
+| 15 | [Accounting core: ledger, transactions, payments](15-accounting-core.md) | ⬜ | 07, 11 |
+| 16 | [Income, expense, investment, directors, cash transfers](16-income-expense-directors.md) | ⬜ | 15 |
+| 17 | [Purchases and purchase returns](17-purchases.md) | ⬜ | 14, 15 |
+| 18 | [Sales checkout (POS)](18-sales-checkout.md) | ⬜ | 17, 16 |
+| 19 | [Sale returns, exchanges, warranty, product verification](19-returns-warranty.md) | ⬜ | 18 |
+| 20 | [Reports and statements](20-reports-statements.md) | ⬜ | 19 |
+| 21 | [Dashboard, daily closing, profit and loss](21-dashboard-closing-profit.md) | ⬜ | 20 |
+| 22 | [Attendance](22-attendance.md) | ⬜ | 05, 08 |
+| 23 | [Leave, holidays, events, announcements, assets](23-leave-holidays-events-assets.md) | ⬜ | 22, 10 |
+| 24 | [Payroll and payslips](24-payroll.md) | ⬜ | 23, 16 |
+| 25 | [Online orders, online payments, order confirmation](25-online-orders-payments.md) | ⬜ | 18 |
+| 26 | [Coupons, offers, loyalty, EMI, pre-owned, sell-device requests](26-promotions-loyalty-preowned.md) | ⬜ | 25 |
+| 27 | [Storefront content (CMS), recruitment, search index, cache refresh](27-storefront-content.md) | ⬜ | 12, 08 |
+| 28 | [Couriers, fraud check, delivery charges, telesales](28-delivery-telesales.md) | ⬜ | 18, 25 |
+| 29 | [Chat inbox (WhatsApp, Messenger, Instagram)](29-chat-inbox.md) | ⬜ | 10, 11 |
+| 30 | [Data migration, frontend switch, go-live](30-migration-go-live.md) | ⬜ | all |
+
+HR steps 22–24 depend only on step 05, so a second developer can build them in parallel with steps 11–21. Step 27 (CMS) can also run in parallel once step 12 is done.
+
+## "1:1" and "improved"
+
+- **1:1** means: every Laravel route has a NestJS endpoint that does the same job, with the same business rules and the same data. URLs, names and response shapes may change; the frontend is updated in step 30.
+- **Improved** items are marked **⭐ Improvement** in each step. An improvement that changes how users work (for example "no editing after posting") is marked **⚠️ Owner decision**. Until the owners agree to such a change, build the Laravel behaviour.
+
+## Rules every step follows
+
+These are the conventions steps 01–05 already use:
+
+- **Layout:** `src/modules/<feature>/{controllers,services,dto}/`. ESM, so relative imports end in `.js`.
+- **Schema:** one file per domain in `prisma/schema/<domain>.prisma`. Enums go in `enums.prisma`. Ids are `String @id @default(uuid())`. Tables use `@@map("snake_case_plural")`. Every table has `createdAt`/`updatedAt`, and models and unusual fields have `///` doc comments.
+- **Money and quantities:** `Decimal @db.Decimal(15, 4)` in the DB and `decimal.js` in code. Never use JS `number` for money. The API sends money as strings.
+- **Permissions:** add new names only in `src/common/constants/permissions.constants.ts`, as `resource:action`. Routes use `@RequirePermissions()`. The suggested name for each Laravel permission is in [coverage/permissions.md](coverage/permissions.md).
+- **Branches:** every branch-owned table has an indexed `branchId`. Reads use `scope.where()`, writes use `scope.require()`, and loaded records are checked with `scope.canAccess()` (return 404 when it fails).
+- **Writes:** do the change inside `prisma.$transaction` and call `audit.record(…, tx)` in the same transaction.
+- **Lists:** `PaginationDto` plus `createPaginatedResult`, with sort fields from an allow-list.
+- **Background work:** BullMQ queues for jobs, `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.
+- **Tests:** unit specs go in `test/unit/` (mirroring `src/`). Every module gets an e2e spec. Money and stock rules get table-driven unit tests that copy the Laravel results.
+- **Docs:** add one README section per module. Keep Swagger decorators complete.
+- **Finishing a step:** typecheck, lint, unit and e2e tests pass; migration and seed are committed; README section written; parity checklist complete.
