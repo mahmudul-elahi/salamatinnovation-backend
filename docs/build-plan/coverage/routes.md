@@ -1,7 +1,7 @@
 # Coverage: Laravel routes → steps
 
 Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in exactly one step.
-✅ = a NestJS endpoint already does this (steps 01–05). Tick the rest in the step files as they are built.
+✅ = a NestJS endpoint already does this (steps 01–06). Tick the rest in the step files as they are built.
 
 ## Step 01: Project foundation (1)
 
@@ -89,30 +89,30 @@ Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in 
 |---|---|---|---|---|
 | ✅ | POST | `/api/admin/change-avatar` | `ProfileController@avatar` | PUT /api/employees/me/photo |
 | ✅ | PATCH | `/api/admin/change-password` | `ProfilePasswordController@password` | POST /api/auth/change-password |
-| ⬜ | DELETE | `/api/admin/hrm/employee-documents/{document}` | `EmployeeDocumentController@destroy` |  |
-| ⬜ | GET | `/api/admin/hrm/employees/{employee}/contacts` | `EmployeeContactController@index` |  |
-| ⬜ | POST | `/api/admin/hrm/employees/{employee}/contacts` | `EmployeeContactController@update` |  |
-| ⬜ | GET | `/api/admin/hrm/employees/{employee}/contacts/address` | `EmployeeContactController@indexAddress` |  |
-| ⬜ | POST | `/api/admin/hrm/employees/{employee}/contacts/address` | `EmployeeContactController@updateAddress` |  |
-| ⬜ | GET | `/api/admin/hrm/employees/{employee}/documents` | `EmployeeDocumentController@index` |  |
-| ⬜ | POST | `/api/admin/hrm/employees/{employee}/documents` | `EmployeeDocumentController@store` |  |
-| ⬜ | GET | `/api/admin/hrm/employees/{employee}/job-history` | `EmployeeDetailController@jobHistory` |  |
-| ⬜ | POST | `/api/admin/hrm/employees/{employee}/job-history` | `EmployeeDetailController@updateJobHistory` |  |
-| ⬜ | POST | `/api/admin/hrm/employees/{user}/make-employee` | `EmployeeController@makeEmployee` |  |
-| ⬜ | POST | `/api/admin/landlord/attach-user-role/{role}` | `DetachUserRoleController@attach` |  |
-| ⬜ | PATCH | `/api/admin/landlord/detach-user-role/{user}` | `DetachUserRoleController@detach` |  |
-| ⬜ | POST | `/api/admin/landlord/user-invite` | `UserInviteController@invite` |  |
-| ⬜ | GET | `/api/admin/landlord/users` | `UserController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/users` | `UserController@store` |  |
-| ⬜ | DELETE | `/api/admin/landlord/users/{user}` | `UserController@destroy` |  |
-| ⬜ | GET | `/api/admin/landlord/users/{user}` | `UserController@show` |  |
-| ⬜ | PUT\|PATCH | `/api/admin/landlord/users/{user}` | `UserController@update` |  |
-| ⬜ | GET | `/api/admin/profile` | `ProfileController@index` |  |
-| ⬜ | POST | `/api/admin/profile` | `ProfileController@update` |  |
-| ⬜ | PATCH | `/api/admin/profile/timezone` | `ProfileController@updateTimezone` |  |
-| ⬜ | GET | `/api/admin/profile/timezones` | `ProfileController@timezones` |  |
-| ⬜ | GET | `/api/auth/available-token/{token}` | `UserJoinController@availableToken` |  |
-| ⬜ | POST | `/api/auth/user-join` | `UserJoinController@join` |  |
+| ✅ | DELETE | `/api/admin/hrm/employee-documents/{document}` | `EmployeeDocumentController@destroy` | DELETE /api/employees/:id/documents/:documentId |
+| ✅ | GET | `/api/admin/hrm/employees/{employee}/contacts` | `EmployeeContactController@index` | GET /api/employees/:id/emergency-contacts |
+| ✅ | POST | `/api/admin/hrm/employees/{employee}/contacts` | `EmployeeContactController@update` | POST/PATCH/DELETE /api/employees/:id/emergency-contacts |
+| ✅ | GET | `/api/admin/hrm/employees/{employee}/contacts/address` | `EmployeeContactController@indexAddress` | GET /api/employees/:id/addresses |
+| ✅ | POST | `/api/admin/hrm/employees/{employee}/contacts/address` | `EmployeeContactController@updateAddress` | PUT /api/employees/:id/addresses |
+| ✅ | GET | `/api/admin/hrm/employees/{employee}/documents` | `EmployeeDocumentController@index` | GET /api/employees/:id/documents |
+| ✅ | POST | `/api/admin/hrm/employees/{employee}/documents` | `EmployeeDocumentController@store` | POST /api/employees/:id/documents |
+| ✅ | GET | `/api/admin/hrm/employees/{employee}/job-history` | `EmployeeDetailController@jobHistory` | GET /api/employees/:id/job-history |
+| ✅ | POST | `/api/admin/hrm/employees/{employee}/job-history` | `EmployeeDetailController@updateJobHistory` | POST /api/employees/:id/job-history (can back-date) |
+| ✅ | POST | `/api/admin/hrm/employees/{user}/make-employee` | `EmployeeController@makeEmployee` | POST /api/users/:id/employee |
+| ✅ | POST | `/api/admin/landlord/attach-user-role/{role}` | `DetachUserRoleController@attach` | POST /api/roles/:id/members |
+| ✅ | PATCH | `/api/admin/landlord/detach-user-role/{user}` | `DetachUserRoleController@detach` | replaced by PATCH /api/users/:id or POST /api/roles/:id/members: every account must have a role |
+| ✅ | POST | `/api/admin/landlord/user-invite` | `UserInviteController@invite` | POST /api/users (emails a set-password link) |
+| ✅ | GET | `/api/admin/landlord/users` | `UserController@index` | GET /api/users |
+| ✅ | POST | `/api/admin/landlord/users` | `UserController@store` | POST /api/users (invite instead of an admin-set password) |
+| ✅ | DELETE | `/api/admin/landlord/users/{user}` | `UserController@destroy` | DELETE /api/users/:id (+ restore) |
+| ✅ | GET | `/api/admin/landlord/users/{user}` | `UserController@show` | GET /api/users/:id |
+| ✅ | PUT\|PATCH | `/api/admin/landlord/users/{user}` | `UserController@update` | PATCH /api/users/:id |
+| ✅ | GET | `/api/admin/profile` | `ProfileController@index` | GET /api/auth/me |
+| ✅ | POST | `/api/admin/profile` | `ProfileController@update` | PATCH /api/me |
+| ✅ | PATCH | `/api/admin/profile/timezone` | `ProfileController@updateTimezone` | PATCH /api/me/timezone |
+| ✅ | GET | `/api/admin/profile/timezones` | `ProfileController@timezones` | GET /api/timezones |
+| ✅ | GET | `/api/auth/available-token/{token}` | `UserJoinController@availableToken` | GET /api/auth/set-password/:token |
+| ✅ | POST | `/api/auth/user-join` | `UserJoinController@join` | POST /api/auth/reset-password |
 
 ## Step 07: Settings, document numbering, payment methods, lookups (68)
 

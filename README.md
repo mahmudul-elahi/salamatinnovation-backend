@@ -67,7 +67,8 @@ src/
   modules/
     auth/                 controllers, services (auth, token, password, passkey, session), JWT strategy, mail templates, jobs
     users/                UsersService: user lookups and the auth-user cache
-    employees/            employees (account + HR profile), departments, designations
+    accounts/             /users (every account, directors), /me profile and time zone, role members, shared account rules
+    employees/            employees (account + HR profile), personal details, addresses, contacts, documents, job history, departments, designations
     roles/                roles CRUD, permission catalog sync
     branches/             branch CRUD and per-request branch scoping (X-Branch-Id)
     health/               Terminus health checks
@@ -84,11 +85,12 @@ test/
 - **Refresh token**: JWT signed with a separate `JWT_REFRESH_SECRET`, tracked in Redis by `jti`. Each refresh consumes it and returns a new pair (rotation); reuse is rejected. `POST /api/auth/logout` revokes it.
 - **Revocation**: every token carries the user's `tokenVersion`. Password reset, password change and `POST /api/auth/logout-all` bump it, which invalidates all earlier tokens.
 - **Super admin**: exactly one user, enforced by the database. Has no role, passes every permission check and works in every branch. In login and `/api/auth/me` it reads as `role: { name: "Super Admin", isSuperAdmin: true }`; every other user gets `{ name, isSuperAdmin: false }`. Decide what to show from `permissions`, not from the role.
-- **Roles**: created at runtime by the super admin (`/api/roles`, `GET /api/permissions` lists what a role can contain) and given to employees with `PATCH /api/employees/:id` (`roleId`). Changes apply on the user's next request. Nobody but the super admin can grant a permission they do not hold.
+- **Roles**: created at runtime by the super admin (`/api/roles`, `GET /api/permissions` lists what a role can contain) and given to employees with `PATCH /api/employees/:id` (`roleId`), to other accounts with `PATCH /api/users/:id`, or to several accounts at once with `POST /api/roles/:id/members`. Every account but the super admin has exactly one role. Changes apply on the user's next request. Nobody but the super admin can grant a permission they do not hold.
 - **Authorization**: `JwtAuthGuard`, `PermissionsGuard` and `BranchContextGuard` are global. Use `@Public()` and `@RequirePermissions('employees:read')` on routes; permission names come from `src/common/constants/permissions.constants.ts`. Routes never check roles.
 - **Branches**: one company, several branches. Employees are assigned to branches (`branchIds` on `POST/PATCH /api/employees`); the super admin and the `branches:access_all` permission work in every branch. Login and `/api/auth/me` return `branches`, every branch the user can work in (all active branches for users with `branches:access_all`, which the super admin always has; check that permission to offer an "All branches" view), ready for a branch switcher. Clients pick the branch with the `X-Branch-Id` header (a user with exactly one branch gets it by default); a branch the user cannot access is rejected with 403. Handlers read it with `@CurrentBranch()`.
 - **Rate limiting**: 100 requests/min per IP by default, 5/min on login and password-reset endpoints, stored in Redis. Set `TRUST_PROXY=true` behind a reverse proxy.
 - **Password reset**: 6-digit OTP (hashed in Redis, 10 min, 5 attempts, 60 s resend cooldown) -> single-use reset token (15 min).
+- **Set-password links**: new accounts get `${APP_URL}/set-password?token=...` by email (7 days, single use). `GET /api/auth/set-password/:token` tells the page whether the link still works (200 with the account's email and name, 404 otherwise) without using it up; `POST /api/auth/reset-password` sets the password.
 
 ## Employees
 
@@ -121,6 +123,40 @@ Staff are managed as employees: a sign-in account plus an HR profile.
 - Every create, edit, delete and restore of an employee is in the audit log (below); their history shows those entries.
 - Deleting an employee signs them out everywhere and blocks sign-in immediately. Their records are kept, their email stays reserved, and they can be restored (with their old password).
 - You only see and manage employees in your branches, and only those whose permissions you have yourself. On your own record you can change only name, email, phone and gender. The super admin is not an employee.
+
+### Employee details
+
+The tabs of an employee's record beyond the main profile. Reads need the employee to be in your branches; changes also need you to hold every permission they have. Every change is in the employee's history.
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET`, `PATCH /api/employees/:id/personal` (date and place of birth, marital status, religion, blood group, NID, TIN, job level, phone country) | `employees:read`, `employees:write` |
+| `GET`, `PUT /api/employees/:id/addresses` (`present`, `permanent`) | `employees:read`, `employees:write` |
+| `GET`, `POST /api/employees/:id/emergency-contacts`, `PATCH`, `DELETE .../:contactId` | `employees:read`, `employees:write` |
+| `GET`, `POST /api/employees/:id/documents`, `DELETE .../:documentId` | `employee_documents:read`, `employee_documents:write` (and `employees:read`) |
+| `GET`, `POST /api/employees/:id/job-history` | `employees:read`, `employees:write` (salary rows: `salaries:read`, `salaries:write`) |
+| `POST /api/users/:id/employee` (make an existing account an employee) | `employees:write` |
+
+- NID and TIN are `null` in responses without `employees:read_sensitive` (`sensitiveHidden: true`), setting them needs it, and their changes are left out of the history for others.
+- Documents: `multipart/form-data` with a `name` and 1-10 `files` (PDF, JPEG, PNG, WebP, HEIC, Word or Excel, at most 20 MB each). The type is checked from the file's bytes, never from its name or the browser's claim; if any file is refused nothing is saved. Each document has a download link valid for 1 hour that saves the file under its original name. Deleting a document deletes the file.
+- Job history holds the department, designation, status and salary over time, one chain per type: each row ends the day before the next starts, and the current row has no end date and always matches the employee. It starts on the joining date when an employee is created, and moves with the joining date. An edit through `PATCH /api/employees/:id` starts the new value today (`APP_TIMEZONE`). `POST /api/employees/:id/job-history` `{ type, refId | amount, startDate? }` can back-date a change down to the current value's start; on that very day it corrects the current value instead (and going back to the previous value undoes the change). Changes cannot be dated in the future, nor made on your own record.
+
+## Users and profile
+
+Every sign-in account, whether or not it has an employee profile. Directors (owners and investors) are accounts with `kind: DIRECTOR`; they may also be employees.
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/users` (search; filter by `kind`, `roleId`, `isActive`, `isEmployee`; `deleted=true`), `GET /api/users/:id` | `users:read` |
+| `POST /api/users` (account without an employee profile; emails a set-password link), `POST /api/users/:id/invite` | `users:write` |
+| `PATCH /api/users/:id` | `users:write` |
+| `DELETE /api/users/:id`, `POST /api/users/:id/restore` | `users:delete` |
+| `POST /api/roles/:id/members` `{ userIds }` (give several accounts this role) | `users:write` |
+| `PATCH /api/me` (your name, email, phone, title), `PATCH /api/me/timezone`, `GET /api/timezones` | signed in |
+
+- `/users` lists every account except the super admin, with `employeeCode` set for employees. Accounts with an employee profile are managed through `/api/employees`; on them `PATCH /api/users/:id` changes only `title` and `kind`, and delete/restore are refused.
+- The same rules as for employees apply: branch scope, no escalation, never your own role, status or deletion.
+- `GET /api/auth/me` includes `kind`, `title` and `timezone` (the user's choice, or `APP_TIMEZONE` while `timezoneIsDefault` is true). The API always sends UTC; clients show dates in that time zone.
 
 ## Audit log
 

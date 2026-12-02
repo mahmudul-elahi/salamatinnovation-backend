@@ -30,7 +30,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 03 | [Roles, permissions, audit log](03-roles-permissions-audit.md) | ✅ Done (gaps listed) | 02 |
 | 04 | [Branches (Laravel shops, warehouses, online stores)](04-branches.md) | ✅ Done (gaps listed) | 03 |
 | 05 | [Employees and HR setup](05-employees.md) | ✅ Done (gaps listed) | 04 |
-| 06 | [User accounts, profile, employee details](06-user-accounts-employee-profile.md) | ⬜ | 05 |
+| 06 | [User accounts, profile, employee details](06-user-accounts-employee-profile.md) | ✅ Done (gaps listed) | 05 |
 | 07 | [Settings, document numbering, payment methods, lookups](07-settings-numbering-lookups.md) | ⬜ | 04 |
 | 08 | [Files and media library](08-files-media.md) | ⬜ | 07 |
 | 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ⬜ | 08 |
@@ -65,7 +65,7 @@ HR steps 22–24 depend only on step 05, so a second developer can build them in
 
 ## Rules every step follows
 
-These are the conventions steps 01–05 already use:
+These are the conventions steps 01–06 already use:
 
 - **Layout:** `src/modules/<feature>/{controllers,services,dto}/`. ESM, so relative imports end in `.js`.
 - **Schema:** one file per domain in `prisma/schema/<domain>.prisma`. Enums go in `enums.prisma`. Ids are `String @id @default(uuid())`. Tables use `@@map("snake_case_plural")`. Every table has `createdAt`/`updatedAt`, and models and unusual fields have `///` doc comments.

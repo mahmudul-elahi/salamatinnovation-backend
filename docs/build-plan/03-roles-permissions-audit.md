@@ -19,7 +19,7 @@
 - [ ] **Permission catalog:** add every permission from [coverage/permissions.md](coverage/permissions.md) when its step is built (each step lists its own). Group them with the `module` field, as Laravel's `group_name` did.
 - [ ] `GET /api/roles?withoutUsers=true` (Laravel `support/role-without-users`, used to pick a role for a new user).
 - [ ] **Multiple roles per user:** Laravel allowed several roles per user; NestJS has one `roleId` per employee. ⚠️ Owner decision: keep one role (simpler, recommended; merge roles during migration) or add `UserRole` many-to-many. Check production data in step 30: `SELECT user_id, COUNT(*) FROM role_user GROUP BY user_id HAVING COUNT(*) > 1`.
-- [ ] Bulk attach/detach users to a role (Laravel `attach-user-role`): `POST /api/roles/:id/members` `{ userIds }` and `DELETE /api/roles/:id/members/:userId`.
+- [x] Bulk attach users to a role (Laravel `attach-user-role`): `POST /api/roles/:id/members` `{ userIds }`, built in step 06. Detach is replaced: every account has exactly one role, so it is changed, not removed.
 - [ ] **Record-level limits** (`allowed_resource`): not used by any current screen as far as the code shows. Don't port unless a step needs it.
 
 <!-- PARITY -->

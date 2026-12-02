@@ -1,94 +1,52 @@
 # Step 06: User accounts, profile, employee details
 
-**Status:** ⬜ · **Depends on:** 05
+**Status:** ✅ Done (gaps below) · **Depends on:** 05
 
 ## Goal
 Everything Laravel had around a user beyond step 05: own profile and time zone, the admin user list, invitations, directors as users, and the full HR profile (personal data, emergency contacts, addresses, documents, dated job history).
 
-## Laravel code to read
-- `Profile/ProfileController.php` (`index`, `update`, `avatar`, `updateTimezone`, `timezones`), `Profile/ProfilePasswordController.php`, `Resources/Profile/ProfileResource.php`
-- `Landlord/User/UserController.php`, `UserInviteController.php` + `Mail/Landlord/User/InviteUserMail.php`, `Auth/UserJoinController.php` (`join`, `availableToken`), `Services/Landlord/User/UserService.php`, `Repositories/User/UserRepository.php`
-- `Hrm/EmployeeContactController.php`, `Hrm/EmployeeDocumentController.php`, `Hrm/EmployeeDetailController.php` (`jobHistory`, `updateJobHistory`), `Hrm/EmployeeController@makeEmployee`
-- Models: `User` (`name, email, title, phone, profile_photo, role, status, is_employee, timezone`), `Hrm/EmployeeProfile`, `Hrm/EmployeeContact` (key/value), `Hrm/EmployeeDocument`, `Common/User/UserProfile`
+## What exists
+- **Accounts** (`src/modules/accounts/`): `User.kind` (`STAFF | DIRECTOR`), `User.title`, `User.timezone`. `/api/users` lists every account but the super admin (`employeeCode` set for employees) and creates, edits, deletes and restores accounts without an employee profile; on employee accounts it changes only `title` and `kind`. `POST /api/users` emails a set-password link like `POST /api/employees`. `POST /api/roles/:id/members` gives several accounts a role. `AccountRulesService` holds the rules employees and accounts share (no escalation, branch scope, unique email, invite email).
+- **Profile:** `PATCH /api/me` (name, email, phone, title), `PATCH /api/me/timezone`, `GET /api/timezones`; `GET /api/auth/me` returns `kind`, `title`, `timezone`, `timezoneIsDefault`. `APP_TIMEZONE` (default `Asia/Dhaka`) is the business time zone.
+- **Invitations:** `GET /api/auth/set-password/:token` checks a link without using it up; `POST /api/auth/reset-password` sets the password.
+- **Employee details** (`src/modules/employees/`): `employee_personal` (NID/TIN behind `employees:read_sensitive`), `employee_addresses` (present, permanent), `employee_emergency_contacts`, `employee_documents` (MinIO, type checked from the bytes, download links that force the original file name), `employee_job_history` (one dated chain per department, designation, status and salary; backfilled for existing employees by the migration). `POST /api/users/:id/employee` makes an account an employee.
+- **Permissions added:** `users:read`, `users:write`, `users:delete`, `employees:read_sensitive`, `employee_documents:read`, `employee_documents:write`. The demo HR Manager role gets them on a fresh seed; existing roles must be given them through `/api/roles`.
 
-## Laravel behaviour to match
-1. **Own profile:** `GET/POST profile` (name, email, phone, title), `POST change-avatar`, `PATCH change-password` (current + new), `PATCH profile/timezone`, `GET profile/timezones` (list of IANA zones). Dates and times in Laravel responses are shown in the user's time zone (`to_user_timezone_*` helpers).
-2. **User list** (`landlord/users`): every login account, including **directors** (`users.role = 'director'`, used by finance in step 16) and non-employee admins. Create/update/delete; status active/inactive.
-3. **Invite** (`landlord/user-invite`): email with a token → `GET auth/available-token/{token}` checks it → `POST auth/user-join` sets name and password.
-4. **Make employee** (`hrm/employees/{user}/make-employee`): turns an existing user into an employee.
-5. **HR profile fields** (`employee_profiles`): gender, joining date, phone + country, marital status, religion, date of birth, place of birth, TIN, NID, address, residential address, permanent address, job level, blood group.
-6. **Emergency contacts** (`employee_contacts` key/value) and **address** (`contacts/address`).
-7. **Documents** (`employee_documents`: name, file, added by): list, upload, delete.
-8. **Job history:** dated rows for department, designation, status and salary (`start_date`, `end_date`, current = no end date). `POST job-history` `{ type: department|designation|status|salary, id/amount, start_date }` closes the current row and opens a new one, and can be back-dated.
-
-## NestJS design
-**Users vs employees.** In NestJS every non-super-admin user is an employee. Directors (owners/investors) may not be staff, so:
-- ⭐ Add `User.kind` enum `STAFF | DIRECTOR`. A director is a user who may or may not sign in (`canSignIn`), with an optional `Employee` row. Step 16 uses `User.kind = DIRECTOR`.
-- `GET /api/users` (`users:read`) lists all accounts with kind, role, branches and status. Staff are still created through `/api/employees`; directors through `/api/directors` (step 16). This replaces `landlord/users`.
-- "Make employee": `POST /api/users/:id/employee` (creates the `Employee` row for a director who also works in the business).
-
-**Profile** (`src/modules/users/`):
-| Endpoint | Laravel |
+## Mapping
+| Laravel | NestJS |
 |---|---|
-| `GET /api/auth/me`, `PATCH /api/me` (name, phone, title) | `GET/POST profile` |
-| `PUT/DELETE /api/employees/me/photo` (exists) | `change-avatar` |
-| `POST /api/auth/change-password` (exists) | `change-password` |
-| `PATCH /api/me/timezone`, `GET /api/timezones` | `profile/timezone`, `profile/timezones` |
+| `users.role = 'director'`, `is_employee` | `User.kind = DIRECTOR`; "is employee" = has an `Employee` row |
+| `landlord/users` (non-employee accounts only) | `/api/users` (every account; non-employee accounts managed here) |
+| `user-invite` + `user_profiles.invitation_token` (3 days) + `user-join` (first/last name, password) | `POST /api/users` + set-password token in Redis (7 days) + `POST /api/auth/reset-password`; the name is set at invite |
+| `employee_profiles` | `employees` (gender, joining date) + `employee_personal` (the rest); `phone_number` is `users.phone` |
+| `employee_contacts` keys `emergency_*`, `contact_*` | `employee_emergency_contacts` rows (several per employee) |
+| `employee_contacts` keys `residential_*`, `permanent_*`; `employee_profiles.residential_address`, `permanent_address`, `address` | `employee_addresses` (`PRESENT`, `PERMANENT`): address, area (thana), district, country, postal code |
+| `employee_documents.file_path` | `employee_documents.fileKey` + `fileName`, `mimeType`, `size` |
+| `employee_departments`, `employee_designations`, `employee_status`, `employee_salaries` | `employee_job_history` (`type`, `refId`, `label`, `amount`, `startDate`, `endDate`) |
+| `attach-user-role` / `detach-user-role` | `POST /api/roles/:id/members` / replaced: every account has exactly one role |
 
-**Invitations.** NestJS already sends a set-password link to new employees. Laravel's flow (`user-invite` + `available-token` + `user-join`) maps to:
-- `POST /api/users/invite` `{ email, roleId, branchIds, kind }` creates an inactive account and sends the link;
-- `GET /api/auth/set-password/:token` (check validity; replaces `available-token`);
-- `POST /api/auth/reset-password` (exists; replaces `user-join`).
+## Decisions
+- ⭐ **Back-dated job changes.** Laravel's `updateJobHistory` always started the change today. `POST /job-history` takes an optional `startDate`, down to the current value's start; the same day corrects the current value, and going back to the previous value on that day undoes the change. Future dates are refused (nothing would apply them).
+- ⭐ **Every edit keeps job history.** `PATCH /api/employees/:id` changing department, designation, status or salary records the change from today; a new joining date moves the first rows (refused if a later change would come first).
+- ⭐ **Several emergency contacts** instead of Laravel's single set of keys.
+- ⭐ **Documents are checked by content** (PDF, images, Word, Excel; 20 MB as in Laravel) and download as attachments, so an uploaded HTML or SVG file never opens as a page.
+- **No admin-set passwords.** Laravel's `POST users` took a password; NestJS always emails a set-password link.
+- **Address ids dropped.** Laravel's `*_country_id`, `*_district_id`, `*_area_id` pointed at location tables that are not ported yet; the names are kept as text.
 
-**HR profile** (`prisma/schema/employees.prisma`, add to `Employee` or a 1:1 `EmployeePersonal`):
-```prisma
-model EmployeePersonal {
-  employeeId     String    @id
-  dateOfBirth    DateTime? @db.Date
-  placeOfBirth   String?
-  maritalStatus  MaritalStatus?
-  religion       String?
-  bloodGroup     String?
-  nidNo          String?   /// sensitive: only with employees:read_sensitive
-  tinNo          String?
-  jobLevel       String?
-  presentAddress String?
-  permanentAddress String?
-  @@map("employee_personal")
-}
-model EmployeeEmergencyContact { id String @id @default(uuid())  employeeId String  name String  relation String?  phone String  address String?  @@map("employee_emergency_contacts") }
-model EmployeeDocument { id String @id @default(uuid())  employeeId String  name String  fileId String  expiresAt DateTime? @db.Date  addedBy String  createdAt DateTime @default(now())  @@map("employee_documents") }
-/// Dated job history, like Laravel's employee_departments/designations/status/salaries.
-model EmployeeJobHistory {
-  id          String   @id @default(uuid())
-  employeeId  String
-  type        JobHistoryType /// DEPARTMENT, DESIGNATION, STATUS, SALARY
-  refId       String?        /// department/designation/status id
-  amount      Decimal? @db.Decimal(15, 4) /// SALARY only (needs salaries:read to see)
-  startDate   DateTime @db.Date
-  endDate     DateTime? @db.Date
-  createdBy   String
-  createdAt   DateTime @default(now())
-  @@index([employeeId, type, startDate])
-  @@map("employee_job_history")
-}
-```
-Rules: changing department, designation, status or salary through `PATCH /api/employees/:id` also writes a history row dated today. `POST /api/employees/:id/job-history` adds a back-dated change: it closes the open row the day before and updates the current value if the new row is the latest. Salary history already exists in NestJS; move it into this table or keep it and add the other three types.
-
-| Endpoint | Permission | Laravel |
-|---|---|---|
-| `GET/PUT /api/employees/:id/personal` | `employees:read` / `employees:write` (NID/TIN need `employees:read_sensitive`) | `employees/{id}/profile` |
-| `/api/employees/:id/emergency-contacts` CRUD | `employees:write` | `contacts` |
-| `GET/PUT /api/employees/:id/addresses` | `employees:write` | `contacts/address` |
-| `/api/employees/:id/documents` list/upload/delete (uses step 08 files) | `employee_documents:read`, `employee_documents:write` | `documents`, `employee-documents/{document}` |
-| `GET/POST /api/employees/:id/job-history` | `employees:read`, `employees:write` (+ `salaries:*` for salary rows) | `job-history` |
+## Gaps
+- [ ] Laravel `employee_contacts` keys `contact_name`, `contact_email` (a second contact person, not marked emergency): step 30 migrates them as an emergency contact with no relation.
+- [ ] Documents will move to the files library in step 08 (`fileKey` becomes a file id).
+- [ ] Directors' finance fields and `/api/directors` come in step 16 (this step adds only `kind`).
+- [ ] Dates in responses stay UTC; Laravel formatted them in the user's time zone. The frontend converts with `timezone` from `/auth/me` (step 30).
+- [ ] An employee cannot read their own personal details, addresses, contacts or documents without `employees:read` (Laravel had no self view either).
 
 ## Tests
-- E2e: back-dated designation change closes the old row and keeps the current value right; NID is hidden without `employees:read_sensitive`; document upload and delete; director listed in `/api/users` but not in `/api/employees`.
+- E2e (`test/accounts.e2e-spec.ts`, `test/employee-details.e2e-spec.ts`): director listed in `/api/users` but not in `/api/employees`; set-password link checked then used; make employee; role members all-or-nothing; `/me` and time zones; back-dated designation change closes the old row and keeps the current value right; corrections and undo; salary rows behind salary permissions; NID hidden without `employees:read_sensitive` (also in the history); addresses; emergency contacts; document upload, type check, download name, delete.
+- Unit: job history rules (table-driven), `JobHistoryService` against an in-memory store, calendar dates and time zones, document type and file name checks, `AccountsService` rules.
 
 ## Done when
-- [ ] Every route in the checklist below has a NestJS equivalent.
-- [ ] Employee data from Laravel's `employee_profiles`, `employee_contacts` and the four history tables can be migrated (step 30) without losing any field.
+- [x] Every route in the checklist below has a NestJS equivalent.
+- [x] Employee data from Laravel's `employee_profiles`, `employee_contacts` and the four history tables can be migrated (step 30) without losing any field (see Mapping; country/district/area ids are dropped on purpose).
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -99,53 +57,53 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 - [x] `POST /api/admin/change-avatar` (ProfileController@avatar) → PUT /api/employees/me/photo
 - [x] `PATCH /api/admin/change-password` (ProfilePasswordController@password) → POST /api/auth/change-password
-- [ ] `DELETE /api/admin/hrm/employee-documents/{document}` (EmployeeDocumentController@destroy)
-- [ ] `GET /api/admin/hrm/employees/{employee}/contacts` (EmployeeContactController@index)
-- [ ] `POST /api/admin/hrm/employees/{employee}/contacts` (EmployeeContactController@update)
-- [ ] `GET /api/admin/hrm/employees/{employee}/contacts/address` (EmployeeContactController@indexAddress)
-- [ ] `POST /api/admin/hrm/employees/{employee}/contacts/address` (EmployeeContactController@updateAddress)
-- [ ] `GET /api/admin/hrm/employees/{employee}/documents` (EmployeeDocumentController@index)
-- [ ] `POST /api/admin/hrm/employees/{employee}/documents` (EmployeeDocumentController@store)
-- [ ] `GET /api/admin/hrm/employees/{employee}/job-history` (EmployeeDetailController@jobHistory)
-- [ ] `POST /api/admin/hrm/employees/{employee}/job-history` (EmployeeDetailController@updateJobHistory)
-- [ ] `POST /api/admin/hrm/employees/{user}/make-employee` (EmployeeController@makeEmployee)
-- [ ] `POST /api/admin/landlord/attach-user-role/{role}` (DetachUserRoleController@attach)
-- [ ] `PATCH /api/admin/landlord/detach-user-role/{user}` (DetachUserRoleController@detach)
-- [ ] `POST /api/admin/landlord/user-invite` (UserInviteController@invite)
-- [ ] `GET /api/admin/landlord/users` (UserController@index)
-- [ ] `POST /api/admin/landlord/users` (UserController@store)
-- [ ] `DELETE /api/admin/landlord/users/{user}` (UserController@destroy)
-- [ ] `GET /api/admin/landlord/users/{user}` (UserController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/users/{user}` (UserController@update)
-- [ ] `GET /api/admin/profile` (ProfileController@index)
-- [ ] `POST /api/admin/profile` (ProfileController@update)
-- [ ] `PATCH /api/admin/profile/timezone` (ProfileController@updateTimezone)
-- [ ] `GET /api/admin/profile/timezones` (ProfileController@timezones)
-- [ ] `GET /api/auth/available-token/{token}` (UserJoinController@availableToken)
-- [ ] `POST /api/auth/user-join` (UserJoinController@join)
+- [x] `DELETE /api/admin/hrm/employee-documents/{document}` (EmployeeDocumentController@destroy) → DELETE /api/employees/:id/documents/:documentId
+- [x] `GET /api/admin/hrm/employees/{employee}/contacts` (EmployeeContactController@index) → GET /api/employees/:id/emergency-contacts
+- [x] `POST /api/admin/hrm/employees/{employee}/contacts` (EmployeeContactController@update) → POST/PATCH/DELETE /api/employees/:id/emergency-contacts
+- [x] `GET /api/admin/hrm/employees/{employee}/contacts/address` (EmployeeContactController@indexAddress) → GET /api/employees/:id/addresses
+- [x] `POST /api/admin/hrm/employees/{employee}/contacts/address` (EmployeeContactController@updateAddress) → PUT /api/employees/:id/addresses
+- [x] `GET /api/admin/hrm/employees/{employee}/documents` (EmployeeDocumentController@index) → GET /api/employees/:id/documents
+- [x] `POST /api/admin/hrm/employees/{employee}/documents` (EmployeeDocumentController@store) → POST /api/employees/:id/documents
+- [x] `GET /api/admin/hrm/employees/{employee}/job-history` (EmployeeDetailController@jobHistory) → GET /api/employees/:id/job-history
+- [x] `POST /api/admin/hrm/employees/{employee}/job-history` (EmployeeDetailController@updateJobHistory) → POST /api/employees/:id/job-history (can back-date)
+- [x] `POST /api/admin/hrm/employees/{user}/make-employee` (EmployeeController@makeEmployee) → POST /api/users/:id/employee
+- [x] `POST /api/admin/landlord/attach-user-role/{role}` (DetachUserRoleController@attach) → POST /api/roles/:id/members
+- [x] `PATCH /api/admin/landlord/detach-user-role/{user}` (DetachUserRoleController@detach) → replaced by PATCH /api/users/:id or POST /api/roles/:id/members: every account must have a role
+- [x] `POST /api/admin/landlord/user-invite` (UserInviteController@invite) → POST /api/users (emails a set-password link)
+- [x] `GET /api/admin/landlord/users` (UserController@index) → GET /api/users
+- [x] `POST /api/admin/landlord/users` (UserController@store) → POST /api/users (invite instead of an admin-set password)
+- [x] `DELETE /api/admin/landlord/users/{user}` (UserController@destroy) → DELETE /api/users/:id (+ restore)
+- [x] `GET /api/admin/landlord/users/{user}` (UserController@show) → GET /api/users/:id
+- [x] `PUT|PATCH /api/admin/landlord/users/{user}` (UserController@update) → PATCH /api/users/:id
+- [x] `GET /api/admin/profile` (ProfileController@index) → GET /api/auth/me
+- [x] `POST /api/admin/profile` (ProfileController@update) → PATCH /api/me
+- [x] `PATCH /api/admin/profile/timezone` (ProfileController@updateTimezone) → PATCH /api/me/timezone
+- [x] `GET /api/admin/profile/timezones` (ProfileController@timezones) → GET /api/timezones
+- [x] `GET /api/auth/available-token/{token}` (UserJoinController@availableToken) → GET /api/auth/set-password/:token
+- [x] `POST /api/auth/user-join` (UserJoinController@join) → POST /api/auth/reset-password
 
 ### Tables (4)
 
-- [ ] `customer_profiles`
-- [ ] `employee_contacts`: Hrm/EmployeeContact
-- [ ] `employee_documents`: Hrm/EmployeeDocument
-- [ ] `user_profiles` (legacy (no migration)): Common/User/UserProfile
+- [x] `customer_profiles`: moved to step 11 (storefront customers' date of birth and gender, not a user profile)
+- [x] `employee_contacts`: Hrm/EmployeeContact → `employee_emergency_contacts`, `employee_addresses`
+- [x] `employee_documents`: Hrm/EmployeeDocument → `employee_documents`
+- [x] `user_profiles` (legacy (no migration)): Common/User/UserProfile → replaced: invitation tokens live in Redis; first/last name is `users.name`
 
 ### Permissions (12)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_employee_documents` → `employees:write`
-- [ ] `create_users` → `users:write`
-- [ ] `delete_employee_documents` → `employees:delete`
-- [ ] `delete_users` → `users:delete`
-- [ ] `job_history_employees` → `employees:read`
-- [ ] `update_employees_contact_address` → `employees:write`
-- [ ] `update_employees_contacts` → `employees:write`
-- [ ] `update_users` → `users:write`
-- [ ] `view_employee_documents` → `employees:read`
-- [ ] `view_employees_contact_address` → `employees:read`
-- [ ] `view_employees_contacts` → `employees:read`
-- [ ] `view_users` → `users:read`
+- [x] `create_employee_documents` → `employee_documents:write` (own permission, not `employees:write`)
+- [x] `create_users` → `users:write`
+- [x] `delete_employee_documents` → `employee_documents:write` (own permission, not `employees:delete`)
+- [x] `delete_users` → `users:delete`
+- [x] `job_history_employees` → `employees:read`
+- [x] `update_employees_contact_address` → `employees:write`
+- [x] `update_employees_contacts` → `employees:write`
+- [x] `update_users` → `users:write`
+- [x] `view_employee_documents` → `employee_documents:read` (own permission, not `employees:read`)
+- [x] `view_employees_contact_address` → `employees:read`
+- [x] `view_employees_contacts` → `employees:read`
+- [x] `view_users` → `users:read`
 
 </details>
