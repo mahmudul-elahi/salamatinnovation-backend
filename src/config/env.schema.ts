@@ -28,6 +28,15 @@ const duration = (fallback: string) =>
     )
     .default(fallback);
 
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const port = (fallback: number) =>
   z.coerce.number().int().min(1).max(65535).default(fallback);
 
@@ -47,6 +56,15 @@ export const envSchema = z
     SWAGGER_ENABLED: z.stringbool().optional(),
     /** Frontend base URL, for links in emails (e.g. the set-password page). */
     APP_URL: z.url().default('http://localhost:5173'),
+    /**
+     * The business's time zone: decides what "today" is for dated records
+     * such as job history, and is the default for users who have not chosen
+     * their own.
+     */
+    APP_TIMEZONE: z
+      .string()
+      .default('Asia/Dhaka')
+      .refine(isTimeZone, 'APP_TIMEZONE must be an IANA time zone'),
 
     DATABASE_URL: z.string().min(1),
 
