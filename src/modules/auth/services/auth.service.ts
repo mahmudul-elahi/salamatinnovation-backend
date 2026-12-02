@@ -3,12 +3,14 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { compare } from '@node-rs/bcrypt';
 import { AuditAction, LoginMethod, SessionEndReason } from '@prisma/client';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
+import type { Env } from '../../../config/env.schema.js';
 import { UsersService } from '../../users/users.service.js';
 import type { LoginDto } from '../dto/login.dto.js';
 import type {
@@ -28,12 +30,17 @@ const DUMMY_PASSWORD_HASH =
 
 @Injectable()
 export class AuthService {
+  private readonly appTimezone: string;
+
   constructor(
     private readonly users: UsersService,
     private readonly tokens: TokenService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
-  ) {}
+    config: ConfigService<Env, true>,
+  ) {
+    this.appTimezone = config.get('APP_TIMEZONE', { infer: true });
+  }
 
   /**
    * Password sign-in. Every refusal is audited with its real reason, while
@@ -160,6 +167,10 @@ export class AuthService {
 
     return {
       ...(await this.users.presentUser(UsersService.toAuthenticatedUser(user))),
+      kind: user.kind,
+      title: user.title,
+      timezone: user.timezone ?? this.appTimezone,
+      timezoneIsDefault: user.timezone === null,
       isActive: user.isActive,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

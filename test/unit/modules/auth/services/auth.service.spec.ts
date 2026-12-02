@@ -48,6 +48,7 @@ describe('AuthService', () => {
       tokens as never,
       sessions as never,
       audit as never,
+      { get: () => 'Asia/Dhaka' } as never,
     );
   });
 

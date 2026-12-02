@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { UserKind } from '@prisma/client';
 import { BranchSummaryDto } from '../../branches/dto/branch.dto.js';
 
 export class MessageResponseDto {
@@ -51,6 +52,33 @@ export class AuthUserDto {
 }
 
 export class ProfileDto extends AuthUserDto {
+  @ApiProperty({
+    enum: UserKind,
+    enumName: 'UserKind',
+    description: 'STAFF, or DIRECTOR for owners and investors',
+  })
+  kind!: UserKind;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Managing Director',
+  })
+  title!: string | null;
+
+  @ApiProperty({
+    example: 'Asia/Dhaka',
+    description:
+      'IANA time zone to show dates in: their own choice, or the business default. The API always sends UTC.',
+  })
+  timezone!: string;
+
+  @ApiProperty({
+    description:
+      'True while they have not chosen a time zone (PATCH /me/timezone)',
+  })
+  timezoneIsDefault!: boolean;
+
   @ApiProperty()
   isActive!: boolean;
 
@@ -94,6 +122,14 @@ export class OtpVerifiedDto extends MessageResponseDto {
     description: 'Pass to reset-password; valid for 15 minutes, single use',
   })
   resetToken!: string;
+}
+
+export class SetupTokenDto {
+  @ApiProperty({ description: 'The account the link sets the password for' })
+  email!: string;
+
+  @ApiProperty()
+  name!: string;
 }
 
 export class PasskeySummaryDto {

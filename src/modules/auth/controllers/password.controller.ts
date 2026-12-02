@@ -1,6 +1,16 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -22,6 +32,7 @@ import {
   MessageResponseDto,
   OtpRequestedDto,
   OtpVerifiedDto,
+  SetupTokenDto,
 } from '../dto/auth-response.dto.js';
 
 @ApiTags('Authentication')
@@ -54,6 +65,20 @@ export class PasswordController {
   @ApiOkResponse({ type: OtpVerifiedDto })
   verifyOtp(@Body() dto: VerifyOtpDto) {
     return this.passwordService.verifyOtp(dto);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Get('set-password/:token')
+  @ApiOperation({
+    summary: 'Check a set-password link before using it',
+    description:
+      'For the set-password page: 200 with the account while the token from the emailed link still works, 404 once it expired or was used. Does not use the token up; set the password with POST /auth/reset-password.',
+  })
+  @ApiOkResponse({ type: SetupTokenDto })
+  @ApiNotFoundResponse({ description: 'Expired, already used, or unknown.' })
+  checkSetupToken(@Param('token', ParseUUIDPipe) token: string) {
+    return this.passwordService.checkSetupToken(token);
   }
 
   @Public()

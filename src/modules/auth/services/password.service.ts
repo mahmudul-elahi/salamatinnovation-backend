@@ -39,6 +39,7 @@ import type {
   MessageResponseDto,
   OtpRequestedDto,
   OtpVerifiedDto,
+  SetupTokenDto,
 } from '../dto/auth-response.dto.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
@@ -192,6 +193,22 @@ export class PasswordService {
       PASSWORD_SETUP_TOKEN_TTL_MS,
     );
     return token;
+  }
+
+  /**
+   * Whether a set-password (or reset) token still works, without using it
+   * up, so the set-password page can say so before the person types a
+   * password. Returns whose account it is for.
+   */
+  async checkSetupToken(token: string): Promise<SetupTokenDto> {
+    const email = await this.redis.get(RedisKeys.resetToken(token));
+    const user = email ? await this.users.findByEmail(email) : null;
+    if (!UsersService.isUsable(user)) {
+      throw new NotFoundException(
+        'This link has expired or was already used. Ask for a new one, or use "Forgot password".',
+      );
+    }
+    return { email: user.email, name: user.name };
   }
 
   private async recordResetFailure(email: string, reason: string) {
