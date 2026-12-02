@@ -29,6 +29,21 @@ export const PERMISSIONS = [
     description: 'Delete employees, which ends their access',
   },
   {
+    name: 'employees:read_sensitive',
+    module: 'employees',
+    description: 'See employee NID and TIN numbers (also needs employees:read)',
+  },
+  {
+    name: 'employee_documents:read',
+    module: 'employees',
+    description: 'View and download documents on employee records',
+  },
+  {
+    name: 'employee_documents:write',
+    module: 'employees',
+    description: 'Upload and delete documents on employee records',
+  },
+  {
     name: 'salaries:read',
     module: 'employees',
     description: 'See employee salaries and salary history',
@@ -77,6 +92,23 @@ export const PERMISSIONS = [
     name: 'work_shifts:write',
     module: 'employees',
     description: 'Create, rename and delete work shifts',
+  },
+  {
+    name: 'users:read',
+    module: 'users',
+    description:
+      'View every sign-in account in your branches: staff, directors and accounts without an employee profile',
+  },
+  {
+    name: 'users:write',
+    module: 'users',
+    description:
+      'Add and edit accounts without an employee profile, and give several accounts a role at once',
+  },
+  {
+    name: 'users:delete',
+    module: 'users',
+    description: 'Delete and restore accounts without an employee profile',
   },
   {
     name: 'audit_logs:read',

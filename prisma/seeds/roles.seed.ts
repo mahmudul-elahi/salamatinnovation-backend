@@ -55,11 +55,14 @@ export const DEMO_ROLES = [
   {
     name: 'HR Manager',
     description:
-      'Hires, edits and removes staff in every branch, and manages salaries and the HR lists',
+      'Hires, edits and removes staff in every branch, manages salaries, HR records and the HR lists, and manages accounts without an employee profile',
     permissions: [
       'employees:read',
       'employees:write',
       'employees:delete',
+      'employees:read_sensitive',
+      'employee_documents:read',
+      'employee_documents:write',
       'salaries:read',
       'salaries:write',
       'departments:read',
@@ -71,6 +74,9 @@ export const DEMO_ROLES = [
       'work_shifts:read',
       'work_shifts:write',
       'roles:read',
+      'users:read',
+      'users:write',
+      'users:delete',
       'branches:read',
       'branches:access_all',
     ],

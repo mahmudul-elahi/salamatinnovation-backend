@@ -139,8 +139,60 @@ export async function seedEmployees(
         designationId: designations[seed.designation].id,
       },
     });
+    await seedJobHistory(prisma, user.id);
     console.log(
       `[SEED] Employee seeded: ${user.email} (branches: ${seed.branches.join(', ')})`,
     );
   }
+}
+
+/**
+ * Gives an employee without job history its first rows (current
+ * department, designation, status and salary from the joining date), as the
+ * API does for a new employee.
+ */
+async function seedJobHistory(prisma: PrismaClient, employeeId: string) {
+  if ((await prisma.employeeJobHistory.count({ where: { employeeId } })) > 0) {
+    return;
+  }
+  const employee = await prisma.employee.findUniqueOrThrow({
+    where: { userId: employeeId },
+    include: { department: true, designation: true, status: true },
+  });
+  const startDate = employee.joiningDate;
+  await prisma.employeeJobHistory.createMany({
+    data: [
+      {
+        employeeId,
+        type: 'DEPARTMENT',
+        refId: employee.departmentId,
+        label: employee.department.name,
+        startDate,
+      },
+      {
+        employeeId,
+        type: 'DESIGNATION',
+        refId: employee.designationId,
+        label: employee.designation.name,
+        startDate,
+      },
+      {
+        employeeId,
+        type: 'STATUS',
+        refId: employee.statusId,
+        label: employee.status.label,
+        startDate,
+      },
+      ...(employee.salary
+        ? [
+            {
+              employeeId,
+              type: 'SALARY' as const,
+              amount: employee.salary,
+              startDate,
+            },
+          ]
+        : []),
+    ],
+  });
 }
