@@ -118,6 +118,19 @@ model SaleItem {
 - [ ] p95 create time under 300 ms with 10 lines.
 - [ ] The parity replay passes.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] ⚠️ **The frontend's Add Sale is a subset of Laravel's checkout.** A line is one scanned serial at a sale price; the sale has tax %, shipping, one named additional charge, seller, courier and payments. It has no **trade-ins** (Laravel `exchange`), no **sold-before-purchased** lines (Laravel `product`, this plan's BACKORDER), no **care plans**, **gifts** or **coupons**, no **non-serial quantity** lines, and no **dealer/B2B price** by customer type. The API builds the full Laravel checkout; the frontend must add these screens before go-live, or the owner drops a feature explicitly.
+- [ ] Edit Sale in the frontend changes only seller, address and payments; customer, items and prices stay as sold. Laravel's update re-diffs items. ⚠️ Owner decision: keep Laravel's full edit, or lock items after the sale (simpler ledger and returns; recommended).
+- [ ] Invoice numbers: the frontend shows `PS-003268`; Laravel uses `INV-` for the sale and `SLT-` for its payments. Keep Laravel's.
+
+## Laravel tests to port (checked 2026-12-02)
+_From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
+
+- [ ] Sale lines (`tests/Feature/Services/Pos/Sale/SaleServiceTest.php`): a "product" (backorder) line whose serial is in stock in this shop becomes a regular sale and marks the serial sold without a backorder; it stays a backorder when the serial is only in **another** shop's stock; an exchange line is never converted, even when its serial is in stock; a product sale of a serial not in stock creates a backorder.
+- [ ] Care on sales (`tests/Feature/SaleCareTest.php`, already referenced above): keep its cases.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

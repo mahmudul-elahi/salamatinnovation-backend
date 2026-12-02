@@ -81,6 +81,11 @@ model PaymentAllocation { paymentId String  documentType String /// SALE, PURCHA
 - Unit: allocation (advance used first, oldest due first, rest becomes an advance), copied from Laravel; every posting rule; void reverses every line.
 - E2e: collect 1,500 for two due sales of 1,000 → first paid, second partial (500); void → both due again; trial balance stays 0; the ledger PDF opening + lines = closing.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] Payment numbers: the frontend numbers payments `PAY-3595`, continuing after the highest number of any payment. Laravel uses `PMT-` (and the sale/purchase prefixes for invoice payments). Keep Laravel's prefixes for migrated and new records (step 07); the frontend shows what the API returns.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

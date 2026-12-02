@@ -97,6 +97,12 @@ model OrderConfirmationOption { id String @id @default(uuid())  type String  nam
 - Unit: state machine (every action from every status, guard included); totals after add/remove/change line.
 - E2e: confirmation → order; approve with serials → sale with payments; cancel after approval → 400; the same IPN twice → processed once; receive amount > grand total → 422.
 
+## Laravel tests to port (checked 2026-12-02)
+_From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
+
+- [ ] Order confirmation (`tests/Feature/Http/Controllers/Pos/OrderConfirmation/OrderConfirmationControllerTest.php`): refuses an order without a delivery address (422); the raised order's due is the total minus the advance, even when COD is blank; a catalogue line is stored at its **regular price** with the agreed discount (discount per unit = regular − agreed price, regular = max(agreed, variant regular price)); no discount when the agreed price is not below the regular price; editing the confirmation carries the new totals and address to its order **while the order is still Confirmed**; once the order is approved (or anything past Confirmed) it is left alone.
+- [ ] Delivery address (`tests/Feature/Models/Ecommerce/Order/OrderTest.php`): when the order has no address of its own, use the saved shipping address it points to; once the order has its own copy, later changes to the saved address do not change it; the address joins the typed street with area, thana, district and postcode without repeating parts typed in the street (step 11's address rule).
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

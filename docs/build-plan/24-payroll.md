@@ -61,6 +61,12 @@ model PayslipItem { id String @id @default(uuid())  payslipId String  componentI
 - Unit: `PayrollCalculator` table tests for every rule above, plus a fixture set from real Laravel payslips (net salary equal to the cent).
 - E2e: default preview → run → progress → payslips; no attendance → no payslip (hour mode); send-all queues one email per employee; employees download only their own payslip.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** Beneficiary type `Statutory` (besides allowance and deduction) and computation base **% of gross** (besides fixed and % of basic).
+- [ ] Payruns `Processing` → `Completed` with a payslip count; payslips `Draft` → `Paid` with `sentAt`.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

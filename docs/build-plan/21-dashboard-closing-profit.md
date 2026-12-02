@@ -45,6 +45,14 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 - E2e: daily closing opening + rows = closing; dashboard totals equal the reports for the same range.
 - Parity: one migrated month matches Laravel's profit statistic and profit report totals.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] `/admin` dashboard is a placeholder (revenue, active users, pending orders). Build the tiles from this step's dashboard endpoints.
+- [ ] **New** `accounting/daily-closing/daily-closing-balance`: count the cash drawer **by note** (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1) and enter actual totals per tender (cash, bKash, card/POS); the day goes **open → submitted (prepared by) → locked (approved by)** with a note. This makes the optional "close the day" above a required flow. ⚠️ Owner decision.
+- [ ] **New** `accounting/daily-closing/daily-bank`: bank deposits, withdrawals and transfers per day with a reference number and **reconciliation status** (pending / reconciled).
+- [ ] The other daily-closing tabs (sale, purchase, returns, expense, withdrawal, deposit, stock, profit-loss, balance sheet) are day lists of documents from steps 16–20.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

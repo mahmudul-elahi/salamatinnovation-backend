@@ -22,6 +22,11 @@
 - [x] Bulk attach users to a role (Laravel `attach-user-role`): `POST /api/roles/:id/members` `{ userIds }`, built in step 06. Detach is replaced: every account has exactly one role, so it is changed, not removed.
 - [ ] **Record-level limits** (`allowed_resource`): not used by any current screen as far as the code shows. Don't port unless a step needs it.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] `general/audit-logs` has no text search; the API ignores `search`. Add `search` (matches the record label, actor name and email) to `GET /audit-logs`.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

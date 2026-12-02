@@ -67,6 +67,14 @@ model AttendanceCorrection { id String @id @default(uuid())  employeeId String  
 - Unit: behavior (early/regular/late) for regular and scheduled shifts across time zones and midnight; shift selection rules; availability %.
 - E2e: punch in → second punch in → 409; two sessions in one day add up; break with a type; correction approved updates the day and notifies the employee; selfie only visible to managers.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] Punches carry IP, coordinates, address, selfie and device, in and out, per segment; **New** a geofence-verified flag per punch.
+- [ ] **New** Overtime hours per day (worked time beyond the shift), shown in the log and used by payroll when overtime is on (step 07 HR settings).
+- [ ] **New** `attendance-report`: a monthly matrix per employee with codes `P` (present), `L` (late), `A` (absent), `LV` (leave), `H` (holiday).
+- [ ] The frontend dropped rosters and shift swaps; do not build them.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

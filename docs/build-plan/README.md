@@ -1,6 +1,6 @@
 # Build plan: Salamat POS & ERP on NestJS
 
-This plan rebuilds **every feature of the Laravel app `salamat-pos`** in this NestJS project, either 1:1 or improved, in 30 steps.
+This plan rebuilds **every feature of the Laravel app `salamat-pos`** in this NestJS project, either 1:1 or improved, and backs **every screen of the new admin frontend `salamatinnovation-frontend`**, in 33 steps.
 
 ## How the plan proves it is complete
 
@@ -12,12 +12,17 @@ The plan was checked against the Laravel code itself, not written from memory:
 | Database tables used by the app (migrations + models + raw queries) | **195** | every table belongs to exactly one step → [coverage/data.md](coverage/data.md) |
 | Permissions (`PermissionSeeder`) | **558** in 91 groups | every permission has a step and a suggested new name → [coverage/permissions.md](coverage/permissions.md) |
 | Jobs, commands, schedules, emails, notifications, events, observers, PDF templates, middleware, helpers, settings keys | all | [coverage/code.md](coverage/code.md) |
+| Validation rules (FormRequests in `app/Http/Requests`) | **52** | every class has a step; DTOs copy their rules → [coverage/validation.md](coverage/validation.md) |
+| Laravel tests (`tests/`) | **13** files | the cases that hold business rules are listed under "Laravel tests to port" in steps 11, 12, 18 and 25 |
+| Frontend admin pages (`salamatinnovation-frontend`, checked 2026-12-02) | 188 pages in 7 domains + auth | every section has a step; features Laravel never had are marked **New** in the step's "Frontend screens" section → [coverage/frontend.md](coverage/frontend.md) |
+
+**Re-scan on 2026-12-02** (Laravel at `c137ba8`): `route:list` now has 850 routes: the 846 above plus 4 framework routes that are not ported (`_boost/browser-logs`, `sanctum/csrf-cookie`, two local `storage/{path}` routes). All 144 tables created by migrations are in the data map, including the newest (`agent_conversations`, sale recipient name/phone). Of 572 classes in `app/`, the 77 not named in a step are FormRequests (now in the validation map), base classes, providers and three console commands (`profit-loss:rebuild` → step 21, `app:online-customer` → a data rule in step 30, `app:michael-japan-shift-command` → not ported).
 
 Each step file ends with a **Laravel parity checklist** generated from the same data: its routes, its tables and its permissions. A step is finished when every box in that checklist is ticked, or the box is marked as replaced or dropped, with the reason written next to it.
 
 ## Scope
 
-- **In scope:** everything in `salamat-pos` (admin/POS/ERP backend).
+- **In scope:** everything in `salamat-pos` (admin/POS/ERP backend), and everything the admin frontend shows. The frontend has screens Laravel never had (hero campaign studio, per-storefront SEO, integrations, cash counting at closing, asset depreciation…): steps 31–33 hold the ones that fit no existing step; the rest are listed in each step's "Frontend screens" section.
 - **Shared database:** the storefront API (`tekzo/tekzo-api`, 136 routes) reads and writes the same MySQL database. Of the 195 tables salamat-pos uses, **160** are created by its own migrations, **11** by the storefront's migrations (carts, wishlists, reviews, loyalty points, sell-device requests, order payment history…), and **24** have **no migration in either app**. Those 24 come from an older system's database: `orders`, `order_payment_histories`, `variant_prices`, `attributes`, `partners`, `offline_customers`, `careers`… Each table is labelled in [coverage/data.md](coverage/data.md). Steps 25–27 build the admin side of the storefront tables. How the storefront switches over is decided in step 25 (§ "Decide first").
 - **Not ported:** about 38 tables in the live database that no salamat-pos code uses (legacy or storefront-only), plus one-off scripts (`app:michael-japan-shift-command`). See [coverage/data.md](coverage/data.md) § "Live tables not used by salamat-pos" and step 30.
 
@@ -54,9 +59,12 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 27 | [Storefront content (CMS), recruitment, search index, cache refresh](27-storefront-content.md) | ⬜ | 12, 08 |
 | 28 | [Couriers, fraud check, delivery charges, telesales](28-delivery-telesales.md) | ⬜ | 18, 25 |
 | 29 | [Chat inbox (WhatsApp, Messenger, Instagram)](29-chat-inbox.md) | ⬜ | 10, 11 |
-| 30 | [Data migration, frontend switch, go-live](30-migration-go-live.md) | ⬜ | all |
+| 30 | [Data migration, frontend switch, go-live](30-migration-go-live.md) | ⬜ | all (31–33 included) |
+| 31 | [Integrations hub and developer API](31-integrations-developer-api.md) | ⬜ | 03, 07, 10 |
+| 32 | [SEO for both storefronts, sitemap, robots.txt, price ranges](32-seo-storefronts.md) | ⬜ | 04, 12, 13, 27 |
+| 33 | [Hero campaign studio (storefront home hero)](33-hero-campaign-studio.md) | ⬜ | 08, 12, 26, 27 |
 
-HR steps 22–24 depend only on step 05, so a second developer can build them in parallel with steps 11–21. Step 27 (CMS) can also run in parallel once step 12 is done.
+HR steps 22–24 depend only on step 05, so a second developer can build them in parallel with steps 11–21. Step 27 (CMS) can also run in parallel once step 12 is done. Steps 31–33 come from the frontend, not from Laravel; they are numbered after step 30 only to keep existing links stable, and must be finished before go-live (step 30) because the frontend already has their screens.
 
 ## "1:1" and "improved"
 
@@ -72,6 +80,8 @@ These are the conventions steps 01–06 already use:
 - **Money and quantities:** `Decimal @db.Decimal(15, 4)` in the DB and `decimal.js` in code. Never use JS `number` for money. The API sends money as strings.
 - **Permissions:** add new names only in `src/common/constants/permissions.constants.ts`, as `resource:action`. Routes use `@RequirePermissions()`. The suggested name for each Laravel permission is in [coverage/permissions.md](coverage/permissions.md).
 - **Branches:** every branch-owned table has an indexed `branchId`. Reads use `scope.where()`, writes use `scope.require()`, and loaded records are checked with `scope.canAccess()` (return 404 when it fails).
+- **Validation:** copy the rules of the Laravel FormRequest behind each endpoint ([coverage/validation.md](coverage/validation.md)) into the DTO; stricter is fine, looser is not.
+- **Frontend:** before building a step, read its "Frontend screens" section and the frontend's types for those screens; where the frontend and Laravel disagree (marked ⚠️ **Conflict**), get the owner's decision first.
 - **Writes:** do the change inside `prisma.$transaction` and call `audit.record(…, tx)` in the same transaction.
 - **Lists:** `PaginationDto` plus `createPaginatedResult`, with sort fields from an allow-list.
 - **Background work:** BullMQ queues for jobs, `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.

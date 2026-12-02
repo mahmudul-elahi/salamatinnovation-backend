@@ -119,6 +119,22 @@ model VariantPrice {
 - Unit: `PricingService` table tests copying Laravel results for every discount combination and customer type.
 - E2e: create a product with 6 variants and prices in one request; reorder the category tree; can't delete a variant with serials; a cashier can't change prices.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** `ecommerce/products/pos-products`: `posOnly` products are sold only at the counter, never shown on the storefront, and need no images.
+- [ ] Product fields the frontend edits: status `Coming Soon` / `Arrival`, pre-book per variant (`isPrebook`, never with `inStock`), booking money, videos, warranty days with a warranty text from the library (`warranty-care-text`), a care plan.
+- [ ] Price ranges for the storefront filter are in step 32.
+
+- [ ] ⚠️ **Conflict.** The frontend's variant has only **MRP** and **selling price** (plus SKU, in stock, pre-book); its discount is worked out as MRP − selling price, and it removed the discount %/fixed inputs. Laravel, the storefront and this plan have **retail, dealer, B2B and MRP prices plus a percent or fixed discount**, and dealer/B2B customers pay their own price. Decide before building: recommended, keep the Laravel model in the API (the storefront depends on it) and have the frontend add dealer and B2B prices; the frontend's "selling price" maps to the retail price with no variant discount.
+- [ ] Variant rows: one per combination of option values (`128GB / Gold`); rows that already exist keep their SKU, prices and stock flag when options change; a colour attribute (named Color/Colour) carries an image per value; a variant priced above its MRP is refused.
+
+## Laravel tests to port (checked 2026-12-02)
+_From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
+
+- [ ] Selling price (`tests/Feature/Services/Pos/Product/VariantSellingPriceServiceTest.php`): applies the variant's fixed discount; a percent discount wins over a fixed one; an active offer wins over the variant's own discount; an expired offer is ignored; no discount → the regular price.
+- [ ] Brands (`tests/Feature/Http/Controllers/Pos/Brand/BrandControllerTest.php`): Android and iOS app links are saved on create and on update.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

@@ -1,0 +1,76 @@
+# Step 32: SEO for both storefronts, sitemap, robots.txt, price ranges
+
+**Status:** ⬜ · **Depends on:** 04, 12, 13, 27 · **Source:** frontend (Laravel had only per-product SEO, step 13)
+
+## Goal
+Everything the storefronts need to be found: per-storefront site settings and share defaults, meta tags for every page, product, category and brand, a generated `sitemap.xml` and an editable `robots.txt`, plus the price-range filter chips.
+
+## Frontend screens
+`/admin/ecommerce/seo` with a storefront switch (**Salamat** / **Tekzo**) and tabs (types in `src/types/seo.ts`, stores `ecommerce/seo/{useSeoStore,useSeoConfigStore}`):
+- **Site settings:** `siteName`, `canonicalDomain` (no trailing slash), `titleTemplate` (`%s | TEKZO`), `defaultMetaDescription`, `googleVerificationCode`.
+- **Page metadata** for `pages`, `products`, `categories`, `brands`: `name`, `slug`, `description`, `metaTitle`, `metaDescription`, `metaTags`, `status`, and a category/brand on product records.
+- **Social tags:** default `ogImage`, `ogTitleTemplate`, `twitterHandle`.
+- **Sitemap and robots:** `robotsTxt`, and per source (`products`, `categories`, `brands`): `include`, `pathTemplate` (`/product/{slug}`), `priority` 0–1, `changeFrequency`; a preview of the generated URLs.
+- **Price ranges** (shared by both storefronts; page `/admin/ecommerce/seo/price-ranges`): `label`, `minPrice`, `maxPrice` (null = and above), `status`, and a live product count; the screen warns about overlaps and gaps.
+
+## Decide first
+- How a storefront is identified: step 04 gap (online-store branch with a `slug`). This step keys everything by that storefront id.
+- Product SEO from step 13 moves here (one `SeoMeta` table for every kind of record), so there is one place to edit meta tags.
+
+## NestJS design
+```prisma
+/// Per-storefront SEO settings; one row per storefront.
+model SeoConfig {
+  storefrontId  String  @id
+  site          Json    /// siteName, canonicalDomain, titleTemplate, defaultMetaDescription, googleVerificationCode
+  social        Json    /// ogImageFileId, ogTitleTemplate, twitterHandle
+  robotsTxt     String
+  sitemapRules  Json    /// { products|categories|brands: { include, pathTemplate, priority, changeFrequency } }
+  updatedAt     DateTime @updatedAt
+  @@map("seo_configs")
+}
+/// Meta tags of one record on one storefront.
+model SeoMeta {
+  id              String   @id @default(uuid())
+  storefrontId    String
+  entityType      SeoEntityType /// PAGE, PRODUCT, CATEGORY, BRAND
+  entityId        String
+  slug            String
+  metaTitle       String?
+  metaDescription String?
+  metaTags        String?
+  isActive        Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+  @@unique([storefrontId, entityType, entityId])
+  @@unique([storefrontId, entityType, slug])
+  @@map("seo_meta")
+}
+model PriceRange {
+  id        String   @id @default(uuid())
+  label     String
+  minPrice  Decimal  @db.Decimal(15, 4)
+  maxPrice  Decimal? @db.Decimal(15, 4)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  @@map("price_ranges")
+}
+```
+Rules: templates must contain `%s`; `canonicalDomain` is an https URL without a trailing slash; `pathTemplate` contains `{slug}`; priority 0–1. Ranges may touch (0–500, 500–1000) but not overlap. The product count of a range uses each product's current selling price (step 12).
+
+| Endpoint | Permission |
+|---|---|
+| `GET/PUT /api/seo/:storefront/config` | `seo:read`, `seo:write` |
+| `/api/seo/:storefront/meta?entityType=` list, `PUT /:entityType/:entityId`, `DELETE` | `seo:read`, `seo:write` |
+| `GET /api/seo/:storefront/sitemap-preview` | `seo:read` |
+| `/api/price-ranges` CRUD (with `productCount`) | `price_ranges:read`, `price_ranges:write` |
+| Public: `GET /api/public/:storefront/seo` (config + meta by slug), `/robots.txt`, `/sitemap.xml`; `GET /api/public/price-ranges` | none |
+
+- `sitemap.xml` is generated from active, storefront-visible products, categories and brands (with their last change date), cached, and rebuilt when the catalogue changes; split into several files past 50,000 URLs.
+- Every change asks the storefront to refresh its cached pages (step 27's revalidation outbox).
+
+## Tests
+- E2e: the sitemap lists only active storefront records with the right path and `lastmod`; a hidden product disappears from it; robots.txt is served as text; an overlapping price range is refused; meta for the same slug on the two storefronts does not clash.
+
+## Done when
+- [ ] Every SEO tab and the price-range page of the frontend work on this API for both storefronts.
+- [ ] Step 13's product SEO uses `SeoMeta`.

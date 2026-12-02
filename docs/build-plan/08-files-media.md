@@ -63,6 +63,14 @@ model FileFolder { id String @id @default(uuid())  name String  parentId String?
 - [ ] Employee photos (step 05) use `FilesService`.
 - [ ] The step 30 migration can copy every Spatie `media` row into `files` (keep the old URL in `legacyUrl` for redirects).
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** `general/media`: folders can be **locked**; the frontend opens them with a shared master PIN. Recommended instead: a `files:locked` permission (no shared secret), with locking audited. ⚠️ Owner decision if a PIN is still wanted (then hash it, rate-limit tries, and audit every unlock).
+- [ ] File types the media screen shows: image, PDF, video; stats by type, size and folder count.
+
+- [ ] ⭐ Scan uploads for malware (ClamAV in its own container) before they are stored: employee documents, price documents, chat media and storefront form attachments come from outside. A file that fails the scan is refused; a scanner outage queues the file as "pending scan" instead of accepting it unchecked.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

@@ -99,6 +99,22 @@ model Area     { id Int @id  districtId Int  name String  insideDhaka Boolean @d
 - Unit: phone normaliser (`01712…`, `+8801712…`, `8801712…` → same).
 - E2e: duplicate phone → 409; one contact as customer and supplier; dealer filter; documents; timeline includes a sale and an order.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** `crm/partners`: partners have a **tier** (`Platinum`, `Gold`, `Silver`, `Standard`), business name, trade licence, two phones, logo and a history of status changes. **Applications** (from the storefront's "become a partner" form) are `Pending` until approved into a type (dealer, retailer, B2B, franchise) or rejected. Metrics: totals by status and tier, new this month.
+- [ ] `crm/people`: the lifecycle timeline also shows a **running due** after every event (billed, paid, returned, current due; negative = advance), for customers and suppliers. The timeline endpoint returns `dueAfter` per event and a summary.
+
+- [ ] ⚠️ **Conflict.** The plan has one contact per phone number (`phone @unique`, `isSupplier` flag). The frontend keeps a customer and a supplier as **two profiles** when one person is both (phone unique per kind), sets the type from where the person was created (POS, order confirmation, purchase, people page: `Online Customer`, `Offline Customer`, `Supplier`) and never lets it change, and requires a business name for suppliers. Decide one model before building; recommended: keep one contact per phone (no duplicates in accounting) and let the frontend show the customer and supplier views of it.
+- [ ] Partners live in their own frontend store (`crm/partners`), separate from people; in the API they are contacts with a `customerType` (plan) or Laravel's `offline_customers`. Map the frontend screens to whichever the step builds.
+- [ ] Phone numbers: the frontend shows and compares Bangladeshi mobiles as `01XXXXXXXXX` (accepting `+880…`, `880…`, `00880…`); the API stores E.164. Accept every form on input and return E.164; the frontend formats for display.
+
+## Laravel tests to port (checked 2026-12-02)
+_From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
+
+- [ ] `AddressHelper` (`tests/Unit/Helpers/General/AddressHelperTest.php`): an address is the typed street, then the picked parts (area, thana, district, postcode, country) joined with ", ", skipping empty parts, parts the street already mentions **as a whole word**, and parts identical to one already added; a part that only appears inside a longer word of the street is kept, and a district is kept even when the area's name contains it.
+- [ ] Contact invoice address (`tests/Feature/Models/Pos/Contact/ContactTest.php`): the contact's own address (all six parts, in order, without repeats); if empty, their **default** saved shipping address; if none is default, the **latest** saved one; otherwise empty.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

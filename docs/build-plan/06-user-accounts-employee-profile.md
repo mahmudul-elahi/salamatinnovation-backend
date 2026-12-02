@@ -48,6 +48,17 @@ Everything Laravel had around a user beyond step 05: own profile and time zone, 
 - [x] Every route in the checklist below has a NestJS equivalent.
 - [x] Employee data from Laravel's `employee_profiles`, `employee_contacts` and the four history tables can be migrated (step 30) without losing any field (see Mapping; country/district/area ids are dropped on purpose).
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] `general/user-roles/users` lists accounts from `GET /employees`; switch it to `GET /users`, so directors and accounts without an employee profile show up.
+- [ ] `hrm/employee/employees/[id]` should add tabs for personal details, addresses, emergency contacts, documents and job history (all built in this step).
+- [ ] `/admin/account` profile tab: wire `PATCH /me` and `PATCH /me/timezone` (+ `GET /timezones`), and show dates in `timezone` from `/auth/me`.
+- [ ] `/reset-password?token=` (set-password link): call `GET /auth/set-password/:token` first to show "link expired" before the form.
+- [ ] `accounting/directors/create-directors` asks for a password. Directors are invited instead (`POST /users` with `kind: DIRECTOR`, step 16 adds the finance fields); the form drops the password field.
+
+- [ ] ⭐ NID and TIN are stored as plain text. Encrypt them at rest (field-level AES-GCM with a key from the environment), like the integration secrets in step 31; search by them is not needed.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

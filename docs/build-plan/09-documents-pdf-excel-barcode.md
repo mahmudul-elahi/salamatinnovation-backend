@@ -71,6 +71,11 @@ Small documents (one invoice, one voucher) are returned directly as `application
 - [ ] The framework exists, with one sample kind working end to end.
 - [ ] Each template in the table is ticked off in its owning step.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] The frontend prints 16 screens in the browser (`react-to-print`) and builds three PDFs itself with `@react-pdf/renderer` (expense voucher, expense report, director profile). ⚠️ Owner decision on one approach: recommended, the browser prints invoices, vouchers and labels from the JSON the API returns (no server PDF), and the server makes PDFs only for documents that are emailed (payslips) or too big for the browser (long reports, Excel). Build this step's PDF templates only for the documents that stay on the server.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

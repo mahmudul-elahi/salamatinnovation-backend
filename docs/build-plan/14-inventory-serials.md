@@ -89,6 +89,13 @@ model StockAdjustmentItem { id String @id @default(uuid())  adjustmentId String 
 - Unit: average cost maths; serial count rules.
 - E2e: approving a transfer moves serials and counts; approving twice → 400; a serial sold meanwhile → 400 with its number; two parallel issues of the last unit → one 409; `stock/verify` shows no difference after 200 random operations.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** `pos/barcodes/barcode-history`: one row per event of a unit (`Generated`, `Printed`, `Received` with supplier and cost, `Transferred` from/to with **handed over by** and **received by** employees, `Sold` with customer and price), filterable by date, type, location, product, and a merged journey per unit.
+- [ ] **New** Editing a unit's MRP or location is logged field by field (old value, new value, who, when).
+- [ ] `inventory/operations/{stock-transfers,damage-products}`: draft → approve/cancel as planned; references `ST-000353`, `DMG-000002`.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

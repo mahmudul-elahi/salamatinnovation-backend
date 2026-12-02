@@ -23,6 +23,14 @@
 - [ ] `PATCH /api/branches/:id` `{ isActive }` covers Laravel `change-status` for shops and online stores; confirm the frontend uses it.
 - [ ] Branch-level settings (`landlord/setting/shop-settings/{tenant?}`): step 07.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** The e-commerce screens edit content for two storefronts, **Salamat** and **Tekzo** (`platform: "salamat" | "tekzo"`): SEO, about-us pages, policy texts. Recommended: a storefront is an `ONLINE` branch (gap above) with a unique `slug` (`salamat`, `tekzo`), and steps 07, 27 and 32 key their content by it.
+- [ ] `general/settings/store-financials` lists shops and online stores (name, phone, email, logo, status): the same branches, filtered by type.
+
+- [ ] `GET /branches` has no `isActive` filter, so the frontend filters the current page in the browser (wrong totals and paging). Add `isActive` to `BranchListQueryDto`.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

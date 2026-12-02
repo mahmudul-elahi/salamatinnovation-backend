@@ -78,6 +78,16 @@ Lookups are added by the step that owns the data. This step builds the framework
 - [ ] Every setting key used by Laravel is defined (export them in step 30: `SELECT DISTINCT name, context FROM settings` and `SELECT DISTINCT type, name FROM customizations`).
 - [ ] All `selected/*` routes have a lookup kind (some are added in later steps; tick them there).
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] `general/settings/general`: company name, address, phone, email, website, currency, date format, **New** decimal and thousand separators, currency symbol position, tax rate and tax number, brand colour, maintenance mode (the storefront shows a maintenance page; staff can still sign in), logo, icon and banner.
+- [ ] `general/settings/hr-attendance` (read by steps 22–24): payrun period (monthly/weekly), payrun basis (hours, daily log, none), overtime on/off, leave year start month, statuses eligible for paid and unpaid leave, punch tolerance minutes, work availability %, geolocation provider (`google`, `mapbox`, `ip`, `none`) and its API keys (secrets: write-only, never returned).
+- [ ] `general/settings/notifications`: email gateway key, **New** SMS gateway key (pick a Bangladeshi SMS provider, owner decision), and toggles such as "notify on new shop" and "notify on payrun".
+- [ ] **New** `ecommerce/policy/{salamat,tekzo}`: policy texts per storefront. `PolicyText` gets a `storefrontId` (null = shared) and is unique on `(storefrontId, key)`.
+
+- [ ] Document number prefixes: Laravel uses `INV-` (sale), `SLT-` (sale payment), `PP-` (purchase), `PR-` (purchase return), `SR-`/`SRT-` (sale return), `ST-` (stock transfer), `DMG-` (damage), `CT-` (cash transfer), `PMT-` (payment), `EXP-` (expense), `WTH-` (withdrawal), `ADV-`/`SADV-` (customer/supplier advance), `ORD-` (order). The frontend shows `PS-` for sales and `PAY-` for payments and adds `UP-` (unrecorded purchase), `WR-` (warranty request). Keep Laravel's prefixes (migrated records keep their numbers); add `UP-` and `WR-` as new series.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

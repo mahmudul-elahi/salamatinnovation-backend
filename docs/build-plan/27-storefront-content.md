@@ -50,6 +50,17 @@ Everything staff edit for the storefront website: shop pages and the block page 
 ## Tests
 - E2e: saving a slider writes a `storefront.revalidate` outbox row and the worker posts it (mock server); a product change produces a Meilisearch document identical to a fixture taken from `tekzo-api`; page blocks round-trip; the public blocks endpoint works without login.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] Sliders: the frontend replaced Laravel's simple sliders with the hero campaign studio, now step 33.
+- [ ] **New** `ecommerce/about-us/{salamat,tekzo}-about-us`: an about page per storefront built from nested blocks (text, image, button, rows/columns with layout and spacing settings). Use this step's page block tree, one page per storefront.
+- [ ] **New** `ecommerce/blog/happy-customers`: name, photo, quote, rating 1–5, product, date, published.
+- [ ] **New** `ecommerce/blog/press-coverage`: outlet, logo, headline, article URL (http/https), date, published.
+- [ ] **New** `ecommerce/news-vlog/vlogs`: title, video URL (YouTube, Facebook, Vimeo or a file), thumbnail, description, status, publish date; separate from reels and news.
+- [ ] Reviews: **New** customer photos, a **verified buyer** flag worked out from sales (never stored), setting the rating of many reviews at once, and a summary (average, distribution by stars, counts by status).
+- [ ] Outlets, FAQs, popups, reels, team, careers and applicants match the Laravel features above.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

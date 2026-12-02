@@ -63,6 +63,13 @@ model SellDeviceRequest { id String @id @default(uuid())  contactId String?  tit
 - Unit: coupon validation matrix (dates, limit, minimum, scopes, channel); points and tier calculation copied from `PointService`.
 - E2e: completing an order earns points once (twice → once); a coupon past its end date is expired by the job; a pre-owned device sold through POS is marked sold.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] Offers have a type (`Flash Sale`, `Campaign`, `Regular`) and an optional **offer price per variant** (`specialPrice`); the frontend shows discount amount and % against MRP.
+- [ ] EMI banks: per-bank tenure rates (`3 Months`… with charge %, enabled), gateway key, status.
+- [ ] Elite tiers: name, tagline, points needed, logo, banner, benefit list.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

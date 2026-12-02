@@ -68,6 +68,12 @@ model ProductVerification { id String @id @default(uuid())  name String  phone S
 ## Tests
 - E2e: returning 1 of 2 → a second return of 2 is rejected; refund to cash posts a payment out; faulty return doesn't come back as sellable stock; deleting a return restores the sale; warranty check shows in/out of warranty correctly.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** `ecommerce/warranty-claim/config`: a list of warranty policies (title, duration text such as "1 Year", terms, status) that products and claims refer to.
+- [ ] Warranty requests carry a ticket number (`WR-…`) and statuses `Pending`, `Processing`, `Resolved`, `Rejected` with an admin note.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

@@ -75,6 +75,15 @@ model PurchaseReturnItem { id String @id @default(uuid())  returnId String  purc
 ## Tests
 - E2e: purchase with serials → in stock and payable up; buying a serial that is in stock elsewhere → 409; buying a back-ordered serial into the wrong shop → 400 naming the shop; into the right shop → the earlier sale's profit is recalculated; updating after one serial is sold → 409; return → stock and payable down.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** `pos/purchases/unrecorded-purchase`: stock bought without a supplier invoice (a cash buy in the market). Reference `UP-000001`, bought from (free text), location, date, line items with serials (scanned, or typed and then given a barcode), payment method, and a **required note** saying why. Saving receives the units into stock and pays from the chosen method. Refuse a serial already in stock. ⚠️ Owner decision: post it as a purchase from a "cash supplier" contact so accounting stays whole (recommended).
+
+- [ ] The frontend's purchases (and returns) are one scanned unit per line (quantity 1). Laravel also buys **non-serial items by quantity** (accessories); the frontend needs quantity lines before go-live, and the API supports both.
+- [ ] Frontend rules to keep: totals worked in whole paisa (subtotal − discount + tax as a fixed amount + shipping); no discount type chosen means no discount; a serial may appear once per invoice and must not already be on another invoice; a purchase return is editable only while it still has a due, and after an edit the due moves by the change in total, never below 0 (confirm against Laravel's `PurchaseReturnService`).
+- [ ] Number prefixes the frontend shows: `PP-` purchase (same as Laravel), `PR-` purchase return (same), `UP-` unrecorded purchase (new).
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

@@ -64,6 +64,13 @@ model AssetAssignment { id String @id @default(uuid())  assetId String  employee
 - Unit: grant rule (start month, status eligibility, skip existing/manual), copied from Laravel; day counting for the three durations.
 - E2e: running grant twice → granted once; overlapping request → 422; approval reduces the balance and notifies; asset assign → return → history.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] **New** Leave types: paid/unpaid, days, **carry forward**, **pro-rate** for people who join mid-year, enabled flag. Requests: single day, **half day**, several days, with an attachment and a reviewer comment. **Balances** per employee and type: accrued, used, available.
+- [ ] **New** `hrm/communications`: holidays can **repeat yearly** and target departments; events have a type, location, **capacity** and **RSVPs** by employees; announcements have **priority**, publish and **expiry** dates, **attachments**, and optional **acknowledgement** (who has confirmed reading). Statuses `Draft`, `Scheduled`, `Live`, `Archived`.
+- [ ] **New** `inventory/operations/assets`: asset categories with a code prefix, default lifespan and depreciation rate; assets with serial, purchase date and cost, **current depreciated value**, warranty expiry, location, status `Available`, `Assigned`, `Under Maintenance`, `Retired`, and an **asset ledger** (purchased, assigned, returned, repaired with cost, retired).
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

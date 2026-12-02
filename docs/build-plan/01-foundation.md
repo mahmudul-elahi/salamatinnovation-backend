@@ -36,6 +36,11 @@ A NestJS app that starts, checks its settings, talks to PostgreSQL, Redis and Mi
 - [ ] Register `ObserveModule` for production telemetry (see `AGENTS.md`).
 - [ ] Add a `Dockerfile` for the API and a separate worker entry point (`src/worker.ts`) that runs only BullMQ processors.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] ⭐ Publish the OpenAPI document as a CI artifact and generate the frontend's API types from it (`openapi-typescript` or `orval`). The frontend already hand-writes `src/types/api/*` for 64 endpoints, and every new step adds more; generated types catch drift at build time instead of in production. (Step 30 planned this for go-live; it is needed now.)
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

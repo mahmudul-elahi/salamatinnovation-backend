@@ -76,6 +76,15 @@ Prints a table and exits non-zero on any unexplained difference:
 - [ ] Every parity checklist in steps 01–29 is complete.
 - [ ] Owners signed the go-live checklist.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] Switch every frontend page in [coverage/frontend.md](coverage/frontend.md) from its browser mock to the API, then delete the mock store and its persist key (the frontend's `PERSISTED_STORES` list, 62 stores).
+- [ ] Remove the frontend's mock login (`NEXT_PUBLIC_AUTH_MOCK*`) from Vercel; with it on, anyone can open the admin with the mock account.
+
+- [ ] Data rule from Laravel's `app:online-customer` command: every `consumer` contact with an email is an **online** customer. Apply it while migrating contacts (step 11's `isOnline`), so the command does not need porting.
+- [ ] ⭐ Decide a retention period for data that grows without bound and holds personal data: audit logs (proposal: 2 years, then archive), chat messages and media (step 29), webhook delivery logs (30 days, step 31), password-reset audit entries. Sessions already keep 90 days.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

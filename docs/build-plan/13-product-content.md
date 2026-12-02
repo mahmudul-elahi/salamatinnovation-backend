@@ -62,6 +62,12 @@ model BarcodeLabel { id String @id @default(uuid())  variantId String  code Stri
 - Unit: scraper parser against saved HTML fixtures; EAN-13 check digit.
 - E2e: scrape preview → save; SEO per branch overrides company SEO; gift rule returned for its product; label PDF job finishes.
 
+## Frontend screens (checked 2026-12-02)
+_From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
+
+- [ ] Product SEO moves to step 32 (one `SeoMeta` table per storefront for pages, products, categories and brands).
+- [ ] `pos/barcodes/{create-barcode,generate-barcode,print-barcode}`: generate serials automatically or by hand, then print labels. **New** printing is recorded (status `Printed`, by whom, when) and shows in the unit's history (step 14).
+
 <!-- PARITY -->
 ## Laravel parity checklist
 
