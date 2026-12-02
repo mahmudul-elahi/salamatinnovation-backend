@@ -52,3 +52,26 @@ enum AuditAction {
   /// A signed-in user was refused an action (HTTP 403).
   ACCESS_DENIED
 }
+
+/// What kind of account a user is.
+enum UserKind {
+  /// Works in the business (usually with an Employee row).
+  STAFF
+  /// Owner or investor; may also be an employee.
+  DIRECTOR
+}
+
+/// Which of an employee's addresses a row holds.
+enum AddressKind {
+  /// Where they live now (Laravel "residential").
+  PRESENT
+  PERMANENT
+}
+
+/// The job detail a job history row tracks.
+enum JobHistoryType {
+  DEPARTMENT
+  DESIGNATION
+  STATUS
+  SALARY
+}

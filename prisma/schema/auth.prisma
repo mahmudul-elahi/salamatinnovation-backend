@@ -1,32 +1,45 @@
 // Users (login accounts), roles and permissions (RBAC), passkeys and login
-// sessions. HR details of a user live in Employee (employees.prisma).
+// sessions. HR details of a user live in Employee (employees.prisma); staff
+// usually have one, directors and accounts not yet made employees do not.
 
 model User {
-  id           String       @id @default(uuid())
-  email        String       @unique
-  password     String
-  name         String
-  phone        String?
-  isActive     Boolean      @default(true)
+  id                 String               @id @default(uuid())
+  email              String               @unique
+  password           String
+  name               String
+  phone              String?
+  /// Staff member or director (owner/investor). Directors may also have an
+  /// Employee row when they work in the business.
+  kind               UserKind             @default(STAFF)
+  /// Job title shown on the profile, e.g. "Managing Director".
+  title              String?
+  /// IANA time zone the user reads dates in, e.g. "Asia/Dhaka"; null means
+  /// the app's default (APP_TIMEZONE). The API itself always sends UTC.
+  timezone           String?
+  isActive           Boolean              @default(true)
   /// Incremented to revoke every token issued to this user (password change, logout-all).
-  tokenVersion Int          @default(0)
+  tokenVersion       Int                  @default(0)
   /// The one super admin: true for exactly one user, NULL for everyone else
   /// (never false), so the unique index allows a single super admin. The
   /// super admin has no role, passes every permission check and works in
   /// every branch. A CHECK constraint (see migrations) enforces: super admin
   /// <=> roleId IS NULL.
-  isSuperAdmin Boolean?     @unique
-  roleId       String?
-  role         Role?        @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  passkeys     Passkey[]
-  sessions     Session[]
-  branches     UserBranch[]
-  employee     Employee?
+  isSuperAdmin       Boolean?             @unique
+  roleId             String?
+  role               Role?                @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  passkeys           Passkey[]
+  sessions           Session[]
+  branches           UserBranch[]
+  employee           Employee?
+  /// Employee documents this user uploaded.
+  documentsAdded     EmployeeDocument[]
+  /// Job history entries this user recorded.
+  jobHistoryRecorded EmployeeJobHistory[]
   /// Actions this user performed (AuditLog.actor).
-  auditLogs    AuditLog[]
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  deletedAt    DateTime?
+  auditLogs          AuditLog[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  deletedAt          DateTime?
 
   @@index([roleId])
   @@map("users")

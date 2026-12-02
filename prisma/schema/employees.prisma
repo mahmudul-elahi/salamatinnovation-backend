@@ -1,32 +1,38 @@
-// Employees: the HR profile of a staff account, plus the departments and
-// designations it refers to. Accounts are created and deleted through the
-// employees API; every user except the super admin has an Employee row.
+// Employees: the HR profile of an account, plus the departments and
+// designations it refers to, personal details, addresses, emergency
+// contacts, documents and dated job history. Employees are created through
+// the employees API, or from an existing account (POST /users/:id/employee).
 
 model Employee {
   /// Same id as the user account (one profile per account).
-  userId        String         @id
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String               @id
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Sequential number behind the employee code: 1 is shown as EMP-0001.
-  employeeNo    Int            @unique @default(autoincrement())
+  employeeNo    Int                  @unique @default(autoincrement())
   gender        Gender
   statusId      String
-  status        EmployeeStatus @relation(fields: [statusId], references: [id], onDelete: Restrict)
-  joiningDate   DateTime       @db.Date
+  status        EmployeeStatus       @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  joiningDate   DateTime             @db.Date
   /// Monthly base salary; null until someone with salaries:write sets it.
-  salary        Decimal?       @db.Decimal(15, 4)
+  salary        Decimal?             @db.Decimal(15, 4)
   designationId String
-  designation   Designation    @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  designation   Designation          @relation(fields: [designationId], references: [id], onDelete: Restrict)
   departmentId  String
-  department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  department    Department           @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   workShiftId   String?
-  workShift     WorkShift?     @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
+  workShift     WorkShift?           @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
   /// Object key of the profile photo in the storage bucket (MinIO); the API
   /// hands out short-lived links to it, never the key's bucket publicly.
   photoKey      String?
   /// Object key of the 128x128 thumbnail of the same photo, for lists.
   photoThumbKey String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  personal      EmployeePersonal?
+  addresses     EmployeeAddress[]
+  contacts      EmployeeContact[]
+  documents     EmployeeDocument[]
+  jobHistory    EmployeeJobHistory[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
 
   @@index([designationId])
   @@index([departmentId])
@@ -89,4 +95,119 @@ model WorkShift {
   updatedAt   DateTime   @updatedAt
 
   @@map("work_shifts")
+}
+
+/// Personal details (Laravel employee_profiles). One row per employee,
+/// created on the first save. NID and TIN are shown only with
+/// employees:read_sensitive.
+model EmployeePersonal {
+  employeeId    String    @id
+  employee      Employee  @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  dateOfBirth   DateTime? @db.Date
+  placeOfBirth  String?
+  /// Free text as in Laravel, e.g. "Single", "Married".
+  maritalStatus String?
+  religion      String?
+  /// One of A+, A-, B+, B-, O+, O-, AB+, AB-.
+  bloodGroup    String?
+  /// National ID number; sensitive.
+  nidNo         String?
+  /// Tax ID number; sensitive.
+  tinNo         String?
+  jobLevel      String?
+  /// Country of the phone number, e.g. "BD" (Laravel phone_country).
+  phoneCountry  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("employee_personal")
+}
+
+/// An employee's present or permanent address (Laravel residential_* and
+/// permanent_* contact keys). Place names are text; Laravel's country,
+/// district and area ids are not kept.
+model EmployeeAddress {
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  kind       AddressKind
+  /// House, road, village: the address lines.
+  address    String
+  /// Thana / upazila or area.
+  area       String?
+  district   String?
+  country    String?
+  postalCode String?
+  updatedAt  DateTime    @updatedAt
+
+  @@id([employeeId, kind])
+  @@map("employee_addresses")
+}
+
+/// A person to call in an emergency (Laravel kept one, as emergency_* keys).
+model EmployeeContact {
+  id         String   @id @default(uuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  name       String
+  /// e.g. "Brother", "Spouse".
+  relation   String?
+  phone      String?
+  email      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([employeeId])
+  @@map("employee_emergency_contacts")
+}
+
+/// A file kept on an employee's record: NID copy, CV, contract. Stored in
+/// the private bucket; the API hands out short-lived download links.
+model EmployeeDocument {
+  id         String   @id @default(uuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  /// What the document is, e.g. "NID copy".
+  name       String
+  /// Object key in the storage bucket.
+  fileKey    String
+  /// The uploaded file's name, used when it is downloaded.
+  fileName   String
+  mimeType   String
+  /// Bytes.
+  size       Int
+  addedById  String?
+  addedBy    User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([employeeId, createdAt])
+  @@map("employee_documents")
+}
+
+/// Dated job history (Laravel employee_departments, employee_designations,
+/// employee_status and employee_salaries in one table). Rows of one type
+/// never overlap; the current row has no end date and matches the value on
+/// Employee.
+model EmployeeJobHistory {
+  id          String         @id @default(uuid())
+  employeeId  String
+  employee    Employee       @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  type        JobHistoryType
+  /// Department, designation or employee status id; null for SALARY. No
+  /// foreign key: a lookup no longer in use may be deleted, and `label`
+  /// keeps its name.
+  refId       String?
+  /// Name of the department, designation or status when the row was written.
+  label       String?
+  /// Monthly salary; SALARY rows only (shown only with salaries:read).
+  amount      Decimal?       @db.Decimal(15, 4)
+  startDate   DateTime       @db.Date
+  /// Last day of this value; null while it is current.
+  endDate     DateTime?      @db.Date
+  /// Null for rows written by migrations and the seed.
+  createdById String?
+  createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+
+  @@index([employeeId, type, startDate])
+  @@map("employee_job_history")
 }
