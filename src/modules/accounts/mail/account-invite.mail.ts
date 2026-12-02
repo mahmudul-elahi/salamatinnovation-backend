@@ -1,14 +1,14 @@
 import { escapeHtml } from '../../../infrastructure/mail/escape-html.js';
 import type { RenderedMail } from '../../../infrastructure/mail/mail.constants.js';
 
-export interface EmployeeInviteMail {
+export interface AccountInviteMail {
   name: string;
   /** The frontend set-password page, carrying the single-use token. */
   setupUrl: string;
   expiresInDays: number;
 }
 
-export function renderEmployeeInvite(job: EmployeeInviteMail): RenderedMail {
+export function renderAccountInvite(job: AccountInviteMail): RenderedMail {
   const safeName = escapeHtml(job.name);
   const safeUrl = escapeHtml(job.setupUrl);
 

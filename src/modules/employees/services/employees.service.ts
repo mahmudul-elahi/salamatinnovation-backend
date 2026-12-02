@@ -7,9 +7,13 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { hash } from '@node-rs/bcrypt';
-import { AuditAction, type Prisma, SessionEndReason } from '@prisma/client';
+import {
+  AuditAction,
+  JobHistoryType,
+  Prisma,
+  SessionEndReason,
+} from '@prisma/client';
 import {
   assertCanGrant,
   hasPermission,
@@ -19,17 +23,20 @@ import {
   createPaginatedResult,
   type PaginatedResult,
 } from '../../../common/pagination/paginated-result.interface.js';
+import { fromCalendarDate } from '../../../common/time/calendar-date.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
-import type { Env } from '../../../config/env.schema.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { MailService } from '../../../infrastructure/mail/mail.service.js';
 import {
   type FileToUpload,
   MinioService,
 } from '../../../infrastructure/minio/minio.service.js';
-import { PASSWORD_SETUP_TOKEN_TTL_MS } from '../../auth/auth.constants.js';
-import { PasswordService } from '../../auth/services/password.service.js';
 import { SessionService } from '../../auth/services/session.service.js';
+import {
+  AccountRulesService,
+  rolePermissionNames,
+  requirePermission,
+  userAccessScope,
+} from '../../accounts/services/account-rules.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
 import type { AuditLogDto } from '../../audit/dto/audit-log.dto.js';
@@ -40,8 +47,17 @@ import {
   type CreateEmployeeDto,
   type EmployeeDto,
   type EmployeeListQueryDto,
+  type MakeEmployeeDto,
   type UpdateEmployeeDto,
 } from '../dto/employee.dto.js';
+import type { AddJobChangeDto } from '../dto/employee-details.dto.js';
+import { jobChangeDateError } from '../job-history-rules.js';
+import {
+  JOB_TYPE_NAMES,
+  JobHistoryService,
+  sameValue,
+  type JobValue,
+} from './job-history.service.js';
 import {
   employeeInclude,
   employeeLabel,
@@ -50,7 +66,6 @@ import {
   toEmployeeDto,
   type EmployeeRow,
 } from '../employee-row.js';
-import { renderEmployeeInvite } from '../mail/employee-invite.mail.js';
 import {
   InvalidImageError,
   squareWebp,
@@ -62,7 +77,7 @@ import {
 } from '../photo.constants.js';
 
 /** The lookups an employee refers to; undefined means "not being set". */
-interface EmployeeReferences {
+export interface EmployeeReferences {
   departmentId?: string;
   designationId?: string;
   statusId?: string;
@@ -78,7 +93,7 @@ const SELF_EDITABLE_FIELDS = new Set([
   'removePhoto',
 ]);
 
-type AccountState = 'active' | 'deleted' | 'any';
+export type AccountState = 'active' | 'deleted' | 'any';
 
 /** The stored files of one photo upload. */
 interface StoredPhoto {
@@ -90,12 +105,14 @@ interface StoredPhoto {
 const PHOTO_URL_TTL_SECONDS = 60 * 60;
 
 /** Salary changes are audited in entries only salary readers see. */
-const SENSITIVE = { salary: 'salaries:read' } as const;
+export const EMPLOYEE_SENSITIVE = { salary: 'salaries:read' } as const;
+const SENSITIVE = EMPLOYEE_SENSITIVE;
 
 /**
- * Employees are the staff accounts: a user (sign-in, role, branches) plus an
- * HR profile. This service creates, edits, deletes and restores them, and
- * records every change in the employee's history; UsersService keeps
+ * Employees are accounts with an HR profile: a user (sign-in, role,
+ * branches) plus department, designation, status and salary. This service
+ * creates, edits, deletes and restores them, keeps their dated job history
+ * in step, and records every change in the audit log; UsersService keeps
  * serving lookups and the auth cache.
  *
  * Rules, on top of the route permissions:
@@ -111,20 +128,16 @@ const SENSITIVE = { salary: 'salaries:read' } as const;
 @Injectable()
 export class EmployeesService {
   private readonly logger = new Logger(EmployeesService.name);
-  private readonly appUrl: string;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
-    private readonly passwords: PasswordService,
+    private readonly accounts: AccountRulesService,
     private readonly sessions: SessionService,
-    private readonly mail: MailService,
     private readonly audit: AuditService,
     private readonly storage: MinioService,
-    config: ConfigService<Env, true>,
-  ) {
-    this.appUrl = config.get('APP_URL', { infer: true }).replace(/\/+$/, '');
-  }
+    private readonly jobHistory: JobHistoryService,
+  ) {}
 
   async list(
     actor: AuthenticatedUser,
@@ -207,10 +220,10 @@ export class EmployeesService {
     if (dto.salary !== undefined) {
       requirePermission(actor, 'salaries:write', 'set a salary');
     }
-    assertCanGrant(actor, await this.rolePermissions(dto.roleId));
-    await this.assertBranchesAssignable(scope, branchIds);
+    await this.accounts.assertCanGiveRole(actor, dto.roleId);
+    await this.accounts.assertBranchesAssignable(scope, branchIds);
     await this.assertReferences(dto);
-    await this.assertEmailFree(dto.email);
+    await this.accounts.assertEmailFree(dto.email);
     // Unknown to anyone: the employee sets a real one from the email link.
     const password = await hash(randomBytes(32).toString('base64url'));
     // Chosen here so the photo can be stored under it before the insert.
@@ -236,7 +249,7 @@ export class EmployeesService {
                 gender: dto.gender,
                 statusId: dto.statusId,
                 workShiftId: dto.workShiftId ?? null,
-                joiningDate: toDate(dto.joiningDate),
+                joiningDate: fromCalendarDate(dto.joiningDate),
                 salary: dto.salary ?? null,
                 photoKey: stored?.photoKey ?? null,
                 photoThumbKey: stored?.photoThumbKey ?? null,
@@ -251,6 +264,7 @@ export class EmployeesService {
           where: { userId: created.id },
           include: employeeInclude,
         });
+        await this.jobHistory.start(tx, created.id, row, actor.id);
         await this.audit.record(
           {
             entityType: AuditEntity.Employee,
@@ -269,7 +283,10 @@ export class EmployeesService {
     // An inactive account cannot set a password; send the link on activation
     // with POST /employees/:id/invite.
     if (isActive) {
-      await this.sendInvite(user, label);
+      await this.accounts.sendInvite(user, {
+        entityType: AuditEntity.Employee,
+        label,
+      });
     }
     return this.findById(actor, scope, user.id);
   }
@@ -300,17 +317,27 @@ export class EmployeesService {
     const deactivating = dto.isActive === false && current.user.isActive;
 
     if (dto.roleId && dto.roleId !== current.user.role?.id) {
-      assertCanGrant(actor, await this.rolePermissions(dto.roleId));
+      await this.accounts.assertCanGiveRole(actor, dto.roleId);
     }
     let branchIds: string[] | undefined;
     if (dto.branchIds) {
-      await this.assertBranchesAssignable(scope, dto.branchIds);
-      branchIds = await this.mergeOutOfScopeBranches(scope, id, dto.branchIds);
+      await this.accounts.assertBranchesAssignable(scope, dto.branchIds);
+      branchIds = await this.accounts.mergeOutOfScopeBranches(
+        scope,
+        id,
+        dto.branchIds,
+      );
     }
     await this.assertReferences(dto);
     if (dto.email && dto.email !== current.user.email) {
-      await this.assertEmailFree(dto.email);
+      await this.accounts.assertEmailFree(dto.email);
     }
+    const joiningDate = dto.joiningDate
+      ? fromCalendarDate(dto.joiningDate)
+      : undefined;
+    const joiningDateMoves =
+      joiningDate !== undefined &&
+      joiningDate.getTime() !== current.joiningDate.getTime();
     const photoChanges = Boolean(photo) || dto.removePhoto === true;
     const stored = photo ? await this.uploadPhoto(id, photo) : null;
 
@@ -334,7 +361,7 @@ export class EmployeesService {
             gender: dto.gender,
             statusId: dto.statusId,
             workShiftId: dto.workShiftId,
-            joiningDate: dto.joiningDate ? toDate(dto.joiningDate) : undefined,
+            joiningDate,
             salary: dto.salary,
             departmentId: dto.departmentId,
             designationId: dto.designationId,
@@ -345,19 +372,18 @@ export class EmployeesService {
           },
         });
         if (branchIds) {
-          await tx.userBranch.deleteMany({
-            where: { userId: id, branchId: { notIn: branchIds } },
-          });
-          await tx.userBranch.createMany({
-            data: branchIds.map((branchId) => ({ userId: id, branchId })),
-            skipDuplicates: true,
-          });
+          await this.accounts.replaceBranches(tx, id, branchIds);
         }
 
         const after = await tx.employee.findUniqueOrThrow({
           where: { userId: id },
           include: employeeInclude,
         });
+        if (joiningDateMoves) {
+          await this.jobHistory.moveJoiningDate(tx, id, after.joiningDate);
+        }
+        // Department, designation, status or salary changes start today.
+        await this.jobHistory.sync(tx, id, after, actor.id);
         await this.audit.record(
           {
             entityType: AuditEntity.Employee,
@@ -399,7 +425,10 @@ export class EmployeesService {
         'The account is inactive. Activate it first.',
       );
     }
-    await this.sendInvite(employee.user, employeeLabel(employee));
+    await this.accounts.sendInvite(employee.user, {
+      entityType: AuditEntity.Employee,
+      label: employeeLabel(employee),
+    });
   }
 
   /**
@@ -489,6 +518,213 @@ export class EmployeesService {
       page,
       limit,
     );
+  }
+
+  /**
+   * Gives an existing account (a director, or an account invited without a
+   * profile) an employee profile, with its job history from the joining
+   * date (Laravel "make employee").
+   */
+  async makeEmployee(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    userId: string,
+    dto: MakeEmployeeDto,
+  ): Promise<EmployeeDto> {
+    if (userId === actor.id) {
+      throw new ForbiddenException(
+        'You cannot make yourself an employee. Ask another administrator.',
+      );
+    }
+    if (dto.salary !== undefined && dto.salary !== null) {
+      requirePermission(actor, 'salaries:write', 'set a salary');
+    }
+    const account = await this.prisma.user.findFirst({
+      where: {
+        AND: [
+          { id: userId, deletedAt: null, isSuperAdmin: null },
+          userAccessScope(scope),
+        ],
+      },
+      select: {
+        role: {
+          select: {
+            permissions: { select: { permission: { select: { name: true } } } },
+          },
+        },
+        employee: { select: { userId: true } },
+      },
+    });
+    if (!account) {
+      throw new NotFoundException('Account not found.');
+    }
+    if (account.employee) {
+      throw new ConflictException('This account is already an employee.');
+    }
+    assertCanGrant(actor, rolePermissionNames(account.role));
+    await this.assertReferences(dto);
+
+    await this.prisma.$transaction(async (tx) => {
+      const row = await tx.employee.create({
+        data: {
+          userId,
+          gender: dto.gender,
+          statusId: dto.statusId,
+          workShiftId: dto.workShiftId ?? null,
+          joiningDate: fromCalendarDate(dto.joiningDate),
+          salary: dto.salary ?? null,
+          departmentId: dto.departmentId,
+          designationId: dto.designationId,
+        },
+        include: employeeInclude,
+      });
+      await this.jobHistory.start(tx, userId, row, actor.id);
+      await this.audit.record(
+        {
+          entityType: AuditEntity.Employee,
+          entityId: userId,
+          entityLabel: employeeLabel(row),
+          action: AuditAction.CREATED,
+          after: snapshotEmployee(row),
+          sensitive: SENSITIVE,
+        },
+        tx,
+      );
+    });
+    return this.findById(actor, scope, userId);
+  }
+
+  /** The employee's dated job history; salaries need salaries:read. */
+  async jobHistoryOf(actor: AuthenticatedUser, scope: BranchScope, id: string) {
+    const employee = await this.load(scope, id, 'any');
+    return this.jobHistory.list(
+      employee.userId,
+      this.canSeeSalary(actor, employee),
+    );
+  }
+
+  /**
+   * Records a change of department, designation, status or salary from a
+   * date (default today), and makes it the current value. The change may be
+   * back-dated, down to the start of the current value; on that very day it
+   * corrects the current value instead (Laravel "update job history").
+   */
+  async changeJob(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    id: string,
+    dto: AddJobChangeDto,
+  ) {
+    if (id === actor.id) {
+      throw new ForbiddenException(
+        'You cannot change your own job history. Ask another administrator.',
+      );
+    }
+    const isSalary = dto.type === JobHistoryType.SALARY;
+    if (isSalary) {
+      requirePermission(actor, 'salaries:write', 'change a salary');
+    }
+    const current = await this.loadManageable(actor, scope, id);
+    const what = JOB_TYPE_NAMES[dto.type];
+
+    let value: JobValue;
+    let fields: Prisma.EmployeeUncheckedUpdateInput;
+    if (isSalary) {
+      value = {
+        refId: null,
+        label: null,
+        amount: new Prisma.Decimal(dto.amount!),
+      };
+      fields = { salary: dto.amount };
+    } else {
+      const ref = await this.findReference(
+        dto.type as Exclude<JobHistoryType, 'SALARY'>,
+        dto.refId!,
+      );
+      value = { refId: ref.id, label: ref.name, amount: null };
+      fields =
+        dto.type === JobHistoryType.DEPARTMENT
+          ? { departmentId: ref.id }
+          : dto.type === JobHistoryType.DESIGNATION
+            ? { designationId: ref.id }
+            : { statusId: ref.id };
+    }
+    const today = this.jobHistory.today();
+    const startDate = dto.startDate ? fromCalendarDate(dto.startDate) : today;
+
+    await this.prisma.$transaction(async (tx) => {
+      // Also locks the employee row until the history is written.
+      const after = await tx.employee.update({
+        where: { userId: id },
+        data: fields,
+        include: employeeInclude,
+      });
+      const open = await this.jobHistory.currentRow(tx, id, dto.type);
+      if (open && sameValue(open, value)) {
+        throw new BadRequestException(
+          `The ${what} is already ${value.label ?? value.amount?.toFixed(2)}.`,
+        );
+      }
+      const error = jobChangeDateError({
+        startDate,
+        today,
+        joiningDate: current.joiningDate,
+        currentStart: open?.startDate ?? null,
+        what,
+      });
+      if (error) {
+        throw new BadRequestException(error);
+      }
+      await this.jobHistory.change(
+        tx,
+        id,
+        dto.type,
+        value,
+        startDate,
+        actor.id,
+      );
+      await this.audit.record(
+        {
+          entityType: AuditEntity.Employee,
+          entityId: id,
+          entityLabel: employeeLabel(after),
+          action: AuditAction.UPDATED,
+          before: snapshotEmployee(current),
+          after: snapshotEmployee(after),
+          sensitive: SENSITIVE,
+        },
+        tx,
+      );
+    });
+    return this.jobHistory.list(id, hasPermission(actor, 'salaries:read'));
+  }
+
+  /** A department, designation or status by id, with its name; 400 if none. */
+  private async findReference(
+    type: Exclude<JobHistoryType, 'SALARY'>,
+    id: string,
+  ): Promise<{ id: string; name: string }> {
+    const found =
+      type === JobHistoryType.DEPARTMENT
+        ? await this.prisma.department.findUnique({
+            where: { id },
+            select: { id: true, name: true },
+          })
+        : type === JobHistoryType.DESIGNATION
+          ? await this.prisma.designation.findUnique({
+              where: { id },
+              select: { id: true, name: true },
+            })
+          : await this.prisma.employeeStatus
+              .findUnique({ where: { id }, select: { id: true, label: true } })
+              .then((s) => s && { id: s.id, name: s.label });
+    if (!found) {
+      const name = JOB_TYPE_NAMES[type];
+      throw new BadRequestException(
+        `${name[0].toUpperCase()}${name.slice(1)} not found.`,
+      );
+    }
+    return found;
   }
 
   private async loadOwn(actor: AuthenticatedUser): Promise<EmployeeRow> {
@@ -651,7 +887,7 @@ export class EmployeesService {
   }
 
   /** Loads an employee the request can see; 404 otherwise. */
-  private async load(
+  async load(
     scope: BranchScope,
     id: string,
     state: AccountState = 'active',
@@ -667,73 +903,15 @@ export class EmployeesService {
   }
 
   /** Like `load`, and the actor must hold every permission the employee has. */
-  private async loadManageable(
+  async loadManageable(
     actor: AuthenticatedUser,
     scope: BranchScope,
     id: string,
     state: AccountState = 'active',
   ): Promise<EmployeeRow> {
     const employee = await this.load(scope, id, state);
-    assertCanGrant(
-      actor,
-      employee.user.role?.permissions.map((rp) => rp.permission.name) ?? [],
-    );
+    assertCanGrant(actor, rolePermissionNames(employee.user.role));
     return employee;
-  }
-
-  private async rolePermissions(roleId: string): Promise<string[]> {
-    const role = await this.prisma.role.findUnique({
-      where: { id: roleId },
-      select: {
-        permissions: { select: { permission: { select: { name: true } } } },
-      },
-    });
-    if (!role) {
-      throw new BadRequestException('Role not found.');
-    }
-    return role.permissions.map((rp) => rp.permission.name);
-  }
-
-  private async assertBranchesAssignable(
-    scope: BranchScope,
-    branchIds: readonly string[],
-  ): Promise<void> {
-    if (branchIds.some((id) => !scope.canAccess(id))) {
-      throw new ForbiddenException(
-        'You can only assign branches you have access to.',
-      );
-    }
-    // Otherwise the employee would vanish from the actor's own view.
-    if (!scope.hasAllAccess && branchIds.length === 0) {
-      throw new BadRequestException('Assign at least one of your branches.');
-    }
-    const active = await this.prisma.branch.count({
-      where: { id: { in: [...branchIds] }, isActive: true },
-    });
-    if (active !== new Set(branchIds).size) {
-      throw new BadRequestException('Every branch must exist and be active.');
-    }
-  }
-
-  /**
-   * The new branch list, plus any current branches outside the actor's own
-   * access: a branch manager edits their branches without removing the
-   * employee from branches they cannot see.
-   */
-  private async mergeOutOfScopeBranches(
-    scope: BranchScope,
-    userId: string,
-    requested: readonly string[],
-  ): Promise<string[]> {
-    if (scope.hasAllAccess) return [...requested];
-    const current = await this.prisma.userBranch.findMany({
-      where: { userId },
-      select: { branchId: true },
-    });
-    const hidden = current
-      .map((b) => b.branchId)
-      .filter((branchId) => !scope.canAccess(branchId));
-    return [...new Set([...requested, ...hidden])];
   }
 
   private async assertReferences(refs: EmployeeReferences): Promise<void> {
@@ -774,52 +952,6 @@ export class EmployeesService {
       }
     }
   }
-
-  private async assertEmailFree(email: string): Promise<void> {
-    const existing = await this.users.findByEmail(email);
-    if (existing?.deletedAt) {
-      throw new ConflictException(
-        'This email belongs to a deleted employee. Restore them instead (list them with GET /employees?deleted=true).',
-      );
-    }
-    if (existing) {
-      throw new ConflictException('An account with this email already exists.');
-    }
-  }
-
-  private async sendInvite(
-    user: { id: string; email: string; name: string },
-    label: string,
-  ): Promise<void> {
-    const token = await this.passwords.createSetupToken(user.email);
-    await this.mail.send(
-      user.email,
-      renderEmployeeInvite({
-        name: user.name,
-        setupUrl: `${this.appUrl}/set-password?token=${encodeURIComponent(token)}`,
-        expiresInDays: PASSWORD_SETUP_TOKEN_TTL_MS / (24 * 60 * 60_000),
-      }),
-      { sensitive: true },
-    );
-    await this.audit.record({
-      entityType: AuditEntity.Employee,
-      entityId: user.id,
-      entityLabel: label,
-      action: AuditAction.INVITE_SENT,
-    });
-  }
-}
-
-function requirePermission(
-  actor: AuthenticatedUser,
-  permission: 'salaries:write',
-  action: string,
-): void {
-  if (!hasPermission(actor, permission)) {
-    throw new ForbiddenException(
-      `You need the ${permission} permission to ${action}.`,
-    );
-  }
 }
 
 /** Throws if the update touches anything but your own contact details. */
@@ -844,14 +976,7 @@ function accountState(state: AccountState): Prisma.EmployeeWhereInput {
 
 /** Employees in branches the user may access (all for all-access users). */
 function accessScope(scope: BranchScope): Prisma.EmployeeWhereInput {
-  if (scope.hasAllAccess) return {};
-  return {
-    user: {
-      branches: {
-        some: { branchId: { in: [...(scope.accessible as string[])] } },
-      },
-    },
-  };
+  return scope.hasAllAccess ? {} : { user: userAccessScope(scope) };
 }
 
 /** Lists narrow to the selected branch (X-Branch-Id) when there is one. */
@@ -883,9 +1008,4 @@ function employeeOrderBy(
   if (!query.sortBy) return { user: { name: 'asc' } };
   const order = toOrderBy(query, EMPLOYEE_SORT_FIELDS, 'name');
   return 'name' in order ? { user: { name: order.name } } : order;
-}
-
-/** `YYYY-MM-DD` as midnight UTC, which is how a DATE column stores it. */
-function toDate(day: string): Date {
-  return new Date(`${day}T00:00:00.000Z`);
 }

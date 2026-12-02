@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountsModule } from '../accounts/accounts.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { DepartmentsController } from './controllers/departments.controller.js';
@@ -11,15 +12,20 @@ import { EmployeesController } from './controllers/employees.controller.js';
 import { DepartmentsService } from './services/departments.service.js';
 import { DesignationsService } from './services/designations.service.js';
 import { EmployeesService } from './services/employees.service.js';
+import { UserEmployeeController } from './controllers/user-employee.controller.js';
+import { JobHistoryService } from './services/job-history.service.js';
 
 /**
- * Staff management: employees (sign-in account + HR profile) and the lists
- * they pick from: departments, designations, employee statuses, work shifts.
+ * Staff management: employees (sign-in account + HR profile), their
+ * personal details, addresses, emergency contacts, documents and job
+ * history, and the lists they pick from: departments, designations,
+ * employee statuses, work shifts.
  */
 @Module({
-  imports: [UsersModule, AuthModule],
+  imports: [UsersModule, AuthModule, AccountsModule],
   controllers: [
     EmployeesController,
+    UserEmployeeController,
     DepartmentsController,
     DesignationsController,
     EmployeeStatusesController,
@@ -27,6 +33,7 @@ import { EmployeesService } from './services/employees.service.js';
   ],
   providers: [
     EmployeesService,
+    JobHistoryService,
     DepartmentsService,
     DesignationsService,
     EmployeeStatusesService,

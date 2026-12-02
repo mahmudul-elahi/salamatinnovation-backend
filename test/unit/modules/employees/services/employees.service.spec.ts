@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { AuditAction, Prisma, SessionEndReason } from '@prisma/client';
 import { EmployeesService } from '../../../../../src/modules/employees/services/employees.service.js';
+import { AccountRulesService } from '../../../../../src/modules/accounts/services/account-rules.service.js';
 import { BranchScope } from '../../../../../src/modules/branches/branch-scope.js';
 import type { AuthenticatedUser } from '../../../../../src/common/types/authenticated-user.js';
 import type { PrismaService } from '../../../../../src/database/prisma.service.js';
@@ -86,6 +87,7 @@ describe('EmployeesService', () => {
   let mail: { send: ReturnType<typeof vi.fn> };
   let audit: Record<string, ReturnType<typeof vi.fn>>;
   let storage: Record<string, ReturnType<typeof vi.fn>>;
+  let jobHistory: Record<string, ReturnType<typeof vi.fn>>;
   let service: EmployeesService;
 
   beforeEach(() => {
@@ -140,15 +142,27 @@ describe('EmployeesService', () => {
         async (key: string) => `https://files.test/${key}`,
       ),
     };
-    service = new EmployeesService(
+    jobHistory = {
+      start: vi.fn(),
+      sync: vi.fn(),
+      moveJoiningDate: vi.fn(),
+    };
+    const accounts = new AccountRulesService(
       prisma as unknown as PrismaService,
       users as unknown as UsersService,
       passwords as unknown as PasswordService,
-      sessions as unknown as SessionService,
       mail as unknown as MailService,
       audit as never,
-      storage as never,
       { get: () => 'https://pos.example.com/' } as never,
+    );
+    service = new EmployeesService(
+      prisma as unknown as PrismaService,
+      users as unknown as UsersService,
+      accounts,
+      sessions as unknown as SessionService,
+      audit as never,
+      storage as never,
+      jobHistory as never,
     );
   });
 
@@ -637,6 +651,133 @@ describe('EmployeesService', () => {
       await service.update(self, new BranchScope(null, 'all'), 'emp-1', {
         removePhoto: true,
       });
+    });
+  });
+
+  describe('job history', () => {
+    it('starts it with a new employee, in the same transaction', async () => {
+      await service.create(SUPER, new BranchScope(null, 'all'), createDto());
+      expect(jobHistory.start).toHaveBeenCalledWith(
+        prisma,
+        'emp-1',
+        expect.objectContaining({ userId: 'emp-1' }),
+        SUPER.id,
+      );
+    });
+
+    it('brings it in line after an edit, moving the start with the joining date', async () => {
+      await service.update(HR, new BranchScope(null, 'all'), 'emp-1', {
+        departmentId: 'dep-2',
+      });
+      expect(jobHistory.sync).toHaveBeenCalledWith(
+        prisma,
+        'emp-1',
+        expect.anything(),
+        HR.id,
+      );
+      expect(jobHistory.moveJoiningDate).not.toHaveBeenCalled();
+
+      // The fixture joined on 2026-09-01.
+      await service.update(HR, new BranchScope(null, 'all'), 'emp-1', {
+        joiningDate: '2026-08-15',
+      });
+      expect(jobHistory.moveJoiningDate).toHaveBeenCalledWith(
+        prisma,
+        'emp-1',
+        expect.any(Date),
+      );
+    });
+
+    it('is never changed on your own record', async () => {
+      const self = actor(['employees:write', 'salaries:write'], false, 'emp-1');
+      await expect(
+        service.changeJob(self, new BranchScope(null, 'all'), 'emp-1', {
+          type: 'DEPARTMENT',
+          refId: 'dep-2',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('needs salaries:write for a salary change', async () => {
+      await expect(
+        service.changeJob(MANAGER, new BranchScope(null, 'all'), 'emp-1', {
+          type: 'SALARY',
+          amount: '30000',
+        }),
+      ).rejects.toThrow(/salaries:write/);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('makeEmployee', () => {
+    const makeDto = {
+      gender: 'MALE',
+      designationId: 'des-1',
+      departmentId: 'dep-1',
+      statusId: 'status-probation',
+      joiningDate: '2026-03-01',
+    } as never;
+
+    beforeEach(() => {
+      prisma.user.findFirst = vi.fn().mockResolvedValue({
+        role: { permissions: [] },
+        employee: null,
+      });
+      prisma.employee.create = vi.fn().mockResolvedValue(employeeRow());
+    });
+
+    it('creates the profile and its job history', async () => {
+      await service.makeEmployee(
+        SUPER,
+        new BranchScope(null, 'all'),
+        'emp-1',
+        makeDto,
+      );
+      expect(prisma.employee.create.mock.calls[0][0].data).toMatchObject({
+        userId: 'emp-1',
+        joiningDate: new Date('2026-03-01T00:00:00.000Z'),
+        salary: null,
+      });
+      expect(jobHistory.start).toHaveBeenCalled();
+      expect(audit.record.mock.calls[0][0]).toMatchObject({
+        entityType: 'Employee',
+        action: AuditAction.CREATED,
+      });
+    });
+
+    it('refuses an account that already is an employee', async () => {
+      prisma.user.findFirst.mockResolvedValue({
+        role: { permissions: [] },
+        employee: { userId: 'emp-1' },
+      });
+      await expect(
+        service.makeEmployee(
+          SUPER,
+          new BranchScope(null, 'all'),
+          'emp-1',
+          makeDto,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('is 404 outside the actor branches, and never for yourself', async () => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      await expect(
+        service.makeEmployee(
+          MANAGER,
+          new BranchScope(null, [GUL]),
+          'emp-1',
+          makeDto,
+        ),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        service.makeEmployee(
+          SUPER,
+          new BranchScope(null, 'all'),
+          SUPER.id,
+          makeDto,
+        ),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });

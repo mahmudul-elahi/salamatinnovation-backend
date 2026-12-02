@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  PartialType,
+  PickType,
+} from '@nestjs/swagger';
 import { Gender } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
@@ -166,6 +171,20 @@ export class UpdateEmployeeDto extends PartialType(
   @IsBoolean()
   removePhoto?: boolean;
 }
+
+/**
+ * The HR profile for an existing account (POST /users/:id/employee): the
+ * account keeps its name, email, role and branches.
+ */
+export class MakeEmployeeDto extends PickType(CreateEmployeeDto, [
+  'gender',
+  'designationId',
+  'departmentId',
+  'statusId',
+  'workShiftId',
+  'joiningDate',
+  'salary',
+] as const) {}
 
 export const EMPLOYEE_SORT_FIELDS = [
   'name',
