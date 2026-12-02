@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { MailWorkerModule } from './infrastructure/mail/mail-worker.module.js';
+
+/**
+ * Every BullMQ processor, so they can run apart from the HTTP API. AppModule
+ * loads this unless APP_ROLE=api; `node dist/worker` runs it without HTTP.
+ * A new queue's processor goes in a `<name>-worker.module.ts` imported here,
+ * never in the module that adds jobs to the queue.
+ */
+@Module({
+  imports: [MailWorkerModule],
+})
+export class WorkersModule {}
+
+/** Whether this process runs queue workers (APP_ROLE is `all` or `worker`). */
+export const runsWorkers = (env: NodeJS.ProcessEnv): boolean =>
+  env.APP_ROLE !== 'api';

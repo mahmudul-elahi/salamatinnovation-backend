@@ -27,6 +27,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import {
@@ -81,6 +82,7 @@ export class UsersController {
 
   @Post()
   @RequirePermissions('users:write')
+  @IdempotentRoute()
   @ApiOperation({
     summary: 'Add an account without an employee profile',
     description: `For directors and others who sign in but are not on the HR list (staff are added with POST /employees). Emails them a link to set their password (valid 7 days). ${SCOPE_NOTE}`,

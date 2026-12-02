@@ -51,6 +51,12 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: port(3000),
+    /**
+     * What this process runs. `all` (default): HTTP API, queue workers and
+     * scheduled jobs in one process. `api`: HTTP only, no queue workers (run
+     * `node dist/worker` beside it). `worker`: set by `src/worker.ts`.
+     */
+    APP_ROLE: z.enum(['all', 'api', 'worker']).default('all'),
     TRUST_PROXY: z.stringbool().default(false),
     CORS_ORIGINS: csvList('http://localhost:3000,http://localhost:5173'),
     SWAGGER_ENABLED: z.stringbool().optional(),
@@ -95,6 +101,14 @@ export const envSchema = z
     MINIO_ACCESS_KEY: z.string().default('minioadmin'),
     MINIO_SECRET_KEY: z.string().default('minioadmin'),
     MINIO_BUCKET_NAME: z.string().default('salamat-pos-erp'),
+
+    /**
+     * NestJS Observe (production traces, errors, logs, metrics). Nothing is
+     * sent unless both are set; `npx @nestjs/observe link` writes them.
+     */
+    OBSERVE_APP_KEY: optionalString,
+    OBSERVE_APP_SECRET: optionalString,
+    OBSERVE_SERVICE_ID: z.string().default('salamatinnovation-backend'),
 
     WEBAUTHN_RP_NAME: z.string().default('Salamat POS & ERP'),
     WEBAUTHN_RP_ID: z.string().default('localhost'),

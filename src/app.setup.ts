@@ -35,6 +35,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true,
+    // Lets browser code read when to retry an Idempotency-Key still in use (409).
+    exposedHeaders: ['Retry-After'],
   });
 
   app.useGlobalPipes(
@@ -49,20 +51,29 @@ export function configureApp(app: NestExpressApplication): void {
   app.enableShutdownHooks();
 
   if (config.get('SWAGGER_ENABLED', { infer: true }) ?? !isProduction) {
-    const document = SwaggerModule.createDocument(
-      app,
-      new DocumentBuilder()
-        .setTitle('Salamat Innovation POS & ERP API')
-        .setDescription(
-          'REST API for the Point of Sale & ERP backend. Successful responses are wrapped as { success, statusCode, data, timestamp }. Branch-scoped endpoints read the branch to work in from the X-Branch-Id header; users assigned to exactly one branch get it by default.',
-        )
-        .setVersion('1.0')
-        .addBearerAuth()
-        .build(),
-    );
+    const document = createOpenApiDocument(app);
     SwaggerModule.setup(SWAGGER_PATH, app, document, {
       jsonDocumentUrl: OPENAPI_JSON_PATH,
       yamlDocumentUrl: OPENAPI_YAML_PATH,
     });
   }
+}
+
+/**
+ * The OpenAPI document of every route. Served at /api/docs and
+ * /api/openapi.json, and written by `npm run openapi:export` for the
+ * frontend's generated API types. Call after the global prefix is set.
+ */
+export function createOpenApiDocument(app: NestExpressApplication) {
+  return SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder()
+      .setTitle('Salamat Innovation POS & ERP API')
+      .setDescription(
+        'REST API for the Point of Sale & ERP backend. Successful responses are wrapped as { success, statusCode, data, timestamp }. Branch-scoped endpoints read the branch to work in from the X-Branch-Id header; users assigned to exactly one branch get it by default. Endpoints marked idempotent accept an Idempotency-Key header: a retry with the same key gets the first result instead of repeating the action.',
+      )
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build(),
+  );
 }

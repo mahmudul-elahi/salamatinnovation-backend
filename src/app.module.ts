@@ -1,14 +1,17 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { BullModule } from '@nestjs/bullmq';
 import { CacheModule } from '@nestjs/cache-manager';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { IdempotencyModule } from '@nestjs/idempotency';
 import { LocksModule } from '@nestjs/locks';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createKeyv } from '@keyv/redis';
 import { validateEnv, type Env } from './config/env.schema.js';
+import { ObserveModule } from './observe.js';
+import { runsWorkers, WorkersModule } from './workers.module.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { RedisModule } from './infrastructure/redis/redis.module.js';
 import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage.js';
@@ -41,6 +44,25 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
       isGlobal: true,
       cache: true,
       validate: validateEnv,
+    }),
+
+    // First of the global modules, so it shuts down last and still sends what
+    // the others record while they stop. Off until both keys are set.
+    ObserveModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => {
+        const appKey = config.get('OBSERVE_APP_KEY', { infer: true });
+        const appSecret = config.get('OBSERVE_APP_SECRET', { infer: true });
+        return {
+          enabled: Boolean(appKey && appSecret),
+          appKey: appKey ?? '',
+          appSecret: appSecret ?? '',
+          serviceId: config.get('OBSERVE_SERVICE_ID', { infer: true }),
+          http: {
+            getUserId: (req: { user?: { id?: string } }) => req.user?.id ?? '',
+          },
+        };
+      },
     }),
 
     PrismaModule,
@@ -80,6 +102,16 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
         };
       },
     }),
+
+    // Idempotency-Key support (`@Idempotent()`), records in Redis
+    // (RedisIdempotencyStore), so a retry on any instance gets the first
+    // attempt's result. Keys are per signed-in user.
+    IdempotencyModule.forRoot({
+      scope: { http: (req: { user?: { id?: string } }) => req.user?.id },
+    }),
+
+    // Queue processors, unless this process is the HTTP-only API.
+    ConditionalModule.registerWhen(WorkersModule, runsWorkers),
 
     // In-process domain events (e.g. security.access_denied -> audit log).
     EventEmitterModule.forRoot(),

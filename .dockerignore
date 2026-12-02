@@ -1,0 +1,17 @@
+# Keep secrets and local state out of the build context and the image.
+.env
+.env.*
+!.env.example
+.git
+.github
+node_modules
+dist
+coverage
+*.tsbuildinfo
+*.log
+docs
+.agents
+.claude
+.vscode
+.idea
+test

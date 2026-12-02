@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateEnv } from '../../../src/config/env.schema.js';
+import { runsWorkers } from '../../../src/workers.module.js';
 
 const base = {
   DATABASE_URL: 'postgresql://localhost/db',
@@ -50,6 +51,27 @@ describe('validateEnv', () => {
   it('rejects default MinIO credentials in production', () => {
     expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).toThrow(
       /MinIO/,
+    );
+  });
+
+  it('runs everything in one process unless APP_ROLE says otherwise', () => {
+    expect(validateEnv(base).APP_ROLE).toBe('all');
+    expect(validateEnv({ ...base, APP_ROLE: 'api' }).APP_ROLE).toBe('api');
+    expect(() => validateEnv({ ...base, APP_ROLE: 'web' })).toThrow(/APP_ROLE/);
+    // Queue workers run everywhere but in the HTTP-only API.
+    expect(runsWorkers({ APP_ROLE: 'all' })).toBe(true);
+    expect(runsWorkers({})).toBe(true);
+    expect(runsWorkers({ APP_ROLE: 'worker' })).toBe(true);
+    expect(runsWorkers({ APP_ROLE: 'api' })).toBe(false);
+  });
+
+  it('keeps telemetry off without both Observe keys, and checks the time zone', () => {
+    const env = validateEnv({ ...base, OBSERVE_APP_KEY: '' });
+    expect(env.OBSERVE_APP_KEY).toBeUndefined();
+    expect(env.OBSERVE_SERVICE_ID).toBe('salamatinnovation-backend');
+    expect(env.APP_TIMEZONE).toBe('Asia/Dhaka');
+    expect(() => validateEnv({ ...base, APP_TIMEZONE: 'Mars/Base' })).toThrow(
+      /APP_TIMEZONE/,
     );
   });
 });

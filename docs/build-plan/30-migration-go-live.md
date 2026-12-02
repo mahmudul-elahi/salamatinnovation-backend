@@ -36,7 +36,7 @@ Prints a table and exits non-zero on any unexplained difference:
 - for imported history: monthly sales, purchases, returns, expenses and the profit statistic per branch (step 21 formula).
 
 ## 3. Frontend switch
-- Generate a typed API client from Swagger (`/api/docs-json` → `openapi-typescript` or `orval`).
+- Generate a typed API client from the OpenAPI document (the `openapi` CI artifact or `npm run openapi:export`, built in step 01) with `openapi-typescript` or `orval`.
 - Per screen: new URLs (the parity checklists give old → new), permission names, response wrapper and pagination (`data`, `meta`), `X-Branch-Id` instead of `X-domain`, refresh-token login, `socket.io-client` instead of Laravel Echo, `/api/documents` instead of per-report PDF polling.
 - Move screens module by module, and test each one against its step's parity checklist.
 

@@ -30,8 +30,8 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 
 | # | Step | Status | Depends on |
 |---|---|---|---|
-| 01 | [Project foundation](01-foundation.md) | ✅ Done | — |
-| 02 | [Authentication](02-authentication.md) | ✅ Done | 01 |
+| 01 | [Project foundation](01-foundation.md) | ✅ Done (follow-ups done 2026-12-02) | — |
+| 02 | [Authentication](02-authentication.md) | ✅ Done (gaps listed) | 01 |
 | 03 | [Roles, permissions, audit log](03-roles-permissions-audit.md) | ✅ Done (gaps listed) | 02 |
 | 04 | [Branches (Laravel shops, warehouses, online stores)](04-branches.md) | ✅ Done (gaps listed) | 03 |
 | 05 | [Employees and HR setup](05-employees.md) | ✅ Done (gaps listed) | 04 |
@@ -84,7 +84,8 @@ These are the conventions steps 01–06 already use:
 - **Frontend:** before building a step, read its "Frontend screens" section and the frontend's types for those screens; where the frontend and Laravel disagree (marked ⚠️ **Conflict**), get the owner's decision first.
 - **Writes:** do the change inside `prisma.$transaction` and call `audit.record(…, tx)` in the same transaction.
 - **Lists:** `PaginationDto` plus `createPaginatedResult`, with sort fields from an allow-list.
-- **Background work:** BullMQ queues for jobs, `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.
+- **Background work:** BullMQ queues for jobs (the processor goes in a `<name>-worker.module.ts` imported by `src/workers.module.ts`, so it runs in the worker process), `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.
+- **Retries:** routes that create records use `@IdempotentRoute()`; routes that move money or stock (payments, sales, returns, purchases, transfers) use `@IdempotentRoute({ required: true })`.
 - **Tests:** unit specs go in `test/unit/` (mirroring `src/`). Every module gets an e2e spec. Money and stock rules get table-driven unit tests that copy the Laravel results.
 - **Docs:** add one README section per module. Keep Swagger decorators complete.
 - **Finishing a step:** typecheck, lint, unit and e2e tests pass; migration and seed are committed; README section written; parity checklist complete.

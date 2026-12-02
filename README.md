@@ -41,6 +41,8 @@ Branches: `GUL-01` Gulshan, `DHN-01` Dhanmondi, `CTG-01` Chattogram.
 | --- | --- |
 | `npm run start:dev` | Run with watch mode |
 | `npm run build` / `npm run start:prod` | Compile to `dist/` and run it |
+| `npm run start:worker:dev` / `npm run start:worker:prod` | Run the queue workers and scheduled jobs without HTTP (see Background work) |
+| `npm run openapi:export -- [file]` | After `build`: write the OpenAPI document (default `openapi.json`) for the frontend's generated types |
 | `npm run typecheck` | Type-check source and tests |
 | `npm run lint` / `npm run format` | Oxlint (type-aware) / Prettier |
 | `npm test` | Unit tests in `test/unit/` (Vitest, no external services needed) |
@@ -54,7 +56,11 @@ Branches: `GUL-01` Gulshan, `DHN-01` Dhanmondi, `CTG-01` Chattogram.
 
 ```
 src/
-  main.ts                 bootstrap
+  main.ts                 bootstrap of the HTTP API
+  worker.ts               bootstrap of the background worker (queues, scheduled jobs; no HTTP)
+  workers.module.ts       every BullMQ processor; loaded unless APP_ROLE=api
+  observe.ts              NestJS Observe module and instrumentation hook
+  openapi-export.ts       writes the OpenAPI document to a file (npm run openapi:export)
   app.setup.ts            HTTP pipeline shared by main.ts and e2e tests (prefix, helmet, CORS, validation, Swagger)
   app.module.ts           root module, global guards / filter / interceptors
   config/env.schema.ts    Zod schema for every environment variable (the only place defaults live)
@@ -172,6 +178,14 @@ Every create, change, delete and restore in the app is recorded: roles, branches
 - Salary changes are stored in entries of their own that need `salaries:read` as well.
 - Entries cannot be changed or deleted through the API, and they outlive the records they describe.
 
+## Deployment
+
+The `Dockerfile` builds one image for the API and the worker (`--target api`, the default) and a migration image (`--target migrate`: `prisma migrate deploy` then the idempotent seed). Release order: run the migration image once, then start the API (`APP_ROLE=api`, port 3000, health check on `/api/health`) and the worker (`node dist/worker.js`, health check off). Settings come from the environment (`.env.example` lists them); the image holds no secrets. CI builds both targets on every push and publishes the OpenAPI document as the `openapi` artifact.
+
+## Observability
+
+Production telemetry (traces, errors, logs, metrics) goes to [NestJS Observe](https://observe.nestjs.com) through `ObserveModule`, which is registered but sends nothing until `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` are set: run `npx @nestjs/observe link` in the project (it asks you to approve in the browser with your Observe account and writes both keys to `.env`), then put the same two keys in the server's environment. Captured requests and error messages are scrubbed by the agent's default redaction before they leave the process, log lines are not forwarded (`forwardLogs` is off), and each request trace carries the signed-in user's id.
+
 ## Response format
 
 Successful responses are wrapped by `TransformInterceptor`:
@@ -188,7 +202,12 @@ Errors are produced by `AllExceptionsFilter`:
 
 Use `@BypassTransform()` for endpoints that must return a raw body (health checks, file streams).
 
+## Retries and idempotency
+
+Routes marked `@IdempotentRoute()` (from `@nestjs/idempotency`, records in Redis) accept an `Idempotency-Key` header: the frontend makes a UUID when a form opens and sends it with every attempt, and a retry (a double click, a lost response) gets the first attempt's result instead of repeating the action. Keys are per signed-in user and kept 24 hours. The same key with a different body is refused with 422; a key whose first request is still running gets 409 and `Retry-After`. `POST /api/users` uses it today; every route that moves money (payments, sales, returns) must use `@IdempotentRoute({ required: true })`.
+
 ## Background work
 
 - Email goes through the BullMQ `mail` queue; each feature renders its own templates.
+- `APP_ROLE` decides what a process runs. `all` (default, one process does everything) suits development and a single server. In production run the API with `APP_ROLE=api` and one or more `node dist/worker.js` processes beside it, so slow jobs (mail, PDFs, payroll) never take CPU from requests and each side scales on its own. Queue processors live in `<name>-worker.module.ts` files imported by `src/workers.module.ts`, never in the module that adds the jobs.
 - Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night.

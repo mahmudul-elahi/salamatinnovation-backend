@@ -430,6 +430,48 @@ describe('Accounts (e2e)', () => {
     });
   });
 
+  describe('retries with an Idempotency-Key', () => {
+    const key = `e2e-${tag}-create-once`;
+    const body = () => ({
+      name: 'E2E Retried',
+      email: emailFor('retried'),
+      kind: 'DIRECTOR',
+      roleId: ids.role['Cashier'],
+    });
+
+    it('creates the account once and replays the result to a retry', async () => {
+      const first = await http()
+        .post('/api/users')
+        .set(as('superAdmin'))
+        .set('Idempotency-Key', key)
+        .send(body());
+      const retry = await http()
+        .post('/api/users')
+        .set(as('superAdmin'))
+        .set('Idempotency-Key', key)
+        .send(body());
+
+      expect([first.status, retry.status]).toEqual([201, 201]);
+      expect(data(retry).id).toBe(data(first).id);
+      expect(
+        await prisma.user.count({ where: { email: emailFor('retried') } }),
+      ).toBe(1);
+      // One invitation, not two.
+      expect(sentMail.filter((m) => m.to === emailFor('retried'))).toHaveLength(
+        1,
+      );
+    });
+
+    it('refuses the same key for a different request', async () => {
+      const res = await http()
+        .post('/api/users')
+        .set(as('superAdmin'))
+        .set('Idempotency-Key', key)
+        .send({ ...body(), name: 'Someone Else' });
+      expect(res.status).toBe(422);
+    });
+  });
+
   describe('giving several accounts a role', () => {
     it('replaces their roles in one go', async () => {
       const a = await prisma.user.findUniqueOrThrow({
