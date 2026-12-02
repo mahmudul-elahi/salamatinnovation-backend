@@ -85,6 +85,20 @@ export const envSchema = z
       .string()
       .min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
     JWT_REFRESH_EXPIRES_IN: duration('7d'),
+    /**
+     * Key for secrets stored in the database (authenticator-app secrets,
+     * secret settings): at least 32 random characters. Without it a key is
+     * derived from JWT_SECRET, which works but ties the two together; set it
+     * in production. Values sealed with the derived key stay readable after
+     * it is set, as long as JWT_SECRET does not change.
+     */
+    ENCRYPTION_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .min(32, 'ENCRYPTION_KEY must be at least 32 characters')
+        .optional(),
+    ),
 
     SMTP_HOST: optionalString,
     SMTP_PORT: port(587),

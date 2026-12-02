@@ -50,6 +50,8 @@ describe('JwtStrategy', () => {
       permissions: ['employees:read'],
       branches: authUser.branches,
       sessionId: 'session-1',
+      // Tokens from before two-step sign-in carry no `mfa` claim.
+      mfa: false,
     });
   });
 

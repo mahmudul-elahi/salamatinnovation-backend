@@ -27,6 +27,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
+    // A machine-readable reason some errors carry, e.g. MFA_ENROLLMENT_REQUIRED
+    // or IDEMPOTENCY_KEY_REUSED, so clients need not parse the message.
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -42,6 +45,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           (resObj.message as string | string[]) ||
           (resObj.error as string) ||
           exception.message;
+        if (typeof resObj.code === 'string') code = resObj.code;
       }
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       switch (exception.code) {
@@ -90,6 +94,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: request.url,
       message,
+      ...(code && { code }),
     };
 
     if (status >= 500) {

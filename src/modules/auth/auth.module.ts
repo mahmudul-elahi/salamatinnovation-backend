@@ -5,6 +5,9 @@ import { PassportModule } from '@nestjs/passport';
 import type { Env } from '../../config/env.schema.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './controllers/auth.controller.js';
+import { MfaController } from './controllers/mfa.controller.js';
+import { MfaService } from './services/mfa.service.js';
+import { SecurityNoticeService } from './services/security-notice.service.js';
 import { PasswordController } from './controllers/password.controller.js';
 import { PasskeyController } from './controllers/passkey.controller.js';
 import { SessionController } from './controllers/session.controller.js';
@@ -38,6 +41,7 @@ import { SessionCleanupJob } from './jobs/session-cleanup.job.js';
     PasswordController,
     PasskeyController,
     SessionController,
+    MfaController,
   ],
   providers: [
     AuthService,
@@ -45,9 +49,17 @@ import { SessionCleanupJob } from './jobs/session-cleanup.job.js';
     PasswordService,
     PasskeyService,
     SessionService,
+    MfaService,
+    SecurityNoticeService,
     JwtStrategy,
     SessionCleanupJob,
   ],
-  exports: [AuthService, TokenService, PasswordService, SessionService],
+  exports: [
+    AuthService,
+    TokenService,
+    PasswordService,
+    SessionService,
+    MfaService,
+  ],
 })
 export class AuthModule {}

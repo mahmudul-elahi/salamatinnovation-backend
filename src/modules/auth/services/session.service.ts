@@ -1,9 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  type LoginMethod,
-  type Session,
-  SessionEndReason,
-} from '@prisma/client';
+import { LoginMethod, type Session, SessionEndReason } from '@prisma/client';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
 import {
   createPaginatedResult,
@@ -17,6 +13,8 @@ import {
   SESSION_STATE_CACHE_TTL_MS,
 } from '../auth.constants.js';
 import type { SessionDto } from '../dto/session.dto.js';
+import { SECURITY_SETTINGS } from '../../settings/definitions/security.settings.js';
+import { SettingsService } from '../../settings/settings.service.js';
 import { describeDevice } from '../utils/device-name.js';
 
 const ACTIVE = 'active';
@@ -35,6 +33,7 @@ export class SessionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly settings: SettingsService,
   ) {}
 
   async create(params: {
@@ -65,6 +64,23 @@ export class SessionService {
     });
   }
 
+  /** How the session signed in; PASSWORD for a session that no longer exists. */
+  async loginMethodOf(sessionId: string): Promise<LoginMethod> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: sessionId },
+      select: { loginMethod: true },
+    });
+    return session?.loginMethod ?? LoginMethod.PASSWORD;
+  }
+
+  /** Records a second factor passed later in the session (setting up the app). */
+  async markMultiFactor(sessionId: string): Promise<void> {
+    await this.prisma.session.updateMany({
+      where: { id: sessionId, loginMethod: LoginMethod.PASSWORD },
+      data: { loginMethod: LoginMethod.PASSWORD_TOTP },
+    });
+  }
+
   /** Called on refresh: the session now lasts until the new refresh token expires. */
   async extend(sessionId: string, expiresAt: Date): Promise<void> {
     await this.prisma.session.update({
@@ -77,16 +93,34 @@ export class SessionService {
    * Whether the session can still be used. A cache miss checks the database
    * and also records the session as active now, so `lastActiveAt` stays
    * accurate to within the cache TTL without a write on every request.
+   *
+   * With an idle timeout set (security settings), a session whose last
+   * activity is older than that is ended (IDLE_TIMEOUT) instead.
    */
   async isActive(sessionId: string, userId: string): Promise<boolean> {
     const key = RedisKeys.sessionState(sessionId);
     const cached = await this.redis.get(key);
     if (cached !== null) return cached === ACTIVE;
 
+    const { sessionIdleTimeoutMinutes } =
+      await this.settings.get(SECURITY_SETTINGS);
+    const idleCutoff = sessionIdleTimeoutMinutes
+      ? new Date(Date.now() - sessionIdleTimeoutMinutes * 60_000)
+      : null;
     const { count } = await this.prisma.session.updateMany({
-      where: { id: sessionId, userId, ...activeFilter() },
+      where: {
+        id: sessionId,
+        userId,
+        ...activeFilter(),
+        ...(idleCutoff && { lastActiveAt: { gte: idleCutoff } }),
+      },
       data: { lastActiveAt: new Date() },
     });
+    if (count === 0 && idleCutoff) {
+      // Ends it if it is still open but idle; a no-op if it already ended.
+      await this.revoke(userId, sessionId, SessionEndReason.IDLE_TIMEOUT);
+      return false;
+    }
     const active = count === 1;
 
     // setIfAbsent: if a revoke landed while we read the database, its

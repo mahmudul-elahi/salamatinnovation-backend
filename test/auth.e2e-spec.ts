@@ -33,6 +33,7 @@ describe('Authentication (e2e)', () => {
       // Capture emails instead of queueing them.
       .overrideProvider(MailService)
       .useValue({
+        isConfigured: () => true,
         send: async (to: string, mail: RenderedMail) => {
           sentMail.push({ to, mail });
         },

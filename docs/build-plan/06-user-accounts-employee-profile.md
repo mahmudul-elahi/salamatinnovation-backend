@@ -57,7 +57,7 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 - [ ] `/reset-password?token=` (set-password link): call `GET /auth/set-password/:token` first to show "link expired" before the form.
 - [ ] `accounting/directors/create-directors` asks for a password. Directors are invited instead (`POST /users` with `kind: DIRECTOR`, step 16 adds the finance fields); the form drops the password field.
 
-- [ ] ⭐ NID and TIN are stored as plain text. Encrypt them at rest (field-level AES-GCM with a key from the environment), like the integration secrets in step 31; search by them is not needed.
+- [ ] ⭐ NID and TIN are stored as plain text. Encrypt them at rest with `SecretBox` (built in step 02, key `ENCRYPTION_KEY`), like the authenticator-app secrets; search by them is not needed.
 
 <!-- PARITY -->
 ## Laravel parity checklist

@@ -35,9 +35,11 @@ describe('SessionService', () => {
   let redis: FakeRedis;
   let session: Record<string, ReturnType<typeof vi.fn>>;
   let service: SessionService;
+  let settings: { sessionIdleTimeoutMinutes: number | null };
 
   beforeEach(() => {
     redis = new FakeRedis();
+    settings = { sessionIdleTimeoutMinutes: null };
     session = {
       create: vi.fn().mockResolvedValue(undefined),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -48,6 +50,8 @@ describe('SessionService', () => {
     service = new SessionService(
       { session } as unknown as PrismaService,
       redis.asService(),
+      // No idle timeout unless a test sets one.
+      { get: async () => settings } as never,
     );
   });
 
@@ -128,6 +132,39 @@ describe('SessionService', () => {
 
       await service.isActive('session-1', 'user-1');
       expect(await service.isActive('session-1', 'user-1')).toBe(false);
+    });
+
+    it('with an idle timeout, only counts sessions active within it', async () => {
+      settings.sessionIdleTimeoutMinutes = 30;
+      const now = Date.now();
+      expect(await service.isActive('session-1', 'user-1')).toBe(true);
+      const { where } = session.updateMany.mock.calls[0][0];
+      const cutoff = where.lastActiveAt.gte.getTime();
+      expect(now - cutoff).toBeGreaterThanOrEqual(30 * 60_000 - 1_000);
+      expect(now - cutoff).toBeLessThan(30 * 60_000 + 1_000);
+    });
+
+    it('ends a session idle for longer than the timeout', async () => {
+      settings.sessionIdleTimeoutMinutes = 30;
+      // Not touched: either idle or already ended.
+      session.updateMany.mockResolvedValueOnce({ count: 0 });
+      expect(await service.isActive('session-1', 'user-1')).toBe(false);
+      // The revoke marks it with the idle reason, then answers from the cache.
+      expect(session.updateMany).toHaveBeenLastCalledWith({
+        where: expect.objectContaining({ id: 'session-1', userId: 'user-1' }),
+        data: {
+          revokedAt: expect.any(Date),
+          revokedReason: SessionEndReason.IDLE_TIMEOUT,
+        },
+      });
+      expect(await service.isActive('session-1', 'user-1')).toBe(false);
+    });
+
+    it('applies no cutoff without an idle timeout', async () => {
+      await service.isActive('session-1', 'user-1');
+      expect(session.updateMany.mock.calls[0][0].where.lastActiveAt).toBe(
+        undefined,
+      );
     });
   });
 

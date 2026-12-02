@@ -16,6 +16,9 @@ import { PrismaModule } from './database/prisma.module.js';
 import { RedisModule } from './infrastructure/redis/redis.module.js';
 import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage.js';
 import { MinioModule } from './infrastructure/minio/minio.module.js';
+import { CryptoModule } from './infrastructure/crypto/crypto.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
+import { MfaEnrollmentGuard } from './modules/auth/guards/mfa-enrollment.guard.js';
 import { MailModule } from './infrastructure/mail/mail.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -66,6 +69,8 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     }),
 
     PrismaModule,
+    CryptoModule,
+    SettingsModule,
     RedisModule,
     MinioModule,
     MailModule,
@@ -134,6 +139,9 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     // Global guards run in this order.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Before permission checks, so a session that still has to set up
+    // two-step sign-in gets MFA_ENROLLMENT_REQUIRED, not a missing permission.
+    { provide: APP_GUARD, useClass: MfaEnrollmentGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_GUARD, useClass: BranchContextGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

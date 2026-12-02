@@ -7,6 +7,17 @@ export const RESET_TOKEN_TTL_MS = 15 * 60_000;
 export const PASSWORD_SETUP_TOKEN_TTL_MS = 7 * 24 * 60 * 60_000;
 export const PASSKEY_CHALLENGE_TTL_MS = 5 * 60_000;
 
+/** How long a started authenticator-app setup waits for its first code. */
+export const MFA_SETUP_TTL_MS = 10 * 60_000;
+/** How long the second sign-in step waits for the code after the password. */
+export const MFA_CHALLENGE_TTL_MS = 5 * 60_000;
+/** Wrong codes allowed in one second step before the password is needed again. */
+export const MFA_MAX_ATTEMPTS = 5;
+/** Recovery codes made at a time. */
+export const RECOVERY_CODE_COUNT = 10;
+/** Name shown in authenticator apps next to the account. */
+export const TOTP_ISSUER = 'Salamat POS & ERP';
+
 /** How long the per-request "is this session still active?" answer is cached. */
 export const SESSION_STATE_CACHE_TTL_MS = 60_000;
 /** Ended sessions are kept in the user's history for this long. */
@@ -26,4 +37,7 @@ export const RedisKeys = {
     `passkey_reg_challenge:${userId}`,
   passkeyAuthChallenge: (challenge: string) =>
     `passkey_auth_challenge:${challenge}`,
+  mfaSetup: (userId: string) => `mfa_setup:${userId}`,
+  mfaChallenge: (token: string) => `mfa_challenge:${token}`,
+  mfaChallengeAttempts: (token: string) => `mfa_challenge_attempts:${token}`,
 };

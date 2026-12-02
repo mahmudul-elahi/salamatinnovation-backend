@@ -58,6 +58,7 @@ describe('AccountsService', () => {
   let audit: { record: ReturnType<typeof vi.fn> };
   let users: Record<string, ReturnType<typeof vi.fn>>;
   let sessions: { revokeAll: ReturnType<typeof vi.fn> };
+  let mfa: { resetFor: ReturnType<typeof vi.fn> };
   let service: AccountsService;
 
   beforeEach(() => {
@@ -91,6 +92,7 @@ describe('AccountsService', () => {
       invalidateAuthCache: vi.fn(),
     };
     sessions = { revokeAll: vi.fn() };
+    mfa = { resetFor: vi.fn() };
     const rules = new AccountRulesService(
       prisma,
       users as never,
@@ -105,6 +107,7 @@ describe('AccountsService', () => {
       rules,
       sessions as never,
       audit as never,
+      mfa as never,
     );
   });
 

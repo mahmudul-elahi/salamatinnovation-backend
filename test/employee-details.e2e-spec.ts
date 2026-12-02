@@ -78,7 +78,7 @@ describe('Employee details (e2e)', () => {
       imports: [AppModule],
     })
       .overrideProvider(MailService)
-      .useValue({ send: async () => undefined })
+      .useValue({ isConfigured: () => true, send: async () => undefined })
       .overrideProvider(RedisThrottlerStorage)
       .useValue({
         increment: async () => ({

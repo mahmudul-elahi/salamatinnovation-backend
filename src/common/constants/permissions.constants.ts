@@ -111,6 +111,17 @@ export const PERMISSIONS = [
     description: 'Delete and restore accounts without an employee profile',
   },
   {
+    name: 'settings:read',
+    module: 'settings',
+    description: 'View company settings (secret values are never shown)',
+  },
+  {
+    name: 'settings:write',
+    module: 'settings',
+    description:
+      'Change company settings, including security rules such as required two-step sign-in',
+  },
+  {
     name: 'audit_logs:read',
     module: 'audit',
     description:

@@ -47,6 +47,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     RequestContext.setActor(user.id);
     const { tokenVersion: _tv, isActive: _active, ...authenticated } = user;
-    return { ...authenticated, sessionId: payload.sid };
+    return {
+      ...authenticated,
+      sessionId: payload.sid,
+      mfa: payload.mfa === true,
+    };
   }
 }

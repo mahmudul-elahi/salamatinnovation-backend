@@ -30,4 +30,6 @@ export interface AuthenticatedUser {
 export interface RequestUser extends AuthenticatedUser {
   /** The login session the access token belongs to. */
   sessionId: string;
+  /** The session passed two-step sign-in (code after the password, or a passkey). */
+  mfa: boolean;
 }

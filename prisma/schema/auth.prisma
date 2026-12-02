@@ -17,6 +17,14 @@ model User {
   /// the app's default (APP_TIMEZONE). The API itself always sends UTC.
   timezone           String?
   isActive           Boolean              @default(true)
+  /// Authenticator-app (TOTP) secret, encrypted with SecretBox; null while
+  /// two-step sign-in is off. Never returned by the API.
+  totpSecret         String?
+  /// When two-step sign-in with an authenticator app was turned on.
+  totpEnabledAt      DateTime?
+  /// Last TOTP time step accepted, so a code can't be used twice.
+  totpLastStep       Int?
+  recoveryCodes      MfaRecoveryCode[]
   /// Incremented to revoke every token issued to this user (password change, logout-all).
   tokenVersion       Int                  @default(0)
   /// The one super admin: true for exactly one user, NULL for everyone else
@@ -119,4 +127,18 @@ model Session {
 
   @@index([userId, lastActiveAt])
   @@map("sessions")
+}
+
+/// One-time codes for signing in when the authenticator app is lost. Only a
+/// SHA-256 hash is kept; each code works once.
+model MfaRecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, codeHash])
+  @@map("mfa_recovery_codes")
 }

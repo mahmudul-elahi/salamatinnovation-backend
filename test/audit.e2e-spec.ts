@@ -54,6 +54,7 @@ describe('Audit log (e2e)', () => {
     })
       .overrideProvider(MailService)
       .useValue({
+        isConfigured: () => true,
         send: async (to: string, mail: RenderedMail) => {
           sentMail.push({ to, mail });
         },

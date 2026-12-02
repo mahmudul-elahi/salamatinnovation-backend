@@ -8,11 +8,15 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExtraModels,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
+import { AllowWithoutMfa } from '../decorators/allow-without-mfa.decorator.js';
+import { MfaChallengeDto } from '../dto/mfa.dto.js';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
@@ -32,6 +36,7 @@ import {
 } from '../dto/auth-response.dto.js';
 
 @ApiTags('Authentication')
+@ApiExtraModels(AuthResponseDto, MfaChallengeDto)
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -40,8 +45,19 @@ export class AuthController {
   @Throttle(AUTH_THROTTLE)
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Log in with email and password' })
-  @ApiOkResponse({ type: AuthResponseDto })
+  @ApiOperation({
+    summary: 'Log in with email and password',
+    description:
+      'Returns the tokens, or, for someone with two-step sign-in, { mfaRequired: true, mfaToken }: finish with POST /auth/mfa/verify.',
+  })
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(AuthResponseDto) },
+        { $ref: getSchemaPath(MfaChallengeDto) },
+      ],
+    },
+  })
   @ApiUnauthorizedResponse({
     description: 'Invalid credentials or inactive account.',
   })
@@ -73,6 +89,7 @@ export class AuthController {
   }
 
   @Post('logout-all')
+  @AllowWithoutMfa()
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -84,6 +101,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @AllowWithoutMfa()
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current authenticated user profile' })
   @ApiOkResponse({ type: ProfileDto })

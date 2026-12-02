@@ -19,7 +19,11 @@ const EMAIL = 'jane@example.com';
 describe('PasswordService', () => {
   let redis: FakeRedis;
   let users: Record<string, ReturnType<typeof vi.fn>>;
-  let mail: { send: ReturnType<typeof vi.fn> };
+  let mail: {
+    send: ReturnType<typeof vi.fn>;
+    isConfigured: ReturnType<typeof vi.fn>;
+  };
+  let notices: { send: ReturnType<typeof vi.fn> };
   let tokens: { continueSession: ReturnType<typeof vi.fn> };
   let sessions: { revokeAll: ReturnType<typeof vi.fn> };
   let audit: { record: ReturnType<typeof vi.fn> };
@@ -32,7 +36,11 @@ describe('PasswordService', () => {
       findById: vi.fn(),
       updatePassword: vi.fn().mockResolvedValue(makeUser({ tokenVersion: 1 })),
     };
-    mail = { send: vi.fn().mockResolvedValue(undefined) };
+    mail = {
+      send: vi.fn().mockResolvedValue(undefined),
+      isConfigured: vi.fn().mockReturnValue(true),
+    };
+    notices = { send: vi.fn() };
     tokens = {
       continueSession: vi
         .fn()
@@ -47,6 +55,7 @@ describe('PasswordService', () => {
       tokens as unknown as TokenService,
       sessions as unknown as SessionService,
       audit as never,
+      notices as never,
     );
   });
 
@@ -150,6 +159,37 @@ describe('PasswordService', () => {
           newPassword: 'BrandNew123!',
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
+      // The account holder is told; anyone who did not do it can act.
+      expect(notices.send).toHaveBeenCalledWith(
+        expect.objectContaining({ email: EMAIL }),
+        'password_reset',
+      );
+    });
+
+    it('sends no reset notice when a new account sets its first password', async () => {
+      const token = await service.createSetupToken(EMAIL);
+      await service.resetPassword({ token, newPassword: 'FirstPass123!' });
+      expect(users.updatePassword).toHaveBeenCalledOnce();
+      expect(notices.send).not.toHaveBeenCalled();
+    });
+
+    it('lets the set-password page check a setup link without using it', async () => {
+      const token = await service.createSetupToken(EMAIL);
+      await expect(service.checkSetupToken(token)).resolves.toMatchObject({
+        email: EMAIL,
+      });
+      await service.resetPassword({ token, newPassword: 'FirstPass123!' });
+      await expect(service.checkSetupToken(token)).rejects.toThrow(/expired/);
+    });
+  });
+
+  describe('forgotPassword without email set up', () => {
+    it('says so instead of pretending a code was sent', async () => {
+      mail.isConfigured.mockReturnValue(false);
+      await expect(service.forgotPassword({ email: EMAIL })).rejects.toThrow(
+        /Email is not set up/,
+      );
+      expect(mail.send).not.toHaveBeenCalled();
     });
   });
 
@@ -187,6 +227,10 @@ describe('PasswordService', () => {
         'session-1',
       );
       expect(result).toMatchObject({ accessToken: 'a', refreshToken: 'r' });
+      expect(notices.send).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'user-1' }),
+        'password_changed',
+      );
     });
   });
 });

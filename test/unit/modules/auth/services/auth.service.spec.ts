@@ -19,6 +19,7 @@ const requestUser = (): RequestUser => ({
   permissions: [],
   branches: [],
   sessionId: 'session-1',
+  mfa: false,
 });
 
 describe('AuthService', () => {
@@ -48,6 +49,7 @@ describe('AuthService', () => {
       tokens as never,
       sessions as never,
       audit as never,
+      { createChallenge: vi.fn() } as never,
       { get: () => 'Asia/Dhaka' } as never,
     );
   });

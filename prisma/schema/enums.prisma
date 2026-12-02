@@ -1,6 +1,17 @@
 enum LoginMethod {
+  /// Password only.
   PASSWORD
+  /// Password, then a code from the authenticator app.
+  PASSWORD_TOTP
+  /// Password, then a one-time recovery code.
+  PASSWORD_RECOVERY_CODE
   PASSKEY
+}
+
+/// Where a setting applies (step 07 adds branch settings).
+enum SettingScope {
+  COMPANY
+  BRANCH
 }
 
 enum SessionEndReason {
@@ -16,6 +27,10 @@ enum SessionEndReason {
   ACCOUNT_DELETED
   /// The employee's account was set to inactive.
   ACCOUNT_DEACTIVATED
+  /// No activity for longer than the idle timeout (security settings).
+  IDLE_TIMEOUT
+  /// An administrator reset the user's two-step sign-in.
+  MFA_RESET
 }
 
 enum Gender {
@@ -51,6 +66,14 @@ enum AuditAction {
   PASSWORD_RESET_FAILED
   /// A signed-in user was refused an action (HTTP 403).
   ACCESS_DENIED
+  /// Two-step sign-in (authenticator app) turned on.
+  MFA_ENABLED
+  /// Two-step sign-in turned off by the user.
+  MFA_DISABLED
+  /// Two-step sign-in removed by an administrator (lost phone).
+  MFA_RESET
+  /// New recovery codes made; the old ones stop working.
+  MFA_RECOVERY_CODES_GENERATED
 }
 
 /// What kind of account a user is.

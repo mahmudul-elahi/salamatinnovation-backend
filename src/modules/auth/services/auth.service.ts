@@ -20,6 +20,8 @@ import type {
   TokenPairDto,
 } from '../dto/auth-response.dto.js';
 import { describeDevice } from '../utils/device-name.js';
+import type { MfaChallengeDto } from '../dto/mfa.dto.js';
+import { MfaService } from './mfa.service.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 
@@ -37,6 +39,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly mfa: MfaService,
     config: ConfigService<Env, true>,
   ) {
     this.appTimezone = config.get('APP_TIMEZONE', { infer: true });
@@ -50,7 +53,7 @@ export class AuthService {
   async login(
     { email, password }: LoginDto,
     client: ClientInfo,
-  ): Promise<AuthResponseDto> {
+  ): Promise<AuthResponseDto | MfaChallengeDto> {
     const user = await this.users.findWithPermissionsByEmail(email);
 
     const passwordValid = await compare(
@@ -88,6 +91,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    // With an authenticator app, the password is only the first step.
+    if (user!.totpEnabledAt) {
+      return this.mfa.createChallenge(user!.id);
+    }
     return this.tokens.startSession(user!, LoginMethod.PASSWORD, client);
   }
 

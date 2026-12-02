@@ -88,6 +88,8 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 
 - [ ] Document number prefixes: Laravel uses `INV-` (sale), `SLT-` (sale payment), `PP-` (purchase), `PR-` (purchase return), `SR-`/`SRT-` (sale return), `ST-` (stock transfer), `DMG-` (damage), `CT-` (cash transfer), `PMT-` (payment), `EXP-` (expense), `WTH-` (withdrawal), `ADV-`/`SADV-` (customer/supplier advance), `ORD-` (order). The frontend shows `PS-` for sales and `PAY-` for payments and adds `UP-` (unrecorded purchase), `WR-` (warranty request). Keep Laravel's prefixes (migrated records keep their numbers); add `UP-` and `WR-` as new series.
 
+- [x] Started in step 02: the `settings` table (`branchId` is `''` for company settings, never NULL, so the unique index holds), `SettingsService` with typed groups (`src/modules/settings/definitions/`), the `security` group and its routes, `SecretBox` (AES-256-GCM, `ENCRYPTION_KEY`), and the `settings:read` / `settings:write` permissions. This step adds the other groups, branch scope, and the SMTP settings that `MailService.isConfigured()` should read.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

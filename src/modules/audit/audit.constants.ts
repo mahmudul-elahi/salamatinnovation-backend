@@ -10,6 +10,8 @@ export const AuditEntity = {
   Designation: 'Designation',
   EmployeeStatus: 'EmployeeStatus',
   WorkShift: 'WorkShift',
+  /** A settings group; label is the group name, e.g. "security". */
+  Setting: 'Setting',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */
   User: 'User',
   /** An HTTP request that was refused (ACCESS_DENIED); label "METHOD /path". */

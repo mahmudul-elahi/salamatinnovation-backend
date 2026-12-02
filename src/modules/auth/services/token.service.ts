@@ -1,11 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
-import {
-  AuditAction,
-  type LoginMethod,
-  SessionEndReason,
-} from '@prisma/client';
+import { AuditAction, LoginMethod, SessionEndReason } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
 import type { Env } from '../../../config/env.schema.js';
@@ -31,8 +27,17 @@ export interface AccessTokenPayload {
   tv: number;
   /** Login session id; ending the session revokes the token. */
   sid: string;
+  /**
+   * The session passed two-step sign-in (password + authenticator code or
+   * recovery code, or a passkey). Missing in tokens issued before it existed.
+   */
+  mfa?: boolean;
   type: 'access';
 }
+
+/** Whether a sign-in method counts as two-step. */
+export const isMultiFactor = (method: LoginMethod): boolean =>
+  method !== LoginMethod.PASSWORD;
 
 export interface RefreshTokenPayload {
   sub: string;
@@ -93,6 +98,7 @@ export class TokenService {
     const { tokens, jti, expiresAt } = await this.signTokenPair(
       user,
       sessionId,
+      isMultiFactor(loginMethod),
     );
     await this.sessions.create({
       id: sessionId,
@@ -126,7 +132,8 @@ export class TokenService {
     user: UserWithPermissions,
     sessionId: string,
   ): Promise<AuthResponseDto> {
-    const tokens = await this.issueForSession(user, sessionId);
+    const method = await this.sessions.loginMethodOf(sessionId);
+    const tokens = await this.issueForSession(user, sessionId, method);
     return this.withUser(tokens, user);
   }
 
@@ -147,14 +154,15 @@ export class TokenService {
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
 
-    const session = await this.sessions.findActive(payload.sid, payload.sub);
-    if (!session) {
+    // The same check as every request, idle timeout included.
+    if (!(await this.sessions.isActive(payload.sid, payload.sub))) {
       throw new UnauthorizedException(
         'This session has been signed out. Please log in again.',
       );
     }
 
-    return this.issueForSession(user, payload.sid);
+    const method = await this.sessions.loginMethodOf(payload.sid);
+    return this.issueForSession(user, payload.sid, method);
   }
 
   /**
@@ -205,10 +213,12 @@ export class TokenService {
   private async issueForSession(
     user: TokenUser,
     sessionId: string,
+    method: LoginMethod,
   ): Promise<TokenPairDto> {
     const { tokens, jti, expiresAt } = await this.signTokenPair(
       user,
       sessionId,
+      isMultiFactor(method),
     );
     await this.storeRefreshToken(jti, user.id, expiresAt);
     await this.sessions.extend(sessionId, expiresAt);
@@ -218,12 +228,14 @@ export class TokenService {
   private async signTokenPair(
     user: TokenUser,
     sessionId: string,
+    mfa: boolean,
   ): Promise<{ tokens: TokenPairDto; jti: string; expiresAt: Date }> {
     const accessPayload: AccessTokenPayload = {
       sub: user.id,
       email: user.email,
       tv: user.tokenVersion,
       sid: sessionId,
+      mfa,
       type: 'access',
     };
     const jti = randomUUID();

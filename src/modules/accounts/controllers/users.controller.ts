@@ -139,6 +139,26 @@ export class UsersController {
     await this.accounts.resendInvite(actor, scope, id);
   }
 
+  @Post(':id/mfa/reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions('users:write')
+  @ApiOperation({
+    summary: "Reset someone's two-step sign-in",
+    description: `For a lost phone and lost recovery codes: removes their authenticator app and signs them out everywhere; they are emailed, and set it up again after signing in. Works for employees too. Not for your own account. ${SCOPE_NOTE}`,
+  })
+  @ApiParam({ name: 'id', description: 'Account (user) ID' })
+  @ApiNoContentResponse()
+  @ApiBadRequestResponse({
+    description: 'Your own account, or one without two-step sign-in.',
+  })
+  async resetMfa(
+    @CurrentUser() actor: RequestUser,
+    @CurrentBranch() scope: BranchScope,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.accounts.resetMfa(actor, scope, id);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('users:delete')

@@ -1,0 +1,24 @@
+// Settings: typed groups of values (company-wide now; branch overrides come
+// with step 07). Each group's keys, types and defaults are a Zod schema in
+// src/modules/settings/definitions; a missing row means the default.
+
+/// One setting value. Secret values are encrypted with SecretBox and never
+/// returned.
+model Setting {
+  id        String       @id @default(uuid())
+  scope     SettingScope @default(COMPANY)
+  /// The branch for BRANCH scope; empty for COMPANY. Never NULL, because
+  /// PostgreSQL's unique index treats NULLs as different values and would
+  /// let a company setting be stored twice.
+  branchId  String       @default("")
+  /// e.g. "security", "company", "email".
+  group     String
+  key       String
+  value     Json
+  isSecret  Boolean      @default(false)
+  updatedBy String?
+  updatedAt DateTime     @updatedAt
+
+  @@unique([scope, branchId, group, key])
+  @@map("settings")
+}

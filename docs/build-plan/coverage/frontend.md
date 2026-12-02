@@ -28,7 +28,7 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 | `general/settings/store-financials` | Shops, online stores, payment methods | 04, 07 | Mock |
 | `general/settings/hr-attendance` | Payrun period and type, overtime, leave year, leave eligibility, punch tolerance, availability %, geolocation provider and keys | 07, 22–24 | Mock |
 | `general/settings/shipping` | Delivery charge per district / area / thana | 28 | Mock |
-| `general/settings/security` | Enforce 2FA for everyone, session timeout | 02 | Mock, **New** |
+| `general/settings/security` | Enforce 2FA for everyone, session timeout | 02 | Mock, **New**. API built (`/api/settings/security`, `/api/auth/mfa/*`); not wired yet |
 | `general/settings/notifications` | Email and SMS gateway keys, notification toggles | 07, 10 | Mock. The SMS gateway is **New** |
 | `general/media` | Folders, upload, delete, **locked folders opened with a PIN** | 08 | Mock. Locked folders are **New** |
 | `general/integrations/*` (chat channels, sales channels, logistics, accounting, developer API) | Connection status, credentials, API keys, outgoing webhooks | **31** | Mock, **New** |

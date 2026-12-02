@@ -11,6 +11,7 @@ import {
 import {
   ApiBearerAuth,
   ApiNotFoundResponse,
+  ApiServiceUnavailableResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -20,6 +21,7 @@ import { Public } from '../../../common/decorators/public.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import { AUTH_THROTTLE } from '../auth.constants.js';
+import { AllowWithoutMfa } from '../decorators/allow-without-mfa.decorator.js';
 import { PasswordService } from '../services/password.service.js';
 import {
   ChangePasswordDto,
@@ -50,6 +52,9 @@ export class PasswordController {
       'Sends a 6-digit OTP valid for 10 minutes to the email, if it is registered.',
   })
   @ApiOkResponse({ type: OtpRequestedDto })
+  @ApiServiceUnavailableResponse({
+    description: 'Email is not set up, so no code can be sent.',
+  })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.passwordService.forgotPassword(dto);
   }
@@ -97,6 +102,7 @@ export class PasswordController {
   }
 
   @Throttle(AUTH_THROTTLE)
+  @AllowWithoutMfa()
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()

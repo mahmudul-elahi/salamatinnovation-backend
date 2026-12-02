@@ -20,6 +20,7 @@ import {
 } from '../../../common/pagination/paginated-result.interface.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { MfaService } from '../../auth/services/mfa.service.js';
 import { SessionService } from '../../auth/services/session.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
@@ -87,6 +88,7 @@ export class AccountsService {
     private readonly accounts: AccountRulesService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly mfa: MfaService,
   ) {}
 
   async list(
@@ -403,6 +405,25 @@ export class AccountsService {
       await this.users.invalidateAuthCache(...changing.map((r) => r.id));
     }
     return { updated: changing.length };
+  }
+
+  /**
+   * Removes someone's authenticator app when they lost their phone and
+   * recovery codes, and signs them out everywhere; they set it up again at
+   * their next sign-in. Not for your own account: turn it off yourself.
+   */
+  async resetMfa(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    id: string,
+  ): Promise<void> {
+    if (id === actor.id) {
+      throw new BadRequestException(
+        'Turn off your own two-step sign-in with POST /auth/mfa/totp/disable.',
+      );
+    }
+    const account = await this.loadManageable(actor, scope, id);
+    await this.mfa.resetFor(account);
   }
 
   /** An account the request can see (never the super admin); 404 otherwise. */

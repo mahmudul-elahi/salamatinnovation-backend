@@ -14,16 +14,34 @@ const CLIENT = { ipAddress: '203.0.113.7', userAgent: 'test-agent' };
 
 /** In-memory SessionService: just enough state for the token flows. */
 function fakeSessions() {
-  const active = new Map<string, { userId: string; expiresAt: Date }>();
+  const active = new Map<
+    string,
+    { userId: string; expiresAt: Date; loginMethod: LoginMethod }
+  >();
   return {
     active,
     create: vi.fn(
-      async (s: { id: string; userId: string; expiresAt: Date }) => {
-        active.set(s.id, { userId: s.userId, expiresAt: s.expiresAt });
+      async (s: {
+        id: string;
+        userId: string;
+        expiresAt: Date;
+        loginMethod: LoginMethod;
+      }) => {
+        active.set(s.id, {
+          userId: s.userId,
+          expiresAt: s.expiresAt,
+          loginMethod: s.loginMethod,
+        });
       },
     ),
     findActive: vi.fn(async (id: string, userId: string) =>
       active.get(id)?.userId === userId ? { id } : null,
+    ),
+    isActive: vi.fn(
+      async (id: string, userId: string) => active.get(id)?.userId === userId,
+    ),
+    loginMethodOf: vi.fn(
+      async (id: string) => active.get(id)?.loginMethod ?? LoginMethod.PASSWORD,
     ),
     extend: vi.fn(async (id: string, expiresAt: Date) => {
       active.get(id)!.expiresAt = expiresAt;
@@ -97,6 +115,29 @@ describe('TokenService', () => {
       type: 'refresh',
       sid: access.sid,
     });
+  });
+
+  it('marks two-step sessions in the access token, also after a refresh', async () => {
+    const decode = (token: string) =>
+      jwt.verifyAsync(token, { secret: ACCESS_SECRET });
+
+    const password = await service.startSession(
+      user,
+      LoginMethod.PASSWORD,
+      CLIENT,
+    );
+    expect((await decode(password.accessToken)).mfa).toBe(false);
+
+    for (const method of [
+      LoginMethod.PASSWORD_TOTP,
+      LoginMethod.PASSWORD_RECOVERY_CODE,
+      LoginMethod.PASSKEY,
+    ]) {
+      const session = await service.startSession(user, method, CLIENT);
+      expect((await decode(session.accessToken)).mfa).toBe(true);
+      const refreshed = await service.rotateRefreshToken(session.refreshToken);
+      expect((await decode(refreshed.accessToken)).mfa).toBe(true);
+    }
   });
 
   it('audits the sign-in with its method, device and session', async () => {

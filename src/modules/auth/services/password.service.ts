@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 // @node-rs/bcrypt defaults to cost 12.
 import { compare, hash } from '@node-rs/bcrypt';
@@ -41,10 +42,25 @@ import type {
   OtpVerifiedDto,
   SetupTokenDto,
 } from '../dto/auth-response.dto.js';
+import { SecurityNoticeService } from './security-notice.service.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest();
+
+/**
+ * Set-password links (new accounts) and reset tokens share one key space;
+ * a setup token's value carries this prefix, so setting a first password
+ * sends no "your password was reset" email.
+ */
+const SETUP_PREFIX = 'setup:';
+
+/** The email a reset or setup token belongs to, and which kind it is. */
+function readToken(value: string): { email: string; isSetup: boolean } {
+  return value.startsWith(SETUP_PREFIX)
+    ? { email: value.slice(SETUP_PREFIX.length), isSetup: true }
+    : { email: value, isSetup: false };
+}
 
 @Injectable()
 export class PasswordService {
@@ -55,6 +71,7 @@ export class PasswordService {
     private readonly tokens: TokenService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly notices: SecurityNoticeService,
   ) {}
 
   /**
@@ -63,6 +80,12 @@ export class PasswordService {
    * accounts.
    */
   async forgotPassword(dto: ForgotPasswordDto): Promise<OtpRequestedDto> {
+    // Same answer for every email, so it reveals no accounts.
+    if (!this.mail.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'Email is not set up, so a reset code cannot be sent. Ask your administrator to reset your password.',
+      );
+    }
     const email = UsersService.normalizeEmail(dto.email);
     const response: OtpRequestedDto = {
       message:
@@ -189,7 +212,7 @@ export class PasswordService {
     const token = randomUUID();
     await this.redis.set(
       RedisKeys.resetToken(token),
-      UsersService.normalizeEmail(email),
+      `${SETUP_PREFIX}${UsersService.normalizeEmail(email)}`,
       PASSWORD_SETUP_TOKEN_TTL_MS,
     );
     return token;
@@ -201,8 +224,10 @@ export class PasswordService {
    * password. Returns whose account it is for.
    */
   async checkSetupToken(token: string): Promise<SetupTokenDto> {
-    const email = await this.redis.get(RedisKeys.resetToken(token));
-    const user = email ? await this.users.findByEmail(email) : null;
+    const value = await this.redis.get(RedisKeys.resetToken(token));
+    const user = value
+      ? await this.users.findByEmail(readToken(value).email)
+      : null;
     if (!UsersService.isUsable(user)) {
       throw new NotFoundException(
         'This link has expired or was already used. Ask for a new one, or use "Forgot password".',
@@ -224,13 +249,14 @@ export class PasswordService {
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<MessageResponseDto> {
-    const email = await this.redis.consume(RedisKeys.resetToken(dto.token));
-    if (!email) {
+    const value = await this.redis.consume(RedisKeys.resetToken(dto.token));
+    if (!value) {
       throw new BadRequestException(
         'Reset token has expired or is invalid. Please restart the password reset process.',
       );
     }
 
+    const { email, isSetup } = readToken(value);
     const user = await this.users.findByEmail(email);
     if (!UsersService.isUsable(user)) {
       throw new NotFoundException(
@@ -249,6 +275,9 @@ export class PasswordService {
       action: AuditAction.PASSWORD_RESET,
       actorId: user.id,
     });
+    if (!isSetup) {
+      await this.notices.send(user, 'password_reset');
+    }
 
     return {
       message:
@@ -295,6 +324,7 @@ export class PasswordService {
       entityLabel: user.email,
       action: AuditAction.PASSWORD_CHANGED,
     });
+    await this.notices.send(user, 'password_changed');
     const {
       accessToken,
       refreshToken,

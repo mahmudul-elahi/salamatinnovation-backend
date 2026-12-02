@@ -40,6 +40,7 @@ const userWith = (
   permissions,
   branches: branchIds.map((id) => ({ id, code: id.slice(0, 3), name: id })),
   sessionId: 's',
+  mfa: false,
 });
 
 function setup(activeBranches: string[] = [B1, B2, OTHER]) {

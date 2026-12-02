@@ -31,7 +31,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | # | Step | Status | Depends on |
 |---|---|---|---|
 | 01 | [Project foundation](01-foundation.md) | ✅ Done (follow-ups done 2026-12-02) | — |
-| 02 | [Authentication](02-authentication.md) | ✅ Done (gaps listed) | 01 |
+| 02 | [Authentication](02-authentication.md) | ✅ Done (completed 2026-12-02) | 01 |
 | 03 | [Roles, permissions, audit log](03-roles-permissions-audit.md) | ✅ Done (gaps listed) | 02 |
 | 04 | [Branches (Laravel shops, warehouses, online stores)](04-branches.md) | ✅ Done (gaps listed) | 03 |
 | 05 | [Employees and HR setup](05-employees.md) | ✅ Done (gaps listed) | 04 |
