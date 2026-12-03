@@ -69,8 +69,7 @@ const ADDRESS_KEYS = {
 
 /**
  * The parts of an employee's record beyond the main profile: personal
- * details, addresses, emergency contacts and documents (Laravel
- * employees/{id}/profile, contacts, contacts/address and documents).
+ * details, addresses, emergency contacts and documents.
  * Reads need the employee to be visible (branch scope); writes need them to
  * be manageable (no escalation). Every change is in the employee's audit
  * history.
@@ -329,8 +328,8 @@ export class EmployeeDetailsService {
   }
 
   /**
-   * Stores every file under one document name (Laravel's upload took a name
-   * and several files). Each file is checked from its bytes first; nothing
+   * Stores every file under one document name (one upload takes a name and
+   * several files). Each file is checked from its bytes first; nothing
    * is saved if any is refused, and stored files are deleted again if
    * saving fails.
    */

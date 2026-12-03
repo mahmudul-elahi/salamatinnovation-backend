@@ -1,6 +1,6 @@
 import { fileTypeFromBuffer } from 'file-type';
 
-/** Largest employee document, as in Laravel (max:20480 KB). */
+/** Largest employee document: 20 MB. */
 export const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 /** Files in one upload. */
 export const MAX_DOCUMENT_FILES = 10;

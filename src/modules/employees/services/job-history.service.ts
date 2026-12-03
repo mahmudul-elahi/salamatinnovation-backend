@@ -83,9 +83,8 @@ const recordedBySelect = {
 } satisfies Prisma.EmployeeJobHistoryInclude;
 
 /**
- * Dated job history: department, designation, status and salary over time
- * (Laravel's employee_departments, employee_designations, employee_status
- * and employee_salaries). The current row of each type always matches the
+ * Dated job history: department, designation, status and salary over time.
+ * The current row of each type always matches the
  * Employee row, so every write that changes those fields goes through here,
  * inside the same transaction and after the Employee row is updated (which
  * locks it, so two changes to one employee never interleave).

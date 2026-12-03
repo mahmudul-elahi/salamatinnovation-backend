@@ -16,7 +16,7 @@ import type { TimeZoneDto, UpdateOwnProfileDto } from '../dto/profile.dto.js';
 import { AccountRulesService } from './account-rules.service.js';
 
 /**
- * The signed-in person's own profile (Laravel profile, profile/timezone):
+ * The signed-in person's own profile:
  * name, email, phone, title and time zone. Needs no permission; works for
  * every account, the super admin included.
  */

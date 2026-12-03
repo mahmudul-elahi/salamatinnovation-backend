@@ -36,7 +36,11 @@ export class BranchesController {
 
   @Get()
   @RequirePermissions('branches:read')
-  @ApiOperation({ summary: 'List branches, active and inactive' })
+  @ApiOperation({
+    summary: 'List shops, warehouses and online stores',
+    description:
+      'Active and inactive, by code. Filter with `type` (STORE, WAREHOUSE, ONLINE) and `isActive`; search matches name, code and slug.',
+  })
   @ApiOkResponse({ type: BranchListDto })
   list(@Query() query: BranchListQueryDto) {
     return this.branches.list(query);
@@ -54,9 +58,13 @@ export class BranchesController {
 
   @Post()
   @RequirePermissions('branches:write')
-  @ApiOperation({ summary: 'Create a branch' })
+  @ApiOperation({
+    summary: 'Create a shop, warehouse or online store',
+    description:
+      '`type` defaults to STORE; `slug` defaults to the code in lower case.',
+  })
   @ApiCreatedResponse({ type: BranchDto })
-  @ApiConflictResponse({ description: 'The code is already in use.' })
+  @ApiConflictResponse({ description: 'The code or slug is already in use.' })
   create(@Body() dto: CreateBranchDto) {
     return this.branches.create(dto);
   }

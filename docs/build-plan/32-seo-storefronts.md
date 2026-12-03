@@ -14,7 +14,7 @@ Everything the storefronts need to be found: per-storefront site settings and sh
 - **Price ranges** (shared by both storefronts; page `/admin/ecommerce/seo/price-ranges`): `label`, `minPrice`, `maxPrice` (null = and above), `status`, and a live product count; the screen warns about overlaps and gaps.
 
 ## Decide first
-- How a storefront is identified: step 04 gap (online-store branch with a `slug`). This step keys everything by that storefront id.
+- A storefront is an `ONLINE` branch with a unique `slug` (`salamat`, `tekzo`), built in step 04. This step keys everything by that branch.
 - Product SEO from step 13 moves here (one `SeoMeta` table for every kind of record), so there is one place to edit meta tags.
 
 ## NestJS design

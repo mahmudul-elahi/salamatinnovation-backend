@@ -35,12 +35,12 @@ Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in 
 
 | | Method | Laravel URI | Laravel action | NestJS |
 |---|---|---|---|---|
-| ⬜ | GET | `/api/admin/landlord/setting/ecommerces` | `EcommerceController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/ecommerces` | `EcommerceController@store` |  |
-| ⬜ | PATCH | `/api/admin/landlord/setting/ecommerces/change-status/{ecommerce}` | `EcommerceController@updateStatus` |  |
-| ⬜ | DELETE | `/api/admin/landlord/setting/ecommerces/{ecommerce}` | `EcommerceController@destroy` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/ecommerces/{ecommerce}` | `EcommerceController@show` |  |
-| ⬜ | PUT\|PATCH | `/api/admin/landlord/setting/ecommerces/{ecommerce}` | `EcommerceController@update` |  |
+| ✅ | GET | `/api/admin/landlord/setting/ecommerces` | `EcommerceController@index` | GET /api/branches?type=ONLINE |
+| ✅ | POST | `/api/admin/landlord/setting/ecommerces` | `EcommerceController@store` | POST /api/branches (type ONLINE) |
+| ✅ | PATCH | `/api/admin/landlord/setting/ecommerces/change-status/{ecommerce}` | `EcommerceController@updateStatus` | PATCH /api/branches/:id { isActive } |
+| ✅ | DELETE | `/api/admin/landlord/setting/ecommerces/{ecommerce}` | `EcommerceController@destroy` | replaced by deactivating (PATCH { isActive: false }) |
+| ✅ | GET | `/api/admin/landlord/setting/ecommerces/{ecommerce}` | `EcommerceController@show` | GET /api/branches/:id |
+| ✅ | PUT\|PATCH | `/api/admin/landlord/setting/ecommerces/{ecommerce}` | `EcommerceController@update` | PATCH /api/branches/:id |
 | ✅ | GET | `/api/admin/landlord/setting/shops` | `ShopController@index` | /api/branches |
 | ✅ | POST | `/api/admin/landlord/setting/shops` | `ShopController@store` | /api/branches |
 | ✅ | PATCH | `/api/admin/landlord/setting/shops/change-status/{shop}` | `ShopController@updateStatus` | /api/branches |

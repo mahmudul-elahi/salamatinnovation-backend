@@ -32,14 +32,17 @@ export class BranchesService {
 
   async list(query: BranchListQueryDto): Promise<PaginatedResult<Branch>> {
     const search = query.search?.trim();
-    const where: Prisma.BranchWhereInput = search
-      ? {
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { code: { contains: search, mode: 'insensitive' } },
-          ],
-        }
-      : {};
+    const where: Prisma.BranchWhereInput = {
+      type: query.type,
+      isActive: query.isActive,
+      ...(search && {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { code: { contains: search, mode: 'insensitive' } },
+          { slug: { contains: search.toLowerCase() } },
+        ],
+      }),
+    };
 
     const [items, total] = await Promise.all([
       this.prisma.branch.findMany({
@@ -66,7 +69,18 @@ export class BranchesService {
 
   async create(dto: CreateBranchDto): Promise<Branch> {
     const branch = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.branch.create({ data: dto });
+      const created = await tx.branch.create({
+        data: {
+          code: dto.code,
+          type: dto.type,
+          slug: dto.slug ?? dto.code.toLowerCase(),
+          name: dto.name,
+          address: dto.address,
+          phone: dto.phone,
+          email: dto.email,
+          timezone: dto.timezone,
+        },
+      });
       await this.audit.record(
         {
           entityType: AuditEntity.Branch,
@@ -138,6 +152,8 @@ const branchLabel = (branch: Branch) => `${branch.code} ${branch.name}`;
 function branchSnapshot(branch: Branch): AuditSnapshot {
   return {
     code: branch.code,
+    type: branch.type,
+    slug: branch.slug,
     name: branch.name,
     address: branch.address,
     phone: branch.phone,

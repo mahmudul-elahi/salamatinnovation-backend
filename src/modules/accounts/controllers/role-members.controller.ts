@@ -42,7 +42,7 @@ export class RoleMembersController {
   @ApiOperation({
     summary: 'Accounts that could be given this role',
     description:
-      "For the picker of POST /roles/:id/members (Laravel role-without-users): active accounts in your branches that have another role, by name; never yourself or the super admin. Search matches name, email and phone. List a role's current members with GET /users?roleId=.",
+      "For the picker of POST /roles/:id/members: active accounts in your branches that have another role, by name; never yourself or the super admin. Search matches name, email and phone. List a role's current members with GET /users?roleId=.",
   })
   @ApiParam({ name: 'id', description: 'Role ID' })
   @ApiOkResponse({ type: UserAccountListDto })

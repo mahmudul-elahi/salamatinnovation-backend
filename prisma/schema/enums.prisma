@@ -98,3 +98,13 @@ enum JobHistoryType {
   STATUS
   SALARY
 }
+
+/// What kind of place a branch is.
+enum BranchType {
+  /// A shop with a counter (POS).
+  STORE
+  /// Holds stock; sells nothing itself.
+  WAREHOUSE
+  /// An online store (storefront website), e.g. Salamat or Tekzo.
+  ONLINE
+}

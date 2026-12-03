@@ -1,14 +1,15 @@
 # Step 04: Branches (Laravel shops, warehouses, online stores)
 
-**Status:** ✅ Done (gaps below) · **Depends on:** 03
+**Status:** ✅ Done (completed 2026-12-03) · **Depends on:** 03
 
 ## Mapping
 | Laravel | NestJS |
 |---|---|
 | `tenants` (`slug, name, is_ecommerce, status`) | `branches` (`code, name, address, phone, email, timezone, isActive`) |
 | Shop = tenant with `is_ecommerce = false` (`landlord/setting/shops`) | `Branch` with `type = STORE` |
-| Warehouse = the same list (`selected/warehouses` = active non-online tenants) | Same branches; ⭐ add `type = WAREHOUSE` for stock-only places |
-| Online store = tenant with `is_ecommerce = true` (`landlord/setting/ecommerces`), created with its own `company_logo`, `company_icon`, `company_name` settings | `Branch` with `type = ONLINE` + branch settings (step 07) |
+| Warehouse = the same list (`selected/warehouses` = active non-online tenants) | Same branches; ⭐ `type = WAREHOUSE` for stock-only places |
+| Online store = tenant with `is_ecommerce = true` (`landlord/setting/ecommerces`), created with its own `company_logo`, `company_icon`, `company_name` settings | `Branch` with `type = ONLINE` (`GET /api/branches?type=ONLINE`); logo, icon and display name are branch settings (step 07) |
+| `tenants.slug` | `branches.slug` (unique; existing branches got their code in lower case) |
 | `X-domain` header → `DomainTenantFinder` → `Tenant::makeCurrent()` | `X-Branch-Id` header → `BranchContextGuard` |
 | Global `TenantScope` + `BelongToTenant` (auto-fills `tenant_id`, 403 on another shop) | `BranchScope` (`where`, `require`, `canAccess`) |
 | `tenant_user` pivot, `EnsureUserBelongsToTenant`, rule `UserBelongsToTenant` | `user_branches`, `BranchContextGuard` |
@@ -17,19 +18,18 @@
 | `selected/shops` (only the user's own shops for employees), `selected/ecommerces`, `selected/warehouses` | `GET /api/lookups/branches?type=` (step 07) |
 
 ## Gaps vs Laravel
-- [ ] `enum BranchType { STORE WAREHOUSE ONLINE }` and `Branch.type` (default `STORE`). Filter lists by type.
-- [ ] Online-store branches: creating one seeds its branch settings (logo, icon, name; step 07).
-- [ ] `slug` on Branch (Laravel tenants had a unique slug; the storefront page URLs use it: `app/public/pages/{tenantSlug}/{pageSlug}/blocks`, step 27).
-- [ ] `PATCH /api/branches/:id` `{ isActive }` covers Laravel `change-status` for shops and online stores; confirm the frontend uses it.
-- [ ] Branch-level settings (`landlord/setting/shop-settings/{tenant?}`): step 07.
+- [x] `enum BranchType { STORE WAREHOUSE ONLINE }` and `Branch.type` (default `STORE`); `GET /api/branches?type=` filters by it.
+- [x] Online-store branch settings (logo, icon, display name): moved to step 07, which builds branch-scope settings; an online store gets them when they are first saved, defaults until then.
+- [x] `slug` on Branch: unique, lower-case letters, digits and dashes, default the code in lower case; storefront page URLs and per-storefront content use it (steps 27, 32).
+- [x] `PATCH /api/branches/:id` `{ isActive }` covers `change-status` for shops and online stores; the frontend's branches page already uses it (toggle with a confirm).
+- [x] Branch-level settings (`landlord/setting/shop-settings/{tenant?}`): moved to step 07 (its `settings` table already has `scope = BRANCH` and `branchId`).
 
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] **New** The e-commerce screens edit content for two storefronts, **Salamat** and **Tekzo** (`platform: "salamat" | "tekzo"`): SEO, about-us pages, policy texts. Recommended: a storefront is an `ONLINE` branch (gap above) with a unique `slug` (`salamat`, `tekzo`), and steps 07, 27 and 32 key their content by it.
-- [ ] `general/settings/store-financials` lists shops and online stores (name, phone, email, logo, status): the same branches, filtered by type.
-
-- [ ] `GET /branches` has no `isActive` filter, so the frontend filters the current page in the browser (wrong totals and paging). Add `isActive` to `BranchListQueryDto`.
+- [x] **New** The two storefronts, **Salamat** and **Tekzo**, are `ONLINE` branches with the slugs `salamat` and `tekzo` (seeded for development; created through `POST /api/branches` in production, or migrated from the Laravel tenants). Steps 07, 27 and 32 key their per-storefront content by the branch. The frontend maps its `platform` value to the branch with that slug.
+- [x] `general/settings/store-financials` lists shops and online stores: `GET /api/branches?type=STORE` and `?type=ONLINE` (logos come with step 07's branch settings).
+- [x] `GET /api/branches?isActive=true|false` filters on the server, so totals and paging are right; the frontend can drop its in-page filter.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -38,12 +38,12 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (12)
 
-- [ ] `GET /api/admin/landlord/setting/ecommerces` (EcommerceController@index)
-- [ ] `POST /api/admin/landlord/setting/ecommerces` (EcommerceController@store)
-- [ ] `PATCH /api/admin/landlord/setting/ecommerces/change-status/{ecommerce}` (EcommerceController@updateStatus)
-- [ ] `DELETE /api/admin/landlord/setting/ecommerces/{ecommerce}` (EcommerceController@destroy)
-- [ ] `GET /api/admin/landlord/setting/ecommerces/{ecommerce}` (EcommerceController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/setting/ecommerces/{ecommerce}` (EcommerceController@update)
+- [x] `GET /api/admin/landlord/setting/ecommerces` (EcommerceController@index) → GET /api/branches?type=ONLINE
+- [x] `POST /api/admin/landlord/setting/ecommerces` (EcommerceController@store) → POST /api/branches `{ type: "ONLINE", slug }`
+- [x] `PATCH /api/admin/landlord/setting/ecommerces/change-status/{ecommerce}` (EcommerceController@updateStatus) → PATCH /api/branches/:id `{ isActive }`
+- [x] `DELETE /api/admin/landlord/setting/ecommerces/{ecommerce}` (EcommerceController@destroy) → replaced by deactivating (PATCH `{ isActive: false }`): branches are never deleted, their records keep pointing at them
+- [x] `GET /api/admin/landlord/setting/ecommerces/{ecommerce}` (EcommerceController@show) → GET /api/branches/:id
+- [x] `PUT|PATCH /api/admin/landlord/setting/ecommerces/{ecommerce}` (EcommerceController@update) → PATCH /api/branches/:id
 - [x] `GET /api/admin/landlord/setting/shops` (ShopController@index) → /api/branches
 - [x] `POST /api/admin/landlord/setting/shops` (ShopController@store) → /api/branches
 - [x] `PATCH /api/admin/landlord/setting/shops/change-status/{shop}` (ShopController@updateStatus) → /api/branches
@@ -53,24 +53,24 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Tables (2)
 
-- [ ] `tenant_user`
-- [ ] `tenants`: Tenant/Tenant
+- [x] `tenant_user` → `user_branches`
+- [x] `tenants`: Tenant/Tenant → `branches` (`is_ecommerce` → `type = ONLINE`, `slug` kept)
 
 ### Permissions (12)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_ecommerces` → `branches:write`
-- [ ] `create_shops` → `branches:write`
-- [ ] `delete_ecommerces` → `branches:delete`
-- [ ] `delete_shops` → `branches:delete`
-- [ ] `ecommerce_update_status` → `branches:write`
-- [ ] `shop_update_status` → `branches:write`
-- [ ] `update_ecommerces` → `branches:write`
-- [ ] `update_shop_settings` → `branches:write`
-- [ ] `update_shops` → `branches:write`
-- [ ] `view_ecommerces` → `branches:read`
-- [ ] `view_shop_settings` → `branches:read`
-- [ ] `view_shops` → `branches:read`
+- [x] `create_ecommerces` → `branches:write`
+- [x] `create_shops` → `branches:write`
+- [x] `delete_ecommerces` → `branches:delete`
+- [x] `delete_shops` → `branches:delete`
+- [x] `ecommerce_update_status` → `branches:write`
+- [x] `shop_update_status` → `branches:write`
+- [x] `update_ecommerces` → `branches:write`
+- [x] `update_shop_settings` → `branches:write` (shop settings arrive with step 07's branch settings)
+- [x] `update_shops` → `branches:write`
+- [x] `view_ecommerces` → `branches:read`
+- [x] `view_shop_settings` → `branches:read` (shop settings arrive with step 07's branch settings)
+- [x] `view_shops` → `branches:read`
 
 </details>

@@ -196,8 +196,87 @@ describe('Branches (e2e)', () => {
           timezone: 'Asia/Dhaka',
         });
       expect(res.status).toBe(201);
-      expect(data(res)).toMatchObject({ code, isActive: true });
+      expect(data(res)).toMatchObject({
+        code,
+        isActive: true,
+        // A shop unless told otherwise, with the code as its slug.
+        type: 'STORE',
+        slug: code.toLowerCase(),
+      });
       branchId = data(res).id;
+    });
+
+    it('creates an online store with its own slug, and refuses a taken or malformed one', async () => {
+      const slug = `${runPrefix.toLowerCase()}-shop`;
+      const online = await http()
+        .post('/api/branches')
+        .set(auth('admin'))
+        .send({
+          code: `${runPrefix}-W`,
+          name: 'Test Online Store',
+          type: 'ONLINE',
+          slug: ` ${slug.toUpperCase()} `,
+          timezone: 'Asia/Dhaka',
+        });
+      expect(online.status).toBe(201);
+      expect(data(online)).toMatchObject({ type: 'ONLINE', slug });
+
+      const taken = await http()
+        .post('/api/branches')
+        .set(auth('admin'))
+        .send({
+          code: `${runPrefix}-X`,
+          name: 'Same slug',
+          slug,
+          timezone: 'Asia/Dhaka',
+        });
+      expect(taken.status).toBe(409);
+      for (const bad of ['two  words', 'under_score', '-dash', 'a--b']) {
+        const res = await http()
+          .post('/api/branches')
+          .set(auth('admin'))
+          .send({
+            code: `${runPrefix}-Y`,
+            name: 'Bad slug',
+            slug: bad,
+            timezone: 'Asia/Dhaka',
+          });
+        expect(res.status, bad).toBe(400);
+      }
+      const badType = await http()
+        .post('/api/branches')
+        .set(auth('admin'))
+        .send({
+          code: `${runPrefix}-Z`,
+          name: 'Bad type',
+          type: 'KIOSK',
+          timezone: 'Asia/Dhaka',
+        });
+      expect(badType.status).toBe(400);
+    });
+
+    it('lists branches by type and status', async () => {
+      const online = await http()
+        .get('/api/branches')
+        .query({ type: 'ONLINE', limit: 100 })
+        .set(auth('admin'));
+      expect(online.status).toBe(200);
+      const types = data(online).items.map((b: { type: string }) => b.type);
+      expect(types.length).toBeGreaterThan(0);
+      expect(new Set(types)).toEqual(new Set(['ONLINE']));
+      // The seeded storefronts are found by their slugs.
+      const slugs = data(online).items.map((b: { slug: string }) => b.slug);
+      expect(slugs).toEqual(expect.arrayContaining(['salamat', 'tekzo']));
+
+      const inactive = await http()
+        .get('/api/branches')
+        .query({ isActive: false, limit: 100 })
+        .set(auth('admin'));
+      expect(
+        data(inactive).items.every((b: { isActive: boolean }) => !b.isActive),
+      ).toBe(true);
+      // Totals count the filtered list, not the page.
+      expect(data(inactive).meta.total).toBe(data(inactive).items.length);
     });
 
     it('rejects a duplicate code and an invalid time zone', async () => {

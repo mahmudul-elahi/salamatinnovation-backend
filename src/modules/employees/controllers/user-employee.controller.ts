@@ -17,7 +17,7 @@ import { CurrentBranch } from '../../branches/decorators/current-branch.decorato
 import { EmployeeDto, MakeEmployeeDto } from '../dto/employee.dto.js';
 import { EmployeesService } from '../services/employees.service.js';
 
-/** Turns an existing account into an employee (Laravel make-employee). */
+/** Turns an existing account into an employee. */
 @ApiTags('Users')
 @ApiBearerAuth()
 @Controller('users')

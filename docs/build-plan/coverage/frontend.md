@@ -22,7 +22,7 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 |---|---|---|---|
 | `general/user-roles/roles` | Roles and permissions | 03 | Live |
 | `general/user-roles/users` | Account list | 06 | Live through `/employees`. Should switch to `GET /users`, which also lists directors and accounts without an employee profile |
-| `general/branches` | Branches | 04 | Live |
+| `general/branches` | Branches | 04 | Live. Type (shop, warehouse, online store), slug and the `isActive`/`type` filters are built; the page can show and send them |
 | `general/audit-logs` | Audit log | 03 | Live. `search` is now supported; the page can send it |
 | `general/settings/general` | Company details, currency format, tax rate and number, brand colour, maintenance mode, logo/icon/banner | 07 | Mock. Formatting, tax, brand colour and maintenance mode are **New** |
 | `general/settings/store-financials` | Shops, online stores, payment methods | 04, 07 | Mock |
@@ -114,8 +114,8 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 | Purchases | one scanned unit per line | serial lines and quantity lines | 17 |
 | Printing | browser print and 3 client-side PDFs | server PDFs (dompdf), async for heavy ones | 09 |
 | Document numbers | `PS-` sales, `PAY-` payments, `UP-` unrecorded purchases | `INV-`/`SLT-` sales, `PMT-` payments; `PP-`, `PR-`, `ST-`, `DMG-`, `CT-` match | 07, 15, 17, 18 |
-| Live API gaps | branch list filtered in the browser | add `isActive` to `GET /branches` (the audit log `search` is built, step 03) | 04 |
+| Live API gaps | none left: `GET /branches` filters by `isActive` and `type` (step 04), the audit log has `search` (step 03) | the frontend can drop its in-page filters | 03, 04 |
 
 ## Two storefronts
 
-The e-commerce screens edit content for two storefronts, **Salamat** and **Tekzo** (`platform: "salamat" | "tekzo"`): SEO, about-us pages and policy texts. Laravel modelled online stores as tenants. Step 04 decides how the API identifies a storefront (recommended: an online-store branch with a `slug`, see its gaps), and steps 07, 27 and 32 key their content by it.
+The e-commerce screens edit content for two storefronts, **Salamat** and **Tekzo** (`platform: "salamat" | "tekzo"`): SEO, about-us pages and policy texts. Each storefront is an `ONLINE` branch with that `slug` (built in step 04; `GET /api/branches?type=ONLINE`), and steps 07, 27 and 32 key their per-storefront content by it.

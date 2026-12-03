@@ -1,7 +1,7 @@
 import { escapeHtml } from '../../../infrastructure/mail/escape-html.js';
 import type { RenderedMail } from '../../../infrastructure/mail/mail.constants.js';
 
-/** Security changes a person is told about by email (Laravel PasswordChangeConfirmationMail). */
+/** Security changes a person is told about by email. */
 export type SecurityNoticeKind =
   | 'password_changed'
   | 'password_reset'

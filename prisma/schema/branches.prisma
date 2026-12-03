@@ -1,13 +1,19 @@
-// Branches (store locations) of the company, and which users work in which.
+// Branches of the company (shops, warehouses and online stores), and which
+// users work in which.
 // Branch-scoped models (inventory, sales, cash drawers) carry an indexed
 // `branchId` that references Branch.
 
-/// A store location. Branches are deactivated, never deleted, because
-/// branch-scoped records keep referencing them.
+/// A shop, warehouse or online store. Branches are deactivated, never
+/// deleted, because branch-scoped records keep referencing them.
 model Branch {
   id        String       @id @default(uuid())
   /// Short unique code shown on receipts and reports, e.g. "GUL-01".
   code      String       @unique
+  /// What kind of place it is; lists filter by it.
+  type      BranchType   @default(STORE)
+  /// Unique name in URLs, e.g. "tekzo": public storefront pages and the
+  /// content kept per online store (SEO, policies, about page) use it.
+  slug      String       @unique
   name      String
   address   String?
   phone     String?
@@ -20,6 +26,7 @@ model Branch {
   updatedAt DateTime     @updatedAt
 
   @@index([isActive])
+  @@index([type, isActive])
   @@map("branches")
 }
 

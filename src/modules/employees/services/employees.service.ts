@@ -523,7 +523,7 @@ export class EmployeesService {
   /**
    * Gives an existing account (a director, or an account invited without a
    * profile) an employee profile, with its job history from the joining
-   * date (Laravel "make employee").
+   * date.
    */
   async makeEmployee(
     actor: AuthenticatedUser,
@@ -607,7 +607,7 @@ export class EmployeesService {
    * Records a change of department, designation, status or salary from a
    * date (default today), and makes it the current value. The change may be
    * back-dated, down to the start of the current value; on that very day it
-   * corrects the current value instead (Laravel "update job history").
+   * corrects the current value instead.
    */
   async changeJob(
     actor: AuthenticatedUser,

@@ -74,7 +74,7 @@ const KIND_LABELS: Record<UserKind, string> = {
 };
 
 /**
- * Sign-in accounts as a whole (Laravel landlord/users): every account can
+ * Sign-in accounts as a whole: every account can
  * be listed, and those without an employee profile (directors, and staff
  * not yet made employees) are created, edited, deleted and restored here.
  * Accounts with an employee profile are managed through /employees; here
@@ -135,7 +135,7 @@ export class AccountsService {
 
   /**
    * Creates an account without an employee profile and, if it is active,
-   * emails a link to set the password (Laravel users store + user-invite).
+   * emails a link to set the password.
    * Nobody can sign in to it until then.
    */
   async create(
@@ -344,7 +344,7 @@ export class AccountsService {
 
   /**
    * Gives every listed account the role in place of its current one
-   * (Laravel attach-user-role). All or nothing: 404 if any account is not
+   * All or nothing: 404 if any account is not
    * in your branches, 403 if any is above you or is yourself.
    */
   async assignRole(
@@ -409,7 +409,7 @@ export class AccountsService {
   }
 
   /**
-   * Accounts that could be given this role (Laravel role-without-users, the
+   * Accounts that could be given this role (the
    * picker of POST /roles/:id/members): active accounts in the actor's
    * branches that have another role, never the actor nor the super admin.
    */

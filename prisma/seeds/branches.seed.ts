@@ -1,5 +1,21 @@
-import { PrismaClient } from '@prisma/client';
+import { type BranchType, PrismaClient } from '@prisma/client';
 
+interface BranchSeed {
+  code: string;
+  name: string;
+  type?: BranchType;
+  /** Defaults to the code in lower case. */
+  slug?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  timezone: string;
+}
+
+/**
+ * Demo shops, a warehouse, and the two online stores (Salamat and Tekzo)
+ * whose content the e-commerce screens edit, keyed by their slugs.
+ */
 export const DEMO_BRANCHES = [
   {
     code: 'GUL-01',
@@ -25,7 +41,30 @@ export const DEMO_BRANCHES = [
     email: 'chattogram@salamatinnovation.com',
     timezone: 'Asia/Dhaka',
   },
-] as const;
+  {
+    code: 'WH-01',
+    name: 'Central Warehouse',
+    type: 'WAREHOUSE',
+    address: 'Tejgaon Industrial Area, Dhaka 1208',
+    timezone: 'Asia/Dhaka',
+  },
+  {
+    code: 'SAL-WEB',
+    name: 'Salamat Online Store',
+    type: 'ONLINE',
+    slug: 'salamat',
+    email: 'online@salamatinnovation.com',
+    timezone: 'Asia/Dhaka',
+  },
+  {
+    code: 'TKZ-WEB',
+    name: 'Tekzo Online Store',
+    type: 'ONLINE',
+    slug: 'tekzo',
+    email: 'online@tekzo.com.bd',
+    timezone: 'Asia/Dhaka',
+  },
+] as const satisfies readonly BranchSeed[];
 
 export type DemoBranchCode = (typeof DEMO_BRANCHES)[number]['code'];
 export type SeededBranches = Record<DemoBranchCode, { id: string }>;
@@ -37,8 +76,10 @@ export async function seedBranches(
   console.log('[SEED] Seeding branches...');
 
   const branches = {} as SeededBranches;
-  for (const { code, ...data } of DEMO_BRANCHES) {
-    branches[code] = await prisma.branch.upsert({
+  for (const seed of DEMO_BRANCHES as readonly BranchSeed[]) {
+    const { code, ...rest } = seed;
+    const data = { ...rest, slug: seed.slug ?? code.toLowerCase() };
+    branches[code as DemoBranchCode] = await prisma.branch.upsert({
       where: { code },
       update: data,
       create: { code, ...data },
