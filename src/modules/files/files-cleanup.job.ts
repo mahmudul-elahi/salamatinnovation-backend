@@ -12,9 +12,9 @@ const BATCH = 500;
 
 /**
  * Deletes, once a day, files nothing will ever use: direct uploads never
- * confirmed, and photos, documents and public images whose record is gone
- * (replaced, deleted, or never saved). Media library files are kept until
- * someone deletes them.
+ * confirmed, and photos, documents, exports and public images whose record
+ * is gone (replaced, deleted, or never saved). Media library files are kept
+ * until someone deletes them.
  */
 @Injectable()
 export class FilesCleanupJob {
@@ -53,6 +53,8 @@ export class FilesCleanupJob {
               AND NOT EXISTS (SELECT 1 FROM "employees" e WHERE e."photoFileId" = f."id"))
           OR (f."purpose" = 'EMPLOYEE_DOCUMENT'
               AND NOT EXISTS (SELECT 1 FROM "employee_documents" d WHERE d."fileId" = f."id"))
+          OR (f."purpose" = 'EXPORT'
+              AND NOT EXISTS (SELECT 1 FROM "document_jobs" j WHERE j."fileId" = f."id"))
           OR (f."purpose" = 'PUBLIC_IMAGE'
               AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "settings" s WHERE s."value" = to_jsonb(f."id")))

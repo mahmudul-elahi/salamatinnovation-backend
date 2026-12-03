@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MailWorkerModule } from './infrastructure/mail/mail-worker.module.js';
 import { FilesWorkerModule } from './modules/files/files-worker.module.js';
+import { DocumentsWorkerModule } from './modules/documents/documents-worker.module.js';
 
 /**
  * Every BullMQ processor, so they can run apart from the HTTP API. AppModule
@@ -9,7 +10,7 @@ import { FilesWorkerModule } from './modules/files/files-worker.module.js';
  * never in the module that adds jobs to the queue.
  */
 @Module({
-  imports: [MailWorkerModule, FilesWorkerModule],
+  imports: [MailWorkerModule, FilesWorkerModule, DocumentsWorkerModule],
 })
 export class WorkersModule {}
 

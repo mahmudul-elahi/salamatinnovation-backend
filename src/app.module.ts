@@ -17,6 +17,7 @@ import { RedisModule } from './infrastructure/redis/redis.module.js';
 import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage.js';
 import { AppStorageModule } from './infrastructure/storage/app-storage.module.js';
 import { ScannerModule } from './infrastructure/scanner/scanner.module.js';
+import { DocumentsRenderingModule } from './infrastructure/documents/documents-rendering.module.js';
 import { CryptoModule } from './infrastructure/crypto/crypto.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { MfaEnrollmentGuard } from './modules/auth/guards/mfa-enrollment.guard.js';
@@ -34,6 +35,7 @@ import { LookupsModule } from './modules/lookups/lookups.module.js';
 import { PaymentMethodsModule } from './modules/payment-methods/payment-methods.module.js';
 import { PoliciesModule } from './modules/policies/policies.module.js';
 import { FilesModule } from './modules/files/files.module.js';
+import { DocumentsModule } from './modules/documents/documents.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
@@ -80,6 +82,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     RedisModule,
     AppStorageModule,
     ScannerModule,
+    DocumentsRenderingModule,
     MailModule,
 
     ThrottlerModule.forRootAsync({
@@ -134,6 +137,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     LocksModule.forRoot(),
 
     FilesModule,
+    DocumentsModule,
     UsersModule,
     AuthModule,
     AuditModule,

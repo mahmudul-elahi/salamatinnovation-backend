@@ -38,7 +38,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 06 | [User accounts, profile, employee details](06-user-accounts-employee-profile.md) | ✅ Done (completed 2026-12-03) | 05 |
 | 07 | [Settings, document numbering, payment methods, lookups](07-settings-numbering-lookups.md) | ✅ Done (completed 2026-12-03) | 04 |
 | 08 | [Files and media library](08-files-media.md) | ✅ Done (completed 2026-12-03) | 07 |
-| 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ⬜ | 08 |
+| 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ✅ Done (completed 2026-12-03) | 08 |
 | 10 | [Notifications, realtime, email templates, languages](10-notifications-realtime-templates.md) | ⬜ | 07 |
 | 11 | [Contacts and partners](11-contacts-partners.md) | ⬜ | 07, 08 |
 | 12 | [Catalog: categories, brands, attributes, products, variants, prices](12-catalog-products-prices.md) | ⬜ | 08 |
@@ -73,7 +73,7 @@ HR steps 22–24 depend only on step 05, so a second developer can build them in
 
 ## Rules every step follows
 
-These are the conventions steps 01–08 already use:
+These are the conventions steps 01–09 already use:
 
 - **Layout:** `src/modules/<feature>/{controllers,services,dto}/`. ESM, so relative imports end in `.js`.
 - **Schema:** one file per domain in `prisma/schema/<domain>.prisma`. Enums go in `enums.prisma`. Ids are `String @id @default(uuid())`. Tables use `@@map("snake_case_plural")`. Every table has `createdAt`/`updatedAt`, and models and unusual fields have `///` doc comments.
@@ -88,6 +88,7 @@ These are the conventions steps 01–08 already use:
 - **Document numbers:** `DocumentSequenceService.next(tx, DocumentType.X)`, late in the transaction that saves the document. Add new kinds to the `DocumentType` enum and `document-types.ts`.
 - **Select boxes:** register a lookup kind with `LookupRegistry` in the owning module's `onModuleInit` (see `payment-methods.lookup.ts`); the step lists which `selected/*` routes it replaces.
 - **Files:** every stored file goes through `FilesService` (a row in `files` per object) and the record keeps a `fileId` column with a foreign key; there is no generic attachment table. Use `store()` for uploads the API receives (type from the bytes, malware scan, image copies), `storeImage()` for images the app made, and `url(file)` for links (public, or signed for an hour). Add a purpose to `FilePurpose` and `file-rules.ts` for a new kind of file, and to the nightly cleanup if it can be orphaned. Logos: `PublicImagesService.store()` and `url()`. Never serve user files from another route.
+- **Documents:** a PDF, Excel or CSV a user downloads is a `DocumentKind` registered with `DocumentKindRegistry` in the owning module's `onModuleInit` (see `employees/employees-list.document.ts`). It gets Zod `params`, its own permission, `prepare()` to save the requester's reach (branches, what they may see) and `generate()`. Big ones go through `POST /api/documents` (queued); one-record documents use `DocumentJobsService.renderNow()` on the owning route. PDFs use `DocumentLayoutService` (letterhead, footer, `table()`, `formatter()` for money and dates), never their own header. Spreadsheet imports use `ExcelImportService` (Zod row schema plus `failureReport()`), and barcodes use `BarcodeService`.
 - **Background work:** BullMQ queues for jobs (the processor goes in a `<name>-worker.module.ts` imported by `src/workers.module.ts`, so it runs in the worker process), `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.
 - **Retries:** routes that create records use `@IdempotentRoute()`; routes that move money or stock (payments, sales, returns, purchases, transfers) use `@IdempotentRoute({ required: true })`.
 - **Tests:** unit specs go in `test/unit/` (mirroring `src/`). Every module gets an e2e spec. Money and stock rules get table-driven unit tests that copy the Laravel results.

@@ -1,0 +1,34 @@
+// Documents made in the background: reports, exports, bulk payslips…
+// (step 09). Small documents (one invoice) are made in the request and
+// never stored.
+
+/// One requested document. Kept until `expiresAt`, then deleted with its
+/// file by the nightly clean-up.
+model DocumentJob {
+  id            String            @id @default(uuid())
+  /// What to make, e.g. "employees.list" (registered by the owning module).
+  kind          String
+  format        DocumentFormat
+  /// What the job needs, prepared when it was requested: the filters, plus
+  /// the requester's branches and rights at that moment.
+  params        Json
+  status        DocumentJobStatus @default(QUEUED)
+  /// 0-100.
+  progress      Int               @default(0)
+  fileId        String?           @unique
+  file          File?             @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  /// Why it failed, in words for the requester.
+  error         String?
+  /// Only the requester sees and downloads it.
+  requestedById String
+  requestedBy   User              @relation(fields: [requestedById], references: [id], onDelete: Cascade)
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([requestedById, createdAt])
+  @@index([status, expiresAt])
+  @@map("document_jobs")
+}

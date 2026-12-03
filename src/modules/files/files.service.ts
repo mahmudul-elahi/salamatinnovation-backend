@@ -95,6 +95,17 @@ export interface StoreImageInput {
   uploadedById: string | null;
 }
 
+/** A document the app made (report, export): stored as given, not scanned. */
+export interface StoreGeneratedInput {
+  purpose: FilePurpose;
+  buffer: Buffer;
+  kind: FileKind;
+  mimeType: string;
+  /** Download name, extension included. */
+  originalName: string;
+  uploadedById: string | null;
+}
+
 export interface CreateUploadInput {
   purpose: FilePurpose;
   name: string;
@@ -202,7 +213,7 @@ export class FilesService {
       );
     }
     const rule = PURPOSE_RULES[file.purpose];
-    const sample = await this.read(file.key, TYPE_SAMPLE_BYTES);
+    const sample = await this.readStart(file.key, TYPE_SAMPLE_BYTES);
     const detected = await detectFileType(sample, file.originalName);
     const problem =
       stat.size !== file.size
@@ -306,6 +317,45 @@ export class FilesService {
       await this.deleteObjects(written);
       throw err;
     }
+  }
+
+  /** Stores a document the app made itself (PDF, spreadsheet). */
+  async storeGenerated(input: StoreGeneratedInput): Promise<File> {
+    const rule = PURPOSE_RULES[input.purpose];
+    const id = randomUUID();
+    const ext = GENERATED_EXTENSIONS[input.mimeType];
+    if (!ext) throw new Error(`Cannot store a generated ${input.mimeType}`);
+    const key = objectKey(rule, id, ext);
+    this.checkSize(rule, input.kind, input.buffer.length, input.originalName);
+    await this.disk.put(key, input.buffer, { contentType: input.mimeType });
+    try {
+      return await this.prisma.file.create({
+        data: {
+          id,
+          key,
+          purpose: input.purpose,
+          kind: input.kind,
+          status: FileStatus.READY,
+          mimeType: input.mimeType,
+          size: input.buffer.length,
+          originalName: cleanFileName(input.originalName, ext),
+          isPublic: rule.isPublic,
+          uploadedById: input.uploadedById,
+        },
+      });
+    } catch (err) {
+      await this.deleteObjects([key]);
+      throw err;
+    }
+  }
+
+  /** The bytes of a READY file (small files only: logos, templates). */
+  async read(id: string): Promise<{ file: File; buffer: Buffer } | null> {
+    const file = await this.prisma.file.findFirst({
+      where: { id, status: FileStatus.READY },
+    });
+    if (!file) return null;
+    return { file, buffer: await this.disk.getBuffer(file.key) };
   }
 
   /**
@@ -595,7 +645,7 @@ export class FilesService {
   }
 
   /** The first bytes of an object. */
-  private async read(key: string, bytes: number): Promise<Buffer> {
+  private async readStart(key: string, bytes: number): Promise<Buffer> {
     const { body } = await this.disk.get(key, {
       range: { start: 0, end: bytes - 1 },
     });
@@ -649,6 +699,13 @@ const EXTENSIONS: Record<string, string> = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
+};
+
+/** What the app itself writes (document jobs). */
+const GENERATED_EXTENSIONS: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/csv': 'csv',
 };
 
 function extensionOf(mimeType: string): string {

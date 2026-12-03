@@ -18,6 +18,7 @@ import { EmployeeDetailsController } from './controllers/employee-details.contro
 import { UserEmployeeController } from './controllers/user-employee.controller.js';
 import { EmployeeDetailsService } from './services/employee-details.service.js';
 import { JobHistoryService } from './services/job-history.service.js';
+import { EmployeesListDocument } from './employees-list.document.js';
 
 /**
  * Staff management: employees (sign-in account + HR profile), their
@@ -46,6 +47,7 @@ import { JobHistoryService } from './services/job-history.service.js';
     EmployeeStatusesService,
     WorkShiftsService,
     BreakTimesService,
+    EmployeesListDocument,
   ],
 })
 export class EmployeesModule {}

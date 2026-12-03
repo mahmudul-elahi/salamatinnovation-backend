@@ -167,6 +167,8 @@ enum FilePurpose {
   PUBLIC_IMAGE
   EMPLOYEE_PHOTO
   EMPLOYEE_DOCUMENT
+  /// A document the app made (report, export); see document_jobs.
+  EXPORT
 }
 
 /// What kind of content a file holds (media library filter).
@@ -187,4 +189,18 @@ enum FileStatus {
   /// The scanner found malware after it was accepted for scanning: the
   /// object is deleted; the row stays, so records pointing at it say why.
   REJECTED
+}
+
+/// File format of a document job.
+enum DocumentFormat {
+  PDF
+  XLSX
+  CSV
+}
+
+enum DocumentJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
 }

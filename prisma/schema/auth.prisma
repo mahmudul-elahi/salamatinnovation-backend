@@ -47,6 +47,7 @@ model User {
   paymentMethods     PaymentMethod[]      @relation("PaymentMethodDirector")
   filesUploaded      File[]               @relation("FileUploadedBy")
   fileFoldersCreated FileFolder[]         @relation("FileFolderCreatedBy")
+  documentJobs       DocumentJob[]
   /// Actions this user performed (AuditLog.actor).
   auditLogs          AuditLog[]
   createdAt          DateTime             @default(now())

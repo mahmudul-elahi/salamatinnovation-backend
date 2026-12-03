@@ -73,6 +73,7 @@ src/
     scanner/              malware scanner (ClamAV clamd)
     images/               image checks and resizing (sharp), public images (logos) and their upload decorator
     crypto/               SecretBox (AES-256-GCM) for secrets stored in the database
+    documents/            PdfService (pdfmake, Bangla fonts), ExcelService, ExcelImportService, BarcodeService
   modules/
     auth/                 controllers, services (auth, token, password, passkey, session), JWT strategy, mail templates, jobs
     users/                UsersService: user lookups and the auth-user cache
@@ -86,9 +87,11 @@ src/
     document-sequences/   document numbers (PS-000123…)
     lookups/              GET /lookups/:kind for select boxes, and the registry modules add kinds to
     files/                stored files (FilesService), media library, folders, public file serving, scan queue, cleanup
+    documents/            document kinds, background document jobs (PDF/Excel/CSV), shared PDF layout
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
+assets/fonts/             Noto Sans and Noto Sans Bengali for PDFs (SIL Open Font License)
 test/
   unit/                   unit specs, mirroring the src/ tree
   helpers/                shared fakes and fixtures
@@ -217,6 +220,21 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Locked folders** (and folders below them) show their files only to holders of `files:locked`.
 - A nightly job deletes uploads never confirmed and files no record uses any more, a day after they were made.
 
+## Documents: PDF, Excel, barcodes
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/documents/kinds` | signed in (lists only the kinds you may request, with a JSON Schema of their params) |
+| `POST /api/documents` `{ kind, format, params }` | the kind's own permission |
+| `GET /api/documents`, `GET /api/documents/:id`, `GET /api/documents/:id/download`, `DELETE /api/documents/:id` | the requester only (others get 404) |
+
+- **Background documents:** `POST /api/documents` queues a job on the `documents` queue and returns it as `QUEUED`. Poll `GET /api/documents/:id` for `status` and `progress`; when `DONE`, download through `/download` or the signed `url`. Files are kept 24 hours, and a person may have 5 jobs waiting at once (429 beyond that). The worker emits `document.ready` / `document.failed`.
+- **Kinds so far:** `employees.list` (pdf, xlsx, csv; the filters of `GET /api/employees`; salaries only with `salaries:read`).
+- **Adding a kind:** implement `DocumentKind` and register it in `onModuleInit`; see `docs/build-plan/09-documents-pdf-excel-barcode.md`.
+- **PDFs** are made on the server with pdfmake. Bangla text gets Noto Sans Bengali automatically. The letterhead comes from company or branch settings. Sizes: A4, A4 landscape, 80 mm receipt.
+- **Spreadsheets:** .xlsx is streamed. CSV is UTF-8 with a BOM, and cells that look like formulas are defused. Imports check headings (422 `MISSING_COLUMNS`) and return a .xlsx of failed rows with reasons.
+- **Barcodes:** Code 128, EAN-13 and QR as PNG or SVG.
+
 ## Audit log
 
 Every create, change, delete and restore in the app is recorded: roles, branches, employees (and their details and documents), accounts, departments, designations, employee statuses, work shifts, settings, policy texts and payment methods. So are security events:
@@ -262,5 +280,6 @@ Routes marked `@IdempotentRoute()` (from `@nestjs/idempotency`, records in Redis
 ## Background work
 
 - Email goes through the BullMQ `mail` queue; each feature renders its own templates.
+- Downloadable documents (PDF, Excel, CSV) go through the `documents` queue (see Documents above).
 - `APP_ROLE` decides what a process runs. `all` (default, one process does everything) suits development and a single server. In production run the API with `APP_ROLE=api` and one or more `node dist/worker.js` processes beside it, so slow jobs (mail, PDFs, payroll) never take CPU from requests and each side scales on its own. Queue processors live in `<name>-worker.module.ts` files imported by `src/workers.module.ts`, never in the module that adds the jobs.
-- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night; `files/files-cleanup.job.ts` deletes unused files.
+- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night; `files/files-cleanup.job.ts` deletes unused files; `documents/document-jobs-cleanup.job.ts` deletes expired documents every hour.

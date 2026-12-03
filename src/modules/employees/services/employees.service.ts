@@ -134,22 +134,7 @@ export class EmployeesService {
     scope: BranchScope,
     query: EmployeeListQueryDto,
   ): Promise<PaginatedResult<EmployeeDto>> {
-    const where: Prisma.EmployeeWhereInput = {
-      AND: [
-        accountState(query.deleted ? 'deleted' : 'active'),
-        listScope(scope),
-        searchFilter(query.search),
-        query.roleId ? { user: { roleId: query.roleId } } : {},
-        query.isActive !== undefined
-          ? { user: { isActive: query.isActive } }
-          : {},
-      ],
-      departmentId: query.departmentId,
-      designationId: query.designationId,
-      statusId: query.statusId,
-      workShiftId: query.workShiftId,
-      gender: query.gender,
-    };
+    const where = employeeListWhere(scope, query);
 
     const [rows, total] = await Promise.all([
       this.prisma.employee.findMany({
@@ -943,6 +928,42 @@ function assertSelfEditable(dto: UpdateEmployeeDto): void {
       `You cannot change your own ${blocked.join(', ')}. Ask another administrator.`,
     );
   }
+}
+
+/** The employees list's filters (shared with the employees export). */
+export type EmployeeListFilters = Pick<
+  EmployeeListQueryDto,
+  | 'search'
+  | 'departmentId'
+  | 'designationId'
+  | 'roleId'
+  | 'statusId'
+  | 'workShiftId'
+  | 'isActive'
+  | 'gender'
+  | 'deleted'
+>;
+
+export function employeeListWhere(
+  scope: BranchScope,
+  query: EmployeeListFilters,
+): Prisma.EmployeeWhereInput {
+  return {
+    AND: [
+      accountState(query.deleted ? 'deleted' : 'active'),
+      listScope(scope),
+      searchFilter(query.search),
+      query.roleId ? { user: { roleId: query.roleId } } : {},
+      query.isActive !== undefined
+        ? { user: { isActive: query.isActive } }
+        : {},
+    ],
+    departmentId: query.departmentId,
+    designationId: query.designationId,
+    statusId: query.statusId,
+    workShiftId: query.workShiftId,
+    gender: query.gender,
+  };
 }
 
 function accountState(state: AccountState): Prisma.EmployeeWhereInput {

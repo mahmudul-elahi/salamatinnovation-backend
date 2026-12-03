@@ -57,6 +57,7 @@ model File {
 
   employeePhotos     Employee[]         @relation("EmployeePhoto")
   employeeDocuments  EmployeeDocument[]
+  documentJob        DocumentJob?
   paymentMethodLogos PaymentMethod[]    @relation("PaymentMethodLogo")
 
   @@index([folderId])

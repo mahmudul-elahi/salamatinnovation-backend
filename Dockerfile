@@ -37,6 +37,8 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 # The generated Prisma client lives outside any package, so it is copied apart.
 COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build /app/dist ./dist
+# Fonts for PDFs (Noto, SIL Open Font License); dist/ reads them from here.
+COPY --from=build /app/assets ./assets
 COPY package.json ./
 USER node
 EXPOSE 3000

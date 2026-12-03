@@ -52,6 +52,14 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'employees/documents',
     download: true,
   },
+  EXPORT: {
+    // Made by the app (document jobs); the limits only guard against a
+    // runaway report.
+    maxBytes: { PDF: 500 * MB, SPREADSHEET: 500 * MB },
+    isPublic: false,
+    folder: 'exports',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */
