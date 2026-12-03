@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import { hash } from '@node-rs/bcrypt';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import {
@@ -387,7 +388,9 @@ describe('Employee details (e2e)', () => {
       const row = await prisma.employeePersonal.findUniqueOrThrow({
         where: { employeeId },
       });
-      expect(row.nidNo).toBe('1995123456789');
+      // Stored encrypted, never as typed.
+      expect(row.nidNo).toMatch(/^v1\./);
+      expect(row.nidNo).not.toContain('1995123456789');
     });
 
     it('keep NID changes out of the history for those who cannot see them', async () => {
@@ -404,6 +407,40 @@ describe('Employee details (e2e)', () => {
       const managerFields = await fieldsFor('manager');
       expect(managerFields).toContain('religion');
       expect(managerFields).not.toContain('nidNo');
+    });
+
+    it('keep only the last four digits of NID and TIN in the history', async () => {
+      const res = await http()
+        .get(`/api/employees/${employeeId}/history`)
+        .query({ limit: 100 })
+        .set(as('superAdmin'));
+      const changes = data(res).items.flatMap(
+        (e: { changes: { field: string; newValue: string | null }[] }) =>
+          e.changes,
+      );
+      expect(changes).toContainEqual(
+        expect.objectContaining({ field: 'nidNo', newValue: '••••6789' }),
+      );
+      expect(JSON.stringify(changes)).not.toContain('1995123456789');
+
+      // A new number with the same last four digits is still recorded.
+      await http()
+        .patch(`/api/employees/${employeeId}/personal`)
+        .set(as('superAdmin'))
+        .send({ nidNo: '2000000006789' });
+      const after = await http()
+        .get(`/api/employees/${employeeId}/history`)
+        .query({ limit: 5 })
+        .set(as('superAdmin'));
+      expect(data(after).items[0].changes).toContainEqual({
+        field: 'nidNo',
+        oldValue: '••••6789',
+        newValue: '••••6789 (changed)',
+      });
+      const personal = await http()
+        .get(`/api/employees/${employeeId}/personal`)
+        .set(as('superAdmin'));
+      expect(data(personal).nidNo).toBe('2000000006789');
     });
 
     it('validate their fields', async () => {
@@ -633,6 +670,60 @@ describe('Employee details (e2e)', () => {
       };
       expect(await fieldsFor('superAdmin')).toContain('document');
       expect(await fieldsFor('manager')).not.toContain('document');
+    });
+  });
+
+  describe('your own record', () => {
+    let ownToken = '';
+
+    beforeAll(async () => {
+      // The test employee signs in (a password set directly, no email).
+      await prisma.user.update({
+        where: { id: employeeId },
+        data: { password: await hash('Own@123456') },
+      });
+      const login = await http()
+        .post('/api/auth/login')
+        .send({ email: emailFor('details'), password: 'Own@123456' });
+      expect(login.status).toBe(200);
+      ownToken = data(login).accessToken;
+    });
+
+    const own = (path: string) =>
+      http()
+        .get(`/api/employees/me/${path}`)
+        .set({ Authorization: `Bearer ${ownToken}` });
+
+    it('can be read without any permission, NID and salary included', async () => {
+      const personal = await own('personal');
+      expect(personal.status).toBe(200);
+      expect(data(personal)).toMatchObject({
+        nidNo: '2000000006789',
+        sensitiveHidden: false,
+      });
+
+      const history = await own('job-history');
+      expect(history.status).toBe(200);
+      expect(data(history).salaries.length).toBeGreaterThan(0);
+
+      for (const path of ['addresses', 'emergency-contacts', 'documents']) {
+        expect((await own(path)).status, path).toBe(200);
+      }
+      expect(data(await own('emergency-contacts')).length).toBeGreaterThan(0);
+    });
+
+    it("is not another employee's: the routes take no ID, and others still need permissions", async () => {
+      const other = await http()
+        .get(`/api/employees/${employeeId}/personal`)
+        .set({ Authorization: `Bearer ${ownToken}` });
+      expect(other.status).toBe(403);
+    });
+
+    it('is 404 for the super admin, who has no employee profile', async () => {
+      const res = await http()
+        .get('/api/employees/me/personal')
+        .set(as('superAdmin'));
+      expect(res.status).toBe(404);
     });
   });
 });

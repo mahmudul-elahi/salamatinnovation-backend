@@ -7,6 +7,7 @@ import { seedDemoRoles } from './seeds/roles.seed.js';
 import { seedBranches } from './seeds/branches.seed.js';
 import { seedEmployeeStatuses, seedOrgUnits } from './seeds/org-units.seed.js';
 import { seedEmployees } from './seeds/employees.seed.js';
+import { sealIdNumbers } from './seeds/seal-id-numbers.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -30,6 +31,8 @@ async function main() {
   await syncPermissionCatalog(prisma);
   await seedSuperAdmin(prisma, { isProduction });
   const statuses = await seedEmployeeStatuses(prisma);
+  // Data upkeep that production needs too.
+  await sealIdNumbers(prisma);
 
   // Demo roles, branches and accounts have well-known passwords: never in
   // production, where the super admin creates them through the API.

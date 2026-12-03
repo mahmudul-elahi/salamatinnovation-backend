@@ -55,6 +55,14 @@ import {
 import type { FileToUpload } from '../../../infrastructure/minio/minio.service.js';
 import { MAX_PHOTO_BYTES } from '../photo.constants.js';
 import { EmployeesService } from '../services/employees.service.js';
+import { EmployeeDetailsService } from '../services/employee-details.service.js';
+import {
+  EmergencyContactDto,
+  EmployeeAddressesDto,
+  EmployeeDocumentDto,
+  EmployeePersonalDto,
+  JobHistoryDto,
+} from '../dto/employee-details.dto.js';
 import {
   AuditHistoryQueryDto,
   AuditLogListDto,
@@ -118,7 +126,10 @@ const SCOPE_NOTE =
 @ApiBearerAuth()
 @Controller('employees')
 export class EmployeesController {
-  constructor(private readonly employees: EmployeesService) {}
+  constructor(
+    private readonly employees: EmployeesService,
+    private readonly details: EmployeeDetailsService,
+  ) {}
 
   @Get()
   @RequirePermissions('employees:read')
@@ -173,6 +184,54 @@ export class EmployeesController {
   @ApiOkResponse({ type: EmployeeDto })
   removeOwnPhoto(@CurrentUser() actor: RequestUser) {
     return this.employees.setOwnPhoto(actor, null);
+  }
+
+  // Your own record, read-only, needing no permission. Registered before the
+  // `:id` routes so "me" is never taken for an employee ID.
+
+  @Get('me/personal')
+  @ApiOperation({
+    summary: 'Your own personal details',
+    description: 'Needs no permission; includes your own NID and TIN.',
+  })
+  @ApiOkResponse({ type: EmployeePersonalDto })
+  @ApiNotFoundResponse({ description: 'You have no employee profile.' })
+  ownPersonal(@CurrentUser() actor: RequestUser) {
+    return this.details.getOwnPersonal(actor);
+  }
+
+  @Get('me/addresses')
+  @ApiOperation({ summary: 'Your own addresses' })
+  @ApiOkResponse({ type: EmployeeAddressesDto })
+  ownAddresses(@CurrentUser() actor: RequestUser) {
+    return this.details.getOwnAddresses(actor);
+  }
+
+  @Get('me/emergency-contacts')
+  @ApiOperation({ summary: 'Your own emergency contacts' })
+  @ApiOkResponse({ type: [EmergencyContactDto] })
+  ownContacts(@CurrentUser() actor: RequestUser) {
+    return this.details.listOwnContacts(actor);
+  }
+
+  @Get('me/documents')
+  @ApiOperation({
+    summary: 'Your own documents',
+    description: 'Each with a temporary download link (valid 1 hour).',
+  })
+  @ApiOkResponse({ type: [EmployeeDocumentDto] })
+  ownDocuments(@CurrentUser() actor: RequestUser) {
+    return this.details.listOwnDocuments(actor);
+  }
+
+  @Get('me/job-history')
+  @ApiOperation({
+    summary: 'Your own job history',
+    description: 'Department, designation, status and salary over time.',
+  })
+  @ApiOkResponse({ type: JobHistoryDto })
+  ownJobHistory(@CurrentUser() actor: RequestUser) {
+    return this.employees.ownJobHistory(actor);
   }
 
   @Get(':id')

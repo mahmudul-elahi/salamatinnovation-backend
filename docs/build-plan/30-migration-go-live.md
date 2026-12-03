@@ -85,6 +85,9 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 - [ ] Data rule from Laravel's `app:online-customer` command: every `consumer` contact with an email is an **online** customer. Apply it while migrating contacts (step 11's `isOnline`), so the command does not need porting.
 - [ ] ⭐ Decide a retention period for data that grows without bound and holds personal data: audit logs (proposal: 2 years, then archive), chat messages and media (step 29), webhook delivery logs (30 days, step 31), password-reset audit entries. Sessions already keep 90 days.
 
+- [ ] Import rules from step 06: Laravel `employee_contacts` keys `contact_name` / `contact_email` become an emergency contact with no relation; `emergency_*` keys another one; `residential_*` / `permanent_*` keys the PRESENT / PERMANENT addresses (country, district and area ids are dropped, their names kept); NID and TIN are sealed while importing (or by the seed afterwards).
+- [ ] Import rules from step 05: a Laravel user with several direct work shifts keeps the first as `workShiftId`; `break_times.duration` (text) becomes minutes.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

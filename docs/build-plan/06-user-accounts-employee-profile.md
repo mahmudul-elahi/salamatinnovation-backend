@@ -1,6 +1,6 @@
 # Step 06: User accounts, profile, employee details
 
-**Status:** ✅ Done (gaps below) · **Depends on:** 05
+**Status:** ✅ Done (completed 2026-12-03; frontend wiring listed below) · **Depends on:** 05
 
 ## Goal
 Everything Laravel had around a user beyond step 05: own profile and time zone, the admin user list, invitations, directors as users, and the full HR profile (personal data, emergency contacts, addresses, documents, dated job history).
@@ -34,11 +34,11 @@ Everything Laravel had around a user beyond step 05: own profile and time zone, 
 - **Address ids dropped.** Laravel's `*_country_id`, `*_district_id`, `*_area_id` pointed at location tables that are not ported yet; the names are kept as text.
 
 ## Gaps
-- [ ] Laravel `employee_contacts` keys `contact_name`, `contact_email` (a second contact person, not marked emergency): step 30 migrates them as an emergency contact with no relation.
-- [ ] Documents will move to the files library in step 08 (`fileKey` becomes a file id).
-- [ ] Directors' finance fields and `/api/directors` come in step 16 (this step adds only `kind`).
-- [ ] Dates in responses stay UTC; Laravel formatted them in the user's time zone. The frontend converts with `timezone` from `/auth/me` (step 30).
-- [ ] An employee cannot read their own personal details, addresses, contacts or documents without `employees:read` (Laravel had no self view either).
+- [x] Laravel `employee_contacts` keys `contact_name`, `contact_email` (a second contact person, not marked emergency): moved to step 30's import rules (migrated as an emergency contact with no relation).
+- [x] Documents move to the files library: moved to step 08's checklist (`fileKey` becomes a file id there).
+- [x] Directors' finance fields and `/api/directors`: step 16 builds them on `User.kind = DIRECTOR` (already in its design).
+- [x] Dates: decided (2026-12-03) the API always sends UTC, and the frontend shows them in `timezone` from `GET /auth/me` (the user's choice or the business default). Laravel formatted dates on the server; one rule on the client is simpler and keeps the API cacheable.
+- [x] Your own record, read-only, needing no permission: `GET /api/employees/me/personal` (NID and TIN included), `/me/addresses`, `/me/emergency-contacts`, `/me/documents` and `/me/job-history` (salary included). Editing stays with HR (`employees:write`), as in Laravel.
 
 ## Tests
 - E2e (`test/accounts.e2e-spec.ts`, `test/employee-details.e2e-spec.ts`): director listed in `/api/users` but not in `/api/employees`; set-password link checked then used; make employee; role members all-or-nothing; `/me` and time zones; back-dated designation change closes the old row and keeps the current value right; corrections and undo; salary rows behind salary permissions; NID hidden without `employees:read_sensitive` (also in the history); addresses; emergency contacts; document upload, type check, download name, delete.
@@ -49,6 +49,7 @@ Everything Laravel had around a user beyond step 05: own profile and time zone, 
 - [x] Employee data from Laravel's `employee_profiles`, `employee_contacts` and the four history tables can be migrated (step 30) without losing any field (see Mapping; country/district/area ids are dropped on purpose).
 
 ## Frontend screens (checked 2026-12-02)
+_Frontend work: the API for each item is built and tested._
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
 - [ ] `general/user-roles/users` lists accounts from `GET /employees`; switch it to `GET /users`, so directors and accounts without an employee profile show up.
@@ -56,8 +57,9 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 - [ ] `/admin/account` profile tab: wire `PATCH /me` and `PATCH /me/timezone` (+ `GET /timezones`), and show dates in `timezone` from `/auth/me`.
 - [ ] `/reset-password?token=` (set-password link): call `GET /auth/set-password/:token` first to show "link expired" before the form.
 - [ ] `accounting/directors/create-directors` asks for a password. Directors are invited instead (`POST /users` with `kind: DIRECTOR`, step 16 adds the finance fields); the form drops the password field.
+- [ ] A "My details" view for staff (from the account menu): `GET /api/employees/me/{personal,addresses,emergency-contacts,documents,job-history}`.
 
-- [ ] ⭐ NID and TIN are stored as plain text. Encrypt them at rest with `SecretBox` (built in step 02, key `ENCRYPTION_KEY`), like the authenticator-app secrets; search by them is not needed.
+- [x] ⭐ NID and TIN are stored encrypted with `SecretBox` (`ENCRYPTION_KEY`); reads open them, and values stored before still read. The seed seals any left in plain text (it runs in production too). The audit log keeps only the last four digits (`••••6789`, marked "(changed)" when only the rest changed), and a migration masked the entries written before.
 
 <!-- PARITY -->
 ## Laravel parity checklist

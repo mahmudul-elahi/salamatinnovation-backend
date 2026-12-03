@@ -71,6 +71,8 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 
 - [ ] ⭐ Scan uploads for malware (ClamAV in its own container) before they are stored: employee documents, price documents, chat media and storefront form attachments come from outside. A file that fails the scan is refused; a scanner outage queues the file as "pending scan" instead of accepting it unchecked.
 
+- [ ] Employee documents (step 06) are stored in MinIO by `fileKey` with their name, type and size: move them onto the files library (a file id), keeping the content-type check and the download-as-attachment links.
+
 <!-- PARITY -->
 ## Laravel parity checklist
 

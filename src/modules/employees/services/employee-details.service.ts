@@ -24,6 +24,7 @@ import {
   type FileToUpload,
   MinioService,
 } from '../../../infrastructure/minio/minio.service.js';
+import { SecretBox } from '../../../infrastructure/crypto/secret-box.js';
 import { requirePermission } from '../../accounts/services/account-rules.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
@@ -82,6 +83,7 @@ export class EmployeeDetailsService {
     private readonly prisma: PrismaService,
     private readonly employees: EmployeesService,
     private readonly audit: AuditService,
+    private readonly secrets: SecretBox,
     private readonly storage: MinioService,
   ) {}
 
@@ -93,10 +95,41 @@ export class EmployeeDetailsService {
     id: string,
   ): Promise<EmployeePersonalDto> {
     await this.employees.load(scope, id);
-    const row = await this.prisma.employeePersonal.findUnique({
-      where: { employeeId: id },
-    });
-    return toPersonalDto(row, canSeeSensitive(actor));
+    return toPersonalDto(
+      await this.readPersonal(this.prisma, id),
+      canSeeSensitive(actor),
+    );
+  }
+
+  /** Your own personal details, NID and TIN included. */
+  async getOwnPersonal(actor: AuthenticatedUser): Promise<EmployeePersonalDto> {
+    const own = await this.employees.loadOwn(actor);
+    return toPersonalDto(
+      await this.readPersonal(this.prisma, own.userId),
+      true,
+    );
+  }
+
+  /** The row with NID and TIN opened (older plain values pass through). */
+  private async readPersonal(
+    db: Pick<Prisma.TransactionClient, 'employeePersonal'>,
+    employeeId: string,
+  ): Promise<EmployeePersonal | null> {
+    const row = await db.employeePersonal.findUnique({ where: { employeeId } });
+    return row && this.openPersonal(row);
+  }
+
+  private openPersonal(row: EmployeePersonal): EmployeePersonal {
+    return {
+      ...row,
+      nidNo: row.nidNo && this.secrets.openOrPlain(row.nidNo),
+      tinNo: row.tinNo && this.secrets.openOrPlain(row.tinNo),
+    };
+  }
+
+  /** NID and TIN as stored: sealed; null clears, undefined leaves them. */
+  private sealId(value: string | null | undefined) {
+    return value ? this.secrets.seal(value) : value;
   }
 
   /** Changes the fields sent; null clears one. NID/TIN need read_sensitive. */
@@ -123,25 +156,26 @@ export class EmployeeDetailsService {
       maritalStatus: dto.maritalStatus,
       religion: dto.religion,
       bloodGroup: dto.bloodGroup,
-      nidNo: dto.nidNo,
-      tinNo: dto.tinNo,
+      // Stored encrypted: a database dump does not reveal them.
+      nidNo: this.sealId(dto.nidNo),
+      tinNo: this.sealId(dto.tinNo),
       jobLevel: dto.jobLevel,
       phoneCountry: dto.phoneCountry,
     };
 
     const after = await this.prisma.$transaction(async (tx) => {
-      const before = await tx.employeePersonal.findUnique({
-        where: { employeeId: id },
-      });
-      const saved = await tx.employeePersonal.upsert({
-        where: { employeeId: id },
-        create: { employeeId: id, ...data },
-        update: data,
-      });
+      const before = await this.readPersonal(tx, id);
+      const saved = this.openPersonal(
+        await tx.employeePersonal.upsert({
+          where: { employeeId: id },
+          create: { employeeId: id, ...data },
+          update: data,
+        }),
+      );
       await this.recordChange(
         employee,
         snapshotPersonal(before),
-        snapshotPersonal(saved),
+        snapshotPersonal(saved, before),
         tx,
         PERSONAL_SENSITIVE,
       );
@@ -151,6 +185,17 @@ export class EmployeeDetailsService {
   }
 
   // ------------------------------------------------------------- addresses
+
+  async getOwnAddresses(
+    actor: AuthenticatedUser,
+  ): Promise<EmployeeAddressesDto> {
+    const own = await this.employees.loadOwn(actor);
+    return toAddressesDto(
+      await this.prisma.employeeAddress.findMany({
+        where: { employeeId: own.userId },
+      }),
+    );
+  }
 
   async getAddresses(
     scope: BranchScope,
@@ -209,6 +254,13 @@ export class EmployeeDetailsService {
   }
 
   // ---------------------------------------------------- emergency contacts
+
+  async listOwnContacts(
+    actor: AuthenticatedUser,
+  ): Promise<EmergencyContactDto[]> {
+    const own = await this.employees.loadOwn(actor);
+    return this.contactsOf(this.prisma, own.userId);
+  }
 
   async listContacts(
     scope: BranchScope,
@@ -313,12 +365,24 @@ export class EmployeeDetailsService {
 
   // ------------------------------------------------------------- documents
 
+  /** Your own documents, e.g. to download your contract. */
+  async listOwnDocuments(
+    actor: AuthenticatedUser,
+  ): Promise<EmployeeDocumentDto[]> {
+    const own = await this.employees.loadOwn(actor);
+    return this.documentsOf(own.userId);
+  }
+
   /** Newest first, each with a temporary download link. */
   async listDocuments(
     scope: BranchScope,
     id: string,
   ): Promise<EmployeeDocumentDto[]> {
     await this.employees.load(scope, id);
+    return this.documentsOf(id);
+  }
+
+  private async documentsOf(id: string): Promise<EmployeeDocumentDto[]> {
     const rows = await this.prisma.employeeDocument.findMany({
       where: { employeeId: id },
       include: { addedBy: { select: { id: true, name: true } } },
@@ -514,15 +578,43 @@ function toPersonalDto(
   };
 }
 
-function snapshotPersonal(row: EmployeePersonal | null): AuditSnapshot {
+/**
+ * "••••6789": enough to tell a change happened and to recognise the number,
+ * without the audit log becoming a plain-text copy of it.
+ */
+export function maskIdNumber(value: string | null | undefined): string | null {
+  return value ? `••••${value.slice(-4)}` : null;
+}
+
+/**
+ * The masked number, marked "(changed)" when it changed but its last four
+ * digits did not, so the audit entry still records the change.
+ */
+function maskChange(
+  value: string | null | undefined,
+  previous: string | null | undefined,
+): string | null {
+  const masked = maskIdNumber(value);
+  return masked &&
+    previous &&
+    previous !== value &&
+    maskIdNumber(previous) === masked
+    ? `${masked} (changed)`
+    : masked;
+}
+
+function snapshotPersonal(
+  row: EmployeePersonal | null,
+  previous?: EmployeePersonal | null,
+): AuditSnapshot {
   return {
     dateOfBirth: row?.dateOfBirth ? toCalendarDate(row.dateOfBirth) : null,
     placeOfBirth: row?.placeOfBirth,
     maritalStatus: row?.maritalStatus,
     religion: row?.religion,
     bloodGroup: row?.bloodGroup,
-    nidNo: row?.nidNo,
-    tinNo: row?.tinNo,
+    nidNo: maskChange(row?.nidNo, previous?.nidNo),
+    tinNo: maskChange(row?.tinNo, previous?.tinNo),
     jobLevel: row?.jobLevel,
     phoneCountry: row?.phoneCountry,
   };

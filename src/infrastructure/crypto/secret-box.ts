@@ -82,6 +82,19 @@ export class SecretBox {
     ].join('.');
   }
 
+  /** Whether a stored value is sealed (as opposed to older plain text). */
+  static isSealed(value: string): boolean {
+    return value.startsWith(`${VERSION}.`) && value.split('.').length === 5;
+  }
+
+  /**
+   * Opens a sealed value, or returns a value stored before sealing began as
+   * it is. For columns that started out as plain text (NID, TIN).
+   */
+  openOrPlain(value: string): string {
+    return SecretBox.isSealed(value) ? this.open(value) : value;
+  }
+
   /** Throws if the value was changed, or sealed with a key no longer known. */
   open(sealed: string): string {
     const [version, id, iv, ciphertext, tag] = sealed.split('.');

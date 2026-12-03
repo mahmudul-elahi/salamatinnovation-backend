@@ -44,3 +44,18 @@ describe('SecretBox', () => {
     expect(() => other.open(one.seal('secret'))).toThrow(/unknown/);
   });
 });
+
+describe('SecretBox with columns that started as plain text', () => {
+  const box = new SecretBox(config({ ENCRYPTION_KEY: 'k'.repeat(32) }));
+
+  it('tells sealed values from plain ones', () => {
+    expect(SecretBox.isSealed(box.seal('1990123456789'))).toBe(true);
+    expect(SecretBox.isSealed('1990123456789')).toBe(false);
+    expect(SecretBox.isSealed('v1.only.three')).toBe(false);
+  });
+
+  it('opens sealed values and passes older plain ones through', () => {
+    expect(box.openOrPlain(box.seal('1990123456789'))).toBe('1990123456789');
+    expect(box.openOrPlain('1990123456789')).toBe('1990123456789');
+  });
+});

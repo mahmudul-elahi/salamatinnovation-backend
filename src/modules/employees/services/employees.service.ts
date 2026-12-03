@@ -594,6 +594,12 @@ export class EmployeesService {
     return this.findById(actor, scope, userId);
   }
 
+  /** Your own job history, salary included. */
+  async ownJobHistory(actor: AuthenticatedUser) {
+    const own = await this.loadOwn(actor);
+    return this.jobHistory.list(own.userId, true);
+  }
+
   /** The employee's dated job history; salaries need salaries:read. */
   async jobHistoryOf(actor: AuthenticatedUser, scope: BranchScope, id: string) {
     const employee = await this.load(scope, id, 'any');
@@ -727,7 +733,8 @@ export class EmployeesService {
     return found;
   }
 
-  private async loadOwn(actor: AuthenticatedUser): Promise<EmployeeRow> {
+  /** Your own employee record; 404 if you have none (the super admin). */
+  async loadOwn(actor: AuthenticatedUser): Promise<EmployeeRow> {
     const row = await this.prisma.employee.findFirst({
       where: { userId: actor.id, user: { deletedAt: null } },
       include: employeeInclude,
