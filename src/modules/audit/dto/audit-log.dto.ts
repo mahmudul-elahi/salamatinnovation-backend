@@ -1,6 +1,15 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { AuditAction } from '@prisma/client';
-import { IsEnum, IsIn, IsISO8601, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsEnum,
+  IsIn,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 import type { PaginatedResult } from '../../../common/pagination/paginated-result.interface.js';
@@ -89,6 +98,17 @@ export class AuditLogQueryDto extends AuditHistoryQueryDto {
   @IsOptional()
   @IsUUID()
   actorId?: string;
+
+  @ApiPropertyOptional({
+    example: 'Farhana',
+    description:
+      'Text to find in the record name (e.g. "EMP-0004 Farhana Akter", an email, a role or branch name), the name or email of who acted, or the IP address. Case-insensitive.',
+  })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 
   @ApiPropertyOptional({ example: '2026-12-01T00:00:00Z' })
   @IsOptional()

@@ -23,7 +23,7 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 | `general/user-roles/roles` | Roles and permissions | 03 | Live |
 | `general/user-roles/users` | Account list | 06 | Live through `/employees`. Should switch to `GET /users`, which also lists directors and accounts without an employee profile |
 | `general/branches` | Branches | 04 | Live |
-| `general/audit-logs` | Audit log | 03 | Live |
+| `general/audit-logs` | Audit log | 03 | Live. `search` is now supported; the page can send it |
 | `general/settings/general` | Company details, currency format, tax rate and number, brand colour, maintenance mode, logo/icon/banner | 07 | Mock. Formatting, tax, brand colour and maintenance mode are **New** |
 | `general/settings/store-financials` | Shops, online stores, payment methods | 04, 07 | Mock |
 | `general/settings/hr-attendance` | Payrun period and type, overtime, leave year, leave eligibility, punch tolerance, availability %, geolocation provider and keys | 07, 22–24 | Mock |
@@ -114,7 +114,7 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 | Purchases | one scanned unit per line | serial lines and quantity lines | 17 |
 | Printing | browser print and 3 client-side PDFs | server PDFs (dompdf), async for heavy ones | 09 |
 | Document numbers | `PS-` sales, `PAY-` payments, `UP-` unrecorded purchases | `INV-`/`SLT-` sales, `PMT-` payments; `PP-`, `PR-`, `ST-`, `DMG-`, `CT-` match | 07, 15, 17, 18 |
-| Live API gaps | branch list filtered in the browser; audit log has no text search | add `isActive` to `GET /branches`, `search` to `GET /audit-logs` | 03, 04 |
+| Live API gaps | branch list filtered in the browser | add `isActive` to `GET /branches` (the audit log `search` is built, step 03) | 04 |
 
 ## Two storefronts
 

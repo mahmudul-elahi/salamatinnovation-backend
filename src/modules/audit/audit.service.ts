@@ -44,6 +44,8 @@ export interface AuditFilters {
   entityId?: string;
   action?: AuditAction;
   actorId?: string;
+  /** Matches the record label, the actor's name or email, or the IP. */
+  search?: string;
   from?: Date;
   to?: Date;
 }
@@ -113,6 +115,7 @@ export class AuditService {
     page: number,
     limit: number,
   ): Promise<PaginatedResult<AuditLogDto>> {
+    const search = filters.search?.trim();
     const where: Prisma.AuditLogWhereInput = {
       entityType: filters.entityType,
       entityId: filters.entityId,
@@ -122,12 +125,32 @@ export class AuditService {
         filters.from || filters.to
           ? { gte: filters.from, lte: filters.to }
           : undefined,
-      ...(!viewer.isSuperAdmin && {
-        OR: [
-          { requiredPermission: null },
-          { requiredPermission: { in: viewer.permissions } },
-        ],
-      }),
+      AND: [
+        viewer.isSuperAdmin
+          ? {}
+          : {
+              OR: [
+                { requiredPermission: null },
+                { requiredPermission: { in: viewer.permissions } },
+              ],
+            },
+        search
+          ? {
+              OR: [
+                { entityLabel: { contains: search, mode: 'insensitive' } },
+                { ipAddress: { contains: search } },
+                {
+                  actor: {
+                    OR: [
+                      { name: { contains: search, mode: 'insensitive' } },
+                      { email: { contains: search, mode: 'insensitive' } },
+                    ],
+                  },
+                },
+              ],
+            }
+          : {},
+      ],
     };
     const [rows, total] = await Promise.all([
       this.prisma.auditLog.findMany({

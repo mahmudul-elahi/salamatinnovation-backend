@@ -22,7 +22,7 @@ export class AuditLogsController {
   @ApiOperation({
     summary: 'Who did what, and when',
     description:
-      'Every create, change, delete and restore across the app, plus security events (password changes and resets, passkeys, set-password links), newest first. Entries holding salaries need salaries:read.',
+      'Every create, change, delete and restore across the app, plus security events (sign-ins, password changes and resets, passkeys, two-step sign-in, set-password links), newest first. `search` finds text in the record name, in who acted (name or email) or in the IP address. Entries holding sensitive values (salaries, NID/TIN, documents) need the matching permission.',
   })
   @ApiOkResponse({ type: AuditLogListDto })
   list(@CurrentUser() viewer: RequestUser, @Query() query: AuditLogQueryDto) {
@@ -33,6 +33,7 @@ export class AuditLogsController {
         entityId: query.entityId,
         action: query.action,
         actorId: query.actorId,
+        search: query.search,
         from: query.from ? new Date(query.from) : undefined,
         to: query.to ? new Date(query.to) : undefined,
       },

@@ -183,13 +183,40 @@ describe('AuditService', () => {
 
   it('hides entries that need a permission the viewer lacks', async () => {
     await service.list(viewer(['audit_logs:read']), {}, 1, 20);
-    expect(auditLog.findMany.mock.calls[0][0].where.OR).toEqual([
+    expect(auditLog.findMany.mock.calls[0][0].where.AND[0].OR).toEqual([
       { requiredPermission: null },
       { requiredPermission: { in: ['audit_logs:read'] } },
     ]);
 
     await service.list(viewer([], true), {}, 1, 20);
-    expect(auditLog.findMany.mock.calls[1][0].where.OR).toBeUndefined();
+    expect(auditLog.findMany.mock.calls[1][0].where.AND[0]).toEqual({});
+  });
+
+  it('searches the record name, who acted and the IP, next to the permission rule', async () => {
+    await service.list(
+      viewer(['audit_logs:read']),
+      { search: '  Farhana ' },
+      1,
+      20,
+    );
+    const { AND } = auditLog.findMany.mock.calls[0][0].where;
+    // The permission rule still applies to search results.
+    expect(AND[0].OR).toHaveLength(2);
+    expect(AND[1].OR).toEqual([
+      { entityLabel: { contains: 'Farhana', mode: 'insensitive' } },
+      { ipAddress: { contains: 'Farhana' } },
+      {
+        actor: {
+          OR: [
+            { name: { contains: 'Farhana', mode: 'insensitive' } },
+            { email: { contains: 'Farhana', mode: 'insensitive' } },
+          ],
+        },
+      },
+    ]);
+
+    await service.list(viewer([], true), { search: '   ' }, 1, 20);
+    expect(auditLog.findMany.mock.calls[1][0].where.AND[1]).toEqual({});
   });
 
   it('filters by record, action, actor and time', async () => {

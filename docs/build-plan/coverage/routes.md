@@ -28,7 +28,7 @@ Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in 
 | ✅ | GET | `/api/admin/landlord/roles/{role}` | `RoleController@show` | /api/roles |
 | ✅ | PUT\|PATCH | `/api/admin/landlord/roles/{role}` | `RoleController@update` | /api/roles |
 | ✅ | GET | `/api/admin/landlord/support/permissions` | `RoleController@permission` | GET /api/permissions |
-| ⬜ | GET | `/api/admin/landlord/support/role-without-users` | `RoleController@roleWithoutUser` |  |
+| ✅ | GET | `/api/admin/landlord/support/role-without-users` | `RoleController@roleWithoutUser` | GET /api/roles/:id/member-candidates |
 | ✅ | GET | `/api/admin/landlord/support/roles` | `RoleController@index` | GET /api/roles |
 
 ## Step 04: Branches (Laravel shops, warehouses, online stores) (12)

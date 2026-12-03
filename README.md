@@ -91,7 +91,7 @@ test/
 - **Refresh token**: JWT signed with a separate `JWT_REFRESH_SECRET`, tracked in Redis by `jti`. Each refresh consumes it and returns a new pair (rotation); reuse is rejected. `POST /api/auth/logout` revokes it.
 - **Revocation**: every token carries the user's `tokenVersion`. Password reset, password change and `POST /api/auth/logout-all` bump it, which invalidates all earlier tokens.
 - **Super admin**: exactly one user, enforced by the database. Has no role, passes every permission check and works in every branch. In login and `/api/auth/me` it reads as `role: { name: "Super Admin", isSuperAdmin: true }`; every other user gets `{ name, isSuperAdmin: false }`. Decide what to show from `permissions`, not from the role.
-- **Roles**: created at runtime by the super admin (`/api/roles`, `GET /api/permissions` lists what a role can contain) and given to employees with `PATCH /api/employees/:id` (`roleId`), to other accounts with `PATCH /api/users/:id`, or to several accounts at once with `POST /api/roles/:id/members`. Every account but the super admin has exactly one role. Changes apply on the user's next request. Nobody but the super admin can grant a permission they do not hold.
+- **Roles**: created at runtime by the super admin (`/api/roles`, `GET /api/permissions` lists what a role can contain) and given to employees with `PATCH /api/employees/:id` (`roleId`), to other accounts with `PATCH /api/users/:id`, or to several accounts at once with `POST /api/roles/:id/members`. Every account but the super admin has exactly one role. `GET /api/roles/:id/member-candidates` lists who could be given a role (the picker for adding members); `GET /api/users?roleId=` lists its members. Changes apply on the user's next request. Nobody but the super admin can grant a permission they do not hold.
 - **Authorization**: `JwtAuthGuard`, `MfaEnrollmentGuard`, `PermissionsGuard` and `BranchContextGuard` are global. Use `@Public()` and `@RequirePermissions('employees:read')` on routes; permission names come from `src/common/constants/permissions.constants.ts`. Routes never check roles.
 - **Branches**: one company, several branches. Employees are assigned to branches (`branchIds` on `POST/PATCH /api/employees`); the super admin and the `branches:access_all` permission work in every branch. Login and `/api/auth/me` return `branches`, every branch the user can work in (all active branches for users with `branches:access_all`, which the super admin always has; check that permission to offer an "All branches" view), ready for a branch switcher. Clients pick the branch with the `X-Branch-Id` header (a user with exactly one branch gets it by default); a branch the user cannot access is rejected with 403. Handlers read it with `@CurrentBranch()`.
 - **Rate limiting**: 100 requests/min per IP by default, 5/min on login and password-reset endpoints, stored in Redis. Set `TRUST_PROXY=true` behind a reverse proxy.
@@ -170,16 +170,16 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 
 ## Audit log
 
-Every create, change, delete and restore in the app is recorded: roles, branches, employees, departments, designations, employee statuses and work shifts. So are security events:
+Every create, change, delete and restore in the app is recorded: roles, branches, employees (and their details and documents), accounts, departments, designations, employee statuses, work shifts and settings. So are security events:
 
 - sign-ins (`LOGIN`: method, device, session) and refused sign-ins (`LOGIN_FAILED`: wrong password, unknown email, inactive or deleted account, rejected passkey; the caller still only sees a generic message);
 - sign-outs: one session (`LOGOUT`), another device from the session list (`SESSION_REVOKED`), log out everywhere (`LOGOUT_ALL`);
-- passwords: changed, reset, reset code requested, wrong reset code; passkeys added or removed; set-password links sent;
+- passwords: changed, reset, reset code requested, wrong reset code; passkeys added or removed; set-password links sent; two-step sign-in turned on, off or reset, new recovery codes;
 - requests refused for lack of permission (`ACCESS_DENIED`, HTTP 403) by signed-in users, with the URL and reason.
 
 - Each entry has the record (type, ID and its name at the time), the action, the changed fields with old and new values, who did it, their IP address and browser, and when.
-- `GET /api/audit-logs` (permission `audit_logs:read`, super admin only by default) lists entries newest first, filtered by `entityType`, `entityId`, `action`, `actorId`, `from` and `to`.
-- Salary changes are stored in entries of their own that need `salaries:read` as well.
+- `GET /api/audit-logs` (permission `audit_logs:read`, super admin only by default) lists entries newest first, filtered by `entityType`, `entityId`, `action`, `actorId`, `from` and `to`, and `search` (text in the record name, in who acted: name or email, or in the IP address).
+- Sensitive values are stored in entries of their own that need their permission as well: salaries (`salaries:read`), NID/TIN (`employees:read_sensitive`), employee documents (`employee_documents:read`).
 - Entries cannot be changed or deleted through the API, and they outlive the records they describe.
 
 ## Deployment

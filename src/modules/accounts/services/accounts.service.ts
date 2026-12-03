@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import { assertCanGrant } from '../../../common/authorization/can-grant.js';
 import { toOrderBy } from '../../../common/pagination/order-by.js';
+import type { PaginationDto } from '../../../common/pagination/pagination.dto.js';
 import {
   createPaginatedResult,
   type PaginatedResult,
@@ -405,6 +406,50 @@ export class AccountsService {
       await this.users.invalidateAuthCache(...changing.map((r) => r.id));
     }
     return { updated: changing.length };
+  }
+
+  /**
+   * Accounts that could be given this role (Laravel role-without-users, the
+   * picker of POST /roles/:id/members): active accounts in the actor's
+   * branches that have another role, never the actor nor the super admin.
+   */
+  async memberCandidates(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    roleId: string,
+    query: PaginationDto,
+  ): Promise<PaginatedResult<UserAccountDto>> {
+    const role = await this.prisma.role.findUnique({
+      where: { id: roleId },
+      select: { id: true },
+    });
+    if (!role) {
+      throw new NotFoundException('Role not found.');
+    }
+    const where: Prisma.UserWhereInput = {
+      AND: [
+        visible('active'),
+        userAccessScope(scope),
+        searchFilter(query.search),
+        { isActive: true, id: { not: actor.id }, roleId: { not: roleId } },
+      ],
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        include: accountInclude,
+        orderBy: { name: 'asc' },
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return createPaginatedResult(
+      rows.map(toAccountDto),
+      total,
+      query.page,
+      query.limit,
+    );
   }
 
   /**

@@ -140,6 +140,47 @@ describe('Audit log (e2e)', () => {
     });
   });
 
+  it('finds entries by record name and by who acted', async () => {
+    const byLabel = await http()
+      .get('/api/audit-logs')
+      .query({ search: `e2e ${tag} AUDITOR`, limit: 100 })
+      .set(asAdmin());
+    expect(byLabel.status).toBe(200);
+    const labels = data(byLabel).items.map(
+      (e: { entityLabel: string }) => e.entityLabel,
+    );
+    expect(labels.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(labels)).toEqual(new Set([`E2E ${tag} Auditor`]));
+
+    // The actor's email finds their actions; combined with other filters.
+    const byActor = await http()
+      .get('/api/audit-logs')
+      .query({
+        search: 'admin@salamatinnovation',
+        entityType: 'Role',
+        action: 'DELETED',
+        limit: 100,
+      })
+      .set(asAdmin());
+    expect(
+      data(byActor).items.every(
+        (e: { actor: { id: string }; action: string }) =>
+          e.actor?.id === adminId && e.action === 'DELETED',
+      ),
+    ).toBe(true);
+    expect(
+      data(byActor).items.some(
+        (e: { entityLabel: string }) => e.entityLabel === `E2E ${tag} Auditor`,
+      ),
+    ).toBe(true);
+
+    const nothing = await http()
+      .get('/api/audit-logs')
+      .query({ search: `no-such-thing-${tag}` })
+      .set(asAdmin());
+    expect(data(nothing).items).toEqual([]);
+  });
+
   it('records department changes, including the deleted values', async () => {
     const created = await http()
       .post('/api/departments')

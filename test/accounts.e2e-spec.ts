@@ -500,6 +500,44 @@ describe('Accounts (e2e)', () => {
       expect(data(again)).toEqual({ updated: 0 });
     });
 
+    it('lists the accounts that could be given a role', async () => {
+      const role = ids.role['Inventory Clerk'];
+      const res = await http()
+        .get(`/api/roles/${role}/member-candidates`)
+        .query({ search: `e2e-${tag}`, limit: 100 })
+        .set(as('superAdmin'));
+      expect(res.status).toBe(200);
+      // Both test accounts already have the role, so neither is offered.
+      const offered = data(res).items.map((u: { email: string }) => u.email);
+      expect(offered).not.toContain(emailFor('investor'));
+      expect(offered).not.toContain(director.email);
+
+      const other = await http()
+        .get(`/api/roles/${ids.role['Cashier']}/member-candidates`)
+        .query({ search: `e2e-${tag}`, limit: 100 })
+        .set(as('superAdmin'));
+      expect(data(other).items.map((u: { email: string }) => u.email)).toEqual(
+        expect.arrayContaining([emailFor('investor'), director.email]),
+      );
+      // Never the super admin, nor yourself.
+      const admins = await http()
+        .get(`/api/roles/${ids.role['Cashier']}/member-candidates`)
+        .query({ search: 'admin@salamatinnovation.com' })
+        .set(as('superAdmin'));
+      expect(data(admins).items).toEqual([]);
+
+      const unknown = await http()
+        .get(
+          '/api/roles/00000000-0000-4000-8000-000000000000/member-candidates',
+        )
+        .set(as('superAdmin'));
+      expect(unknown.status).toBe(404);
+      const manager = await http()
+        .get(`/api/roles/${role}/member-candidates`)
+        .set(as('manager'));
+      expect(manager.status).toBe(403);
+    });
+
     it('is all or nothing for unknown accounts', async () => {
       const res = await http()
         .post(`/api/roles/${ids.role['Cashier']}/members`)

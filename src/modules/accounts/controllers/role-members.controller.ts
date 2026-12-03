@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -21,9 +23,11 @@ import { RequirePermissions } from '../../../common/decorators/permissions.decor
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { CurrentBranch } from '../../branches/decorators/current-branch.decorator.js';
+import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
 import {
   AssignRoleMembersDto,
   AssignRoleMembersResultDto,
+  UserAccountListDto,
 } from '../dto/user-account.dto.js';
 import { AccountsService } from '../services/accounts.service.js';
 
@@ -32,6 +36,25 @@ import { AccountsService } from '../services/accounts.service.js';
 @Controller('roles')
 export class RoleMembersController {
   constructor(private readonly accounts: AccountsService) {}
+
+  @Get(':id/member-candidates')
+  @RequirePermissions('users:read')
+  @ApiOperation({
+    summary: 'Accounts that could be given this role',
+    description:
+      "For the picker of POST /roles/:id/members (Laravel role-without-users): active accounts in your branches that have another role, by name; never yourself or the super admin. Search matches name, email and phone. List a role's current members with GET /users?roleId=.",
+  })
+  @ApiParam({ name: 'id', description: 'Role ID' })
+  @ApiOkResponse({ type: UserAccountListDto })
+  @ApiNotFoundResponse({ description: 'Unknown role.' })
+  memberCandidates(
+    @CurrentUser() actor: RequestUser,
+    @CurrentBranch() scope: BranchScope,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationDto,
+  ) {
+    return this.accounts.memberCandidates(actor, scope, id, query);
+  }
 
   @Post(':id/members')
   @HttpCode(HttpStatus.OK)
