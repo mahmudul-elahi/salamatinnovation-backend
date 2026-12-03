@@ -1,7 +1,7 @@
 # Coverage: Laravel routes → steps
 
 Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in exactly one step.
-✅ = a NestJS endpoint already does this (steps 01–07; `selected/*` rows of later steps say which step adds their lookup kind). Tick the rest in the step files as they are built.
+✅ = a NestJS endpoint already does this (steps 01–08; `selected/*` rows of later steps say which step adds their lookup kind). Tick the rest in the step files as they are built.
 
 ## Step 01: Project foundation (1)
 
@@ -191,14 +191,14 @@ Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in 
 
 | | Method | Laravel URI | Laravel action | NestJS |
 |---|---|---|---|---|
-| ⬜ | POST | `/api/admin/ecommerce/folder-create` | `MediaController@folderCreate` |  |
-| ⬜ | GET | `/api/admin/ecommerce/media-folders` | `MediaController@allFolders` |  |
-| ⬜ | GET | `/api/admin/ecommerce/medias` | `MediaController@allMedias` |  |
-| ⬜ | PATCH | `/api/admin/ecommerce/medias/alt-text/{media}` | `MediaController@updateAltText` |  |
-| ⬜ | POST | `/api/admin/ecommerce/medias/bulk-delete` | `MediaController@bulkDelete` |  |
-| ⬜ | DELETE | `/api/admin/ecommerce/medias/{media}` | `MediaController@delete` |  |
-| ⬜ | POST | `/api/admin/ecommerce/upload-medias-chunk/{folderId?}` | `MediaController@uploadMediaChunk` |  |
-| ⬜ | POST | `/api/admin/ecommerce/upload-medias/{folderId?}` | `MediaController@updateMedia` |  |
+| ✅ | POST | `/api/admin/ecommerce/folder-create` | `MediaController@folderCreate` | POST /api/file-folders |
+| ✅ | GET | `/api/admin/ecommerce/media-folders` | `MediaController@allFolders` | GET /api/file-folders |
+| ✅ | GET | `/api/admin/ecommerce/medias` | `MediaController@allMedias` | GET /api/files |
+| ✅ | PATCH | `/api/admin/ecommerce/medias/alt-text/{media}` | `MediaController@updateAltText` | PATCH /api/files/:id |
+| ✅ | POST | `/api/admin/ecommerce/medias/bulk-delete` | `MediaController@bulkDelete` | POST /api/files/bulk-delete |
+| ✅ | DELETE | `/api/admin/ecommerce/medias/{media}` | `MediaController@delete` | DELETE /api/files/:id |
+| ✅ | POST | `/api/admin/ecommerce/upload-medias-chunk/{folderId?}` | `MediaController@uploadMediaChunk` | POST /api/files/uploads + PUT + POST /api/files/:id/confirm |
+| ✅ | POST | `/api/admin/ecommerce/upload-medias/{folderId?}` | `MediaController@updateMedia` | POST /api/files?folderId= |
 
 ## Step 10: Notifications, realtime, email templates, languages (14)
 

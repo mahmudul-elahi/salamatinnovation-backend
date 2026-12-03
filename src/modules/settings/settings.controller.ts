@@ -32,7 +32,7 @@ import {
 } from '../../infrastructure/images/image-upload.decorator.js';
 import { escapeHtml } from '../../infrastructure/mail/escape-html.js';
 import { MailTransportService } from '../../infrastructure/mail/mail-transport.service.js';
-import type { FileToUpload } from '../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { COMPANY_SETTINGS } from './definitions/company.settings.js';
 import { EMAIL_SETTINGS } from './definitions/email.settings.js';
 import { HR_SETTINGS } from './definitions/hr.settings.js';

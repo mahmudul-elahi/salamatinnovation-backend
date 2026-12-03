@@ -30,7 +30,7 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 | `general/settings/shipping` | Delivery charge per district / area / thana | 28 | Mock |
 | `general/settings/security` | Enforce 2FA for everyone, session timeout | 02 | Mock, **New**. API built (`/api/settings/security`, `/api/auth/mfa/*`); not wired yet |
 | `general/settings/notifications` | Email and SMS gateway keys, notification toggles | 07, 10 | Mock. The SMS gateway is **New** |
-| `general/media` | Folders, upload, delete, **locked folders opened with a PIN** | 08 | Mock. Locked folders are **New** |
+| `general/media` | Folders, upload, delete, **locked folders opened with a PIN** | 08 | Mock; API built (`/files`, `/file-folders`). Locked folders are **New**: the API uses the `files:locked` permission instead of a PIN (owner decision in step 08) |
 | `general/integrations/*` (chat channels, sales channels, logistics, accounting, developer API) | Connection status, credentials, API keys, outgoing webhooks | **31** | Mock, **New** |
 | `/admin` (dashboard) | Placeholder tiles only (revenue, users, pending orders) | 21 | Mock |
 

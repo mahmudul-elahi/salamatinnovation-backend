@@ -29,7 +29,7 @@ import {
   PublicImageUpload,
   publicImagePipe,
 } from '../../infrastructure/images/image-upload.decorator.js';
-import type { FileToUpload } from '../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import {
   CreatePaymentMethodDto,
   PaymentMethodDto,

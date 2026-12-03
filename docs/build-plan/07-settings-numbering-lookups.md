@@ -16,7 +16,7 @@ Company and branch settings, email settings, policy texts, payment methods (cash
   - **Images** (logo, secondary logo, icon, banner, share image):
     - `PUT/DELETE /api/settings/company/images/:key` takes a multipart `file`: JPEG, PNG, WebP or SVG, up to 5 MB.
     - Each upload is shrunk and stored as WebP in MinIO, under a new name every time.
-    - `GET /api/public/images/:name` serves them without login, with a year-long cache and `Cross-Origin-Resource-Policy: cross-origin`.
+    - They are served without login, with a year-long cache and `Cross-Origin-Resource-Policy: cross-origin` (since step 08 as `PUBLIC_IMAGE` files under `GET /api/public/files/…`; the setting value is the file id).
     - Responses carry links; `PUBLIC_API_URL` makes them absolute.
   - **Branch settings:** `GET/PATCH /api/branches/:id/settings` and `PUT/DELETE …/settings/images/:key`, for branches you work in only.
     - The response has the branch's own `values` and the `effective` ones.

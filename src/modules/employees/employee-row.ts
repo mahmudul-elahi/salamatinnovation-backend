@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { fileLinkSelect } from '../files/files.service.js';
 import { activeBranchesInclude } from '../users/users.service.js';
 import type { EmployeeDto } from './dto/employee.dto.js';
 import { fromTimeColumn } from './work-shift-time.js';
@@ -35,6 +36,7 @@ export const employeeInclude = {
       endTime: true,
     },
   },
+  photo: { select: fileLinkSelect },
   // The current status row: when the employee got their present status.
   jobHistory: {
     where: { type: 'STATUS', endDate: null },
@@ -71,7 +73,7 @@ export function toEmployeeDto(
     photoThumbUrl,
   }: {
     showSalary: boolean;
-    /** Short-lived links made by the caller from `photoKey`/`photoThumbKey`. */
+    /** Short-lived links to the photo file and its 128 px copy, made by the caller. */
     photoUrl: string | null;
     photoThumbUrl: string | null;
   },
@@ -163,7 +165,7 @@ export function snapshotEmployee(row: EmployeeRow): EmployeeSnapshot {
         .map((ub) => ub.branch.code)
         .sort()
         .join(', ') || null,
-    // The file name; each upload gets a new one.
-    photo: row.photoKey?.split('/').pop() ?? null,
+    // The file's id; each upload is a new file.
+    photo: row.photoFileId ?? null,
   };
 }

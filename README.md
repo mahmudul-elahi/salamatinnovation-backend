@@ -11,7 +11,7 @@ Requirements: Node.js 24+, and Docker (or local installs of PostgreSQL, Redis an
 ```bash
 npm install
 cp .env.example .env          # then set JWT_SECRET and JWT_REFRESH_SECRET
-docker compose up -d          # PostgreSQL, Redis, MinIO
+docker compose up -d          # PostgreSQL, Redis, MinIO (--profile scan adds ClamAV)
 npm run db:deploy             # apply migrations
 npm run db:seed               # permissions, super admin, demo roles, branches and users
 npm run start:dev
@@ -69,7 +69,8 @@ src/
   infrastructure/
     redis/                RedisService (ioredis), Redis-backed rate-limit storage and lock store
     mail/                 MailService (enqueue rendered mail), BullMQ MailProcessor, SMTP transport (settings or env)
-    minio/                MinioService
+    storage/              object storage disks (@nestjs/storage, MinIO/S3) and bucket bootstrap
+    scanner/              malware scanner (ClamAV clamd)
     images/               image checks and resizing (sharp), public images (logos) and their upload decorator
     crypto/               SecretBox (AES-256-GCM) for secrets stored in the database
   modules/
@@ -84,6 +85,7 @@ src/
     payment-methods/      payment methods (cash, bank, wallets; optionally a director's)
     document-sequences/   document numbers (PS-000123…)
     lookups/              GET /lookups/:kind for select boxes, and the registry modules add kinds to
+    files/                stored files (FilesService), media library, folders, public file serving, scan queue, cleanup
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -184,7 +186,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `GET /api/settings/{company,email,hr,notifications,security}` | `settings:read` |
 | `PATCH` the same; `PUT/DELETE /api/settings/company/images/:key`; `POST /api/settings/email/test` | `settings:write` |
 | `GET/PATCH /api/branches/:id/settings`, `PUT/DELETE …/settings/images/:key` (your branches) | `settings:read` / `settings:write` |
-| `GET /api/public/settings[?storefront=slug]`, `GET /api/public/images/:name`, `GET /api/public/policies`, `GET /api/public/storefronts/:slug/policies[/:key]` | none |
+| `GET /api/public/settings[?storefront=slug]`, `GET /api/public/policies`, `GET /api/public/storefronts/:slug/policies[/:key]` | none |
 | `GET /api/policies[?storefrontId=]`, `GET /api/policies/:key` | `policies:read` |
 | `PUT/DELETE /api/policies/:key` | `policies:write` |
 | `GET /api/payment-methods[/:id]` | `payment_methods:read` |
@@ -193,9 +195,27 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 
 - **Settings groups** are Zod schemas in `src/modules/settings/definitions/`: every key has a default, PATCH changes only the keys sent and refuses unknown ones, and every change is audited. Secrets (SMTP password, API keys) are encrypted and read back as `"••••"`; send `"••••"` to keep one. Branch settings fall back to the company's where the branch set nothing.
 - **Mail** goes through the SMTP server in Settings › Email once `smtpHost` and `fromEmail` are set, else `SMTP_*` from `.env`. `POST /api/settings/email/test` sends at once and reports errors.
-- **Logos** are stored as WebP and served publicly under a new name per upload; set `PUBLIC_API_URL` for absolute links.
+- **Logos** are stored as WebP public files (a new file per upload); set `PUBLIC_API_URL` for absolute links.
 - **Document numbers:** `DocumentSequenceService.next(tx, docType)` inside the transaction that saves the document. Numbers are company-wide with Laravel's prefixes (`PS-` sale, `PP-` purchase…).
 - **Lookups:** this step's kinds are `branches`, `stores`, `warehouses`, `online-stores`, `employees`, `sellers`, `directors` and `payment-methods`; `GET /api/lookups` lists them all with their filters.
+
+## Files and media library
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/files[?folderId=&kind=&search=]`, `GET /api/files/:id`, `GET /api/files/stats`, `GET /api/file-folders[?parentId=]` | `files:read` |
+| `POST /api/files/uploads`, `POST /api/files/:id/confirm`, `POST /api/files` (multipart), `PATCH /api/files/:id`, `POST/PATCH /api/file-folders[/:id]` | `files:write` |
+| `DELETE /api/files/:id`, `POST /api/files/bulk-delete`, `DELETE /api/file-folders/:id[?recursive=true]` | `files:delete` |
+| Open locked folders; lock or unlock | `files:locked` (with the above) |
+| `GET /api/public/files/<id>.<ext>`, `/<id>-<width>.webp` | none (public files only) |
+
+- **Every stored file has a row in `files`** and goes through `FilesService`; records point at it with a `fileId` (employee photos and documents, logos). The type is read from the bytes, never the name or the browser's claim; SVG, HTML and programs are refused.
+- **Large files** (videos up to 500 MB) go straight to storage: `POST /api/files/uploads` returns a signed PUT link for that exact type and size; the browser PUTs the bytes, then calls `POST /api/files/:id/confirm`. Small files can go through `POST /api/files` (multipart, 10 × 20 MB).
+- **Malware scan:** set `CLAMAV_HOST` (`docker compose --profile scan up -d` starts ClamAV locally). While the scanner is down, files wait as `SCANNING` (no link) and the `file-scan` queue retries; malware is refused with 422. Without `CLAMAV_HOST`, files are stored unscanned.
+- **Links:** media and logos are public, served by the API with a year-long cache (put the CDN in front of `/api/public/files`); employee files get signed links valid one hour. Set `MINIO_PUBLIC_URL` when browsers reach MinIO under another address than `MINIO_ENDPOINT`.
+- **Images** get WebP copies (media: 320, 960 and 1920 px; photos: 128 px); responses carry `url`, `thumbnailUrl` and `variants`.
+- **Locked folders** (and folders below them) show their files only to holders of `files:locked`.
+- A nightly job deletes uploads never confirmed and files no record uses any more, a day after they were made.
 
 ## Audit log
 
@@ -243,4 +263,4 @@ Routes marked `@IdempotentRoute()` (from `@nestjs/idempotency`, records in Redis
 
 - Email goes through the BullMQ `mail` queue; each feature renders its own templates.
 - `APP_ROLE` decides what a process runs. `all` (default, one process does everything) suits development and a single server. In production run the API with `APP_ROLE=api` and one or more `node dist/worker.js` processes beside it, so slow jobs (mail, PDFs, payroll) never take CPU from requests and each side scales on its own. Queue processors live in `<name>-worker.module.ts` files imported by `src/workers.module.ts`, never in the module that adds the jobs.
-- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night.
+- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night; `files/files-cleanup.job.ts` deletes unused files.

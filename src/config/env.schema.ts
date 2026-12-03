@@ -124,6 +124,26 @@ export const envSchema = z
     MINIO_ACCESS_KEY: z.string().default('minioadmin'),
     MINIO_SECRET_KEY: z.string().default('minioadmin'),
     MINIO_BUCKET_NAME: z.string().default('salamat-pos-erp'),
+    /**
+     * How browsers reach the storage server, e.g. https://files.example.com,
+     * when it differs from MINIO_ENDPOINT (an internal host name). Download
+     * and upload links are signed for this address. Unset: the MINIO_*
+     * address is used.
+     */
+    MINIO_PUBLIC_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .url()
+        .optional()
+        .transform((value) => value?.replace(/\/+$/, '')),
+    ),
+
+    /**
+     * ClamAV daemon (clamd) that scans uploads for malware. Unset: uploads
+     * are not scanned (a warning is logged in production).
+     */
+    CLAMAV_HOST: optionalString,
+    CLAMAV_PORT: port(3310),
 
     /**
      * NestJS Observe (production traces, errors, logs, metrics). Nothing is

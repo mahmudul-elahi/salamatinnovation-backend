@@ -51,7 +51,21 @@ services:
     volumes:
       - minio_data:/data
 
+  # Malware scanner for uploads; optional: docker compose --profile scan up.
+  # Set CLAMAV_HOST=localhost to use it. It downloads its signatures on
+  # first start (a few minutes) and needs about 1.5 GB of memory.
+  clamav:
+    image: clamav/clamav:stable
+    container_name: salamat-clamav
+    restart: unless-stopped
+    profiles: [scan]
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  clamav_data:

@@ -306,14 +306,17 @@ class PersonRefDto {
 export class EmployeeDocumentDto {
   @ApiProperty() id!: string;
   @ApiProperty({ example: 'NID copy' }) name!: string;
+  @ApiProperty({ description: 'The stored file' }) fileId!: string;
   @ApiProperty({ example: 'nid-front.pdf' }) fileName!: string;
   @ApiProperty({ example: 'application/pdf' }) mimeType!: string;
   @ApiProperty({ example: 182034, description: 'Bytes' }) size!: number;
   @ApiProperty({
+    type: String,
+    nullable: true,
     description:
-      'Temporary download link (valid 1 hour); the file downloads under fileName',
+      'Temporary download link (valid 1 hour); the browser saves the file under fileName. Null while the file waits for the malware scan.',
   })
-  url!: string;
+  url!: string | null;
   @ApiPropertyOptional({
     type: PersonRefDto,
     nullable: true,

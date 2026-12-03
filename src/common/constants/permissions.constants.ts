@@ -144,6 +144,28 @@ export const PERMISSIONS = [
     description: 'Add, edit, deactivate and delete payment methods',
   },
   {
+    name: 'files:read',
+    module: 'files',
+    description: 'Browse the media library',
+  },
+  {
+    name: 'files:write',
+    module: 'files',
+    description:
+      'Upload to the media library, edit names and alt text, create and move folders',
+  },
+  {
+    name: 'files:delete',
+    module: 'files',
+    description: 'Delete media files and folders',
+  },
+  {
+    name: 'files:locked',
+    module: 'files',
+    description:
+      'Open locked media folders, and lock or unlock folders (also needs files:read / files:write)',
+  },
+  {
     name: 'audit_logs:read',
     module: 'audit',
     description:

@@ -1,0 +1,64 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { OnOneInstance } from '@nestjs/locks';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../../database/prisma.service.js';
+import { FilesService } from './files.service.js';
+
+/** Files younger than this are left alone: their record may still be saving. */
+const GRACE_HOURS = 24;
+
+/** At most this many files per run, so one run stays short. */
+const BATCH = 500;
+
+/**
+ * Deletes, once a day, files nothing will ever use: direct uploads never
+ * confirmed, and photos, documents and public images whose record is gone
+ * (replaced, deleted, or never saved). Media library files are kept until
+ * someone deletes them.
+ */
+@Injectable()
+export class FilesCleanupJob {
+  private readonly logger = new Logger(FilesCleanupJob.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FilesService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_DAY_AT_4AM, { name: 'files-cleanup' })
+  @OnOneInstance({ key: 'files:cleanup' })
+  async run(): Promise<void> {
+    const ids = await this.unusedFileIds();
+    let deleted = 0;
+    // One at a time: a file a record took meanwhile is refused (409), not
+    // the whole batch.
+    for (const id of ids) {
+      try {
+        deleted += await this.files.remove([id]);
+      } catch {
+        // In use after all.
+      }
+    }
+    this.logger.log(`[JOB] Deleted ${deleted} unused file(s).`);
+  }
+
+  /** Files past the grace period that nothing points at. */
+  async unusedFileIds(): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT f."id" FROM "files" f
+      WHERE f."createdAt" < now() - make_interval(hours => ${GRACE_HOURS})
+        AND (
+          f."status" = 'PENDING'
+          OR (f."purpose" = 'EMPLOYEE_PHOTO'
+              AND NOT EXISTS (SELECT 1 FROM "employees" e WHERE e."photoFileId" = f."id"))
+          OR (f."purpose" = 'EMPLOYEE_DOCUMENT'
+              AND NOT EXISTS (SELECT 1 FROM "employee_documents" d WHERE d."fileId" = f."id"))
+          OR (f."purpose" = 'PUBLIC_IMAGE'
+              AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "settings" s WHERE s."value" = to_jsonb(f."id")))
+        )
+      ORDER BY f."createdAt"
+      LIMIT ${BATCH}`;
+    return rows.map((row) => row.id);
+  }
+}

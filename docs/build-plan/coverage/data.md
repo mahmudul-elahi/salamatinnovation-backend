@@ -72,9 +72,9 @@ Created by: `salamat-pos` = its own migrations; `storefront (tekzo-api)` = the s
 
 | Table | Created by | Laravel models | Note |
 |---|---|---|---|
-| `attachments` | salamat-pos | `Pos/Attachment/Attachment` |  |
-| `media` | salamat-pos | raw query |  |
-| `media_folders` | salamat-pos | `Ecommerce/MediaFolder/MediaFolder` |  |
+| `attachments` | salamat-pos | `Pos/Attachment/Attachment` | ✅ per-module `fileId` columns (step 30 moves each row) |
+| `media` | salamat-pos | raw query | ✅ `files` |
+| `media_folders` | salamat-pos | `Ecommerce/MediaFolder/MediaFolder` | ✅ `file_folders` |
 
 ## Step 10: Notifications, realtime, email templates, languages
 

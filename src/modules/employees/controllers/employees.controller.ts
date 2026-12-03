@@ -52,7 +52,7 @@ import {
   EmployeeListQueryDto,
   UpdateEmployeeDto,
 } from '../dto/employee.dto.js';
-import type { FileToUpload } from '../../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
 import { MAX_PHOTO_BYTES } from '../photo.constants.js';
 import { EmployeesService } from '../services/employees.service.js';
 import { EmployeeDetailsService } from '../services/employee-details.service.js';

@@ -1,0 +1,66 @@
+// Files: every stored file has a row here (media library, logos, employee
+// photos and documents…). Modules point at files through their own fileId
+// columns; there is no generic attachment table.
+
+/// A folder of the media library. Locked folders, and everything below
+/// them, are only shown to holders of files:locked.
+model FileFolder {
+  id          String       @id @default(uuid())
+  name        String
+  parentId    String?
+  parent      FileFolder?  @relation("FileFolderTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    FileFolder[] @relation("FileFolderTree")
+  isLocked    Boolean      @default(false)
+  files       File[]
+  createdById String?
+  createdBy   User?        @relation("FileFolderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([parentId])
+  @@map("file_folders")
+}
+
+/// One stored file. Its object never changes: a new upload is a new file.
+model File {
+  id           String      @id @default(uuid())
+  /// Object key in the bucket.
+  key          String      @unique
+  purpose      FilePurpose
+  /// What it is, from its bytes (never the name or the browser's claim).
+  kind         FileKind
+  status       FileStatus  @default(PENDING)
+  /// The name it was uploaded with (shown, and used for downloads).
+  originalName String
+  mimeType     String
+  /// Bytes.
+  size         Int
+  width        Int?
+  height       Int?
+  altText      String?
+  /// Smaller WebP copies of an image: { "320": "key", "960": "key" } by
+  /// width in pixels (photos: square edge).
+  variants     Json        @default("{}")
+  /// Anyone may read it through /api/public/files (storefront images,
+  /// logos); otherwise only through short-lived signed links.
+  isPublic     Boolean     @default(false)
+  folderId     String?
+  folder       FileFolder? @relation(fields: [folderId], references: [id], onDelete: Restrict)
+  /// When the malware scanner passed it; null when not scanned.
+  scannedAt    DateTime?
+  /// Where it was in Laravel (Spatie media URL), for redirects after the move.
+  legacyUrl    String?     @unique
+  uploadedById String?
+  uploadedBy   User?       @relation("FileUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  employeePhotos     Employee[]         @relation("EmployeePhoto")
+  employeeDocuments  EmployeeDocument[]
+  paymentMethodLogos PaymentMethod[]    @relation("PaymentMethodLogo")
+
+  @@index([folderId])
+  @@index([purpose, status, createdAt])
+  @@index([status, createdAt])
+  @@map("files")
+}

@@ -86,7 +86,7 @@ describe('EmployeesService', () => {
   let sessions: { revokeAll: ReturnType<typeof vi.fn> };
   let mail: { send: ReturnType<typeof vi.fn> };
   let audit: Record<string, ReturnType<typeof vi.fn>>;
-  let storage: Record<string, ReturnType<typeof vi.fn>>;
+  let files: Record<string, ReturnType<typeof vi.fn>>;
   let jobHistory: Record<string, ReturnType<typeof vi.fn>>;
   let service: EmployeesService;
 
@@ -135,11 +135,13 @@ describe('EmployeesService', () => {
     sessions = { revokeAll: vi.fn() };
     mail = { send: vi.fn() };
     audit = { record: vi.fn(), list: vi.fn() };
-    storage = {
-      uploadBuffer: vi.fn(),
-      deleteFile: vi.fn(),
-      getPresignedUrl: vi.fn(
-        async (key: string) => `https://files.test/${key}`,
+    let stored = 0;
+    files = {
+      storeImage: vi.fn(async () => ({ id: `photo-${++stored}` })),
+      remove: vi.fn(async (ids: string[]) => ids.length),
+      url: vi.fn(
+        async (file: { id: string }, { width }: { width?: number } = {}) =>
+          `https://files.test/${file.id}${width ? `-${width}` : ''}`,
       ),
     };
     jobHistory = {
@@ -161,7 +163,7 @@ describe('EmployeesService', () => {
       accounts,
       sessions as unknown as SessionService,
       audit as never,
-      storage as never,
+      files as never,
       jobHistory as never,
     );
   });
@@ -511,16 +513,28 @@ describe('EmployeesService', () => {
       size: buffer.length,
       originalname: 'me.png',
     });
-    const KEY = /^employees\/([0-9a-f-]{36}|emp-1)\/photo-[0-9a-f-]{36}\.webp$/;
+    const photoOf = (id: string) => ({
+      id,
+      key: `employees/photos/${id}.webp`,
+      mimeType: 'image/webp',
+      status: 'READY' as const,
+      isPublic: false,
+      purpose: 'EMPLOYEE_PHOTO' as const,
+      originalName: 'photo.webp',
+      variants: { 128: `employees/photos/${id}-128.webp` },
+    });
 
     beforeEach(() => {
       // The own-photo path reads the updated row back from the update.
       prisma.employee.update = vi.fn(async ({ data }) =>
-        employeeRow([], { photoKey: data.photoKey }),
+        employeeRow([], {
+          photoFileId: data.photoFileId ?? null,
+          photo: data.photoFileId ? photoOf(data.photoFileId) : null,
+        }),
       );
     });
 
-    it('stores a photo sent with a new employee, under the new account id', async () => {
+    it('stores a photo sent with a new employee as a private WebP file with a thumbnail', async () => {
       await service.create(
         SUPER,
         new BranchScope(null, 'all'),
@@ -528,35 +542,30 @@ describe('EmployeesService', () => {
         // Declared as JPEG, but the bytes are a PNG: the bytes win.
         file(PNG, 'image/jpeg'),
       );
-      // Stored as WebP whatever came in: the photo and its thumbnail.
-      const [[, key, type], [, thumbKey, thumbType]] =
-        storage.uploadBuffer.mock.calls;
-      expect(key).toMatch(KEY);
-      expect(thumbKey).toBe(key.replace('.webp', '-thumb.webp'));
-      expect([type, thumbType]).toEqual(['image/webp', 'image/webp']);
+      const [[input]] = files.storeImage.mock.calls;
+      expect(input).toMatchObject({
+        purpose: 'EMPLOYEE_PHOTO',
+        uploadedById: SUPER.id,
+      });
+      // WebP whatever came in: RIFF....WEBP.
+      expect(input.buffer.subarray(8, 12).toString()).toBe('WEBP');
+      expect(Object.keys(input.variants)).toEqual(['128']);
 
       const { data } = prisma.user.create.mock.calls[0][0];
-      expect(key.split('/')[1]).toBe(data.id);
-      expect(data.employee.create).toMatchObject({
-        photoKey: key,
-        photoThumbKey: thumbKey,
-      });
+      expect(data.employee.create.photoFileId).toBe('photo-1');
     });
 
     it('creates without a photo when none is sent', async () => {
       await service.create(SUPER, new BranchScope(null, 'all'), createDto());
-      expect(storage.uploadBuffer).not.toHaveBeenCalled();
+      expect(files.storeImage).not.toHaveBeenCalled();
       expect(
-        prisma.user.create.mock.calls[0][0].data.employee.create.photoKey,
+        prisma.user.create.mock.calls[0][0].data.employee.create.photoFileId,
       ).toBeNull();
     });
 
     it('replaces the photo on update and deletes the old file afterwards', async () => {
       prisma.employee.findFirst.mockResolvedValue(
-        employeeRow([], {
-          photoKey: 'employees/emp-1/photo-old.webp',
-          photoThumbKey: 'employees/emp-1/photo-old-thumb.webp',
-        }),
+        employeeRow([], { photoFileId: 'old', photo: photoOf('old') }),
       );
       await service.update(
         MANAGER,
@@ -565,41 +574,36 @@ describe('EmployeesService', () => {
         { name: 'Renamed' },
         file(PNG),
       );
-      const [, key] = storage.uploadBuffer.mock.calls[0];
-      expect(prisma.employee.update.mock.calls[0][0].data.photoKey).toBe(key);
-      expect(storage.deleteFile.mock.calls.map((c) => c[0])).toEqual([
-        'employees/emp-1/photo-old.webp',
-        'employees/emp-1/photo-old-thumb.webp',
-      ]);
+      expect(prisma.employee.update.mock.calls[0][0].data.photoFileId).toBe(
+        'photo-1',
+      );
+      expect(files.remove).toHaveBeenCalledWith(['old']);
     });
 
     it('leaves the photo alone when the update has none', async () => {
       prisma.employee.findFirst.mockResolvedValue(
-        employeeRow([], { photoKey: 'employees/emp-1/photo-old.png' }),
+        employeeRow([], { photoFileId: 'old', photo: photoOf('old') }),
       );
       await service.update(MANAGER, new BranchScope(null, [GUL]), 'emp-1', {
         name: 'Renamed',
       });
       expect(prisma.employee.update.mock.calls[0][0].data).not.toHaveProperty(
-        'photoKey',
+        'photoFileId',
       );
-      expect(storage.deleteFile).not.toHaveBeenCalled();
+      expect(files.remove).not.toHaveBeenCalled();
     });
 
     it('removes the photo with removePhoto', async () => {
       prisma.employee.findFirst.mockResolvedValue(
-        employeeRow([], { photoKey: 'employees/emp-1/photo-old.png' }),
+        employeeRow([], { photoFileId: 'old', photo: photoOf('old') }),
       );
       await service.update(MANAGER, new BranchScope(null, [GUL]), 'emp-1', {
         removePhoto: true,
       });
       expect(prisma.employee.update.mock.calls[0][0].data).toMatchObject({
-        photoKey: null,
-        photoThumbKey: null,
+        photoFileId: null,
       });
-      expect(storage.deleteFile).toHaveBeenCalledWith(
-        'employees/emp-1/photo-old.png',
-      );
+      expect(files.remove).toHaveBeenCalledWith(['old']);
     });
 
     it('refuses a photo and removePhoto together', async () => {
@@ -623,11 +627,11 @@ describe('EmployeesService', () => {
           file(Buffer.from('<svg onload="alert(1)"/>')),
         ),
       ).rejects.toThrow(/^Photo: /);
-      expect(storage.uploadBuffer).not.toHaveBeenCalled();
+      expect(files.storeImage).not.toHaveBeenCalled();
       expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
-    it('deletes the uploaded file again if saving fails', async () => {
+    it('deletes the stored file again if saving fails', async () => {
       prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
       await expect(
         service.create(
@@ -637,16 +641,18 @@ describe('EmployeesService', () => {
           file(PNG),
         ),
       ).rejects.toThrow('db down');
-      const uploaded = storage.uploadBuffer.mock.calls.map((c) => c[1]);
-      expect(uploaded).toHaveLength(2);
-      expect(storage.deleteFile.mock.calls.map((c) => c[0])).toEqual(uploaded);
+      expect(files.remove).toHaveBeenCalledWith(['photo-1']);
     });
 
     it('lets people change their own photo, also through their own record', async () => {
       const self = actor(['employees:write'], false, 'emp-1');
-      await service.setOwnPhoto(self, file(PNG));
-      // The photo and its thumbnail.
-      expect(storage.uploadBuffer).toHaveBeenCalledTimes(2);
+      const dto = await service.setOwnPhoto(self, file(PNG));
+      expect(files.storeImage).toHaveBeenCalledTimes(1);
+      // Links to the photo and its 128 px copy.
+      expect(dto).toMatchObject({
+        photoUrl: 'https://files.test/photo-1',
+        photoThumbUrl: 'https://files.test/photo-1-128',
+      });
 
       await service.update(self, new BranchScope(null, 'all'), 'emp-1', {
         removePhoto: true,

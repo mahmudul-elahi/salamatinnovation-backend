@@ -32,7 +32,7 @@ import {
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
-import type { FileToUpload } from '../../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { CurrentBranch } from '../../branches/decorators/current-branch.decorator.js';
 import {

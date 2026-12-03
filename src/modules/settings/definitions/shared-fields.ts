@@ -27,7 +27,7 @@ export const hexColor = z
   .regex(/^#[0-9a-fA-F]{6}$/, 'Must be a colour like #2b8768')
   .transform((value) => value.toLowerCase());
 
-/** A storage key of an uploaded image; see SettingsGroup.images. */
+/** The file id of an uploaded image; see SettingsGroup.images. */
 export const imageKey = z.string().nullable();
 
 /** An IANA time zone such as "Asia/Dhaka". */

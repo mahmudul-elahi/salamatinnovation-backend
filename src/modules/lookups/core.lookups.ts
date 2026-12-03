@@ -7,15 +7,15 @@ import {
 import { BranchType, type Prisma, UserKind } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { PrismaService } from '../../database/prisma.service.js';
-import { MinioService } from '../../infrastructure/minio/minio.service.js';
 import {
   formatEmployeeCode,
   parseEmployeeCode,
 } from '../employees/employee-row.js';
+import { PHOTO_THUMB_SIZE } from '../employees/photo.constants.js';
+import { FilesService, fileLinkSelect } from '../files/files.service.js';
 import type { LookupItem, LookupKind, LookupRequest } from './lookup-kind.js';
 import { LookupRegistry } from './lookup.registry.js';
 
-const PHOTO_URL_TTL_SECONDS = 60 * 60;
 const BRANCH_TYPES = Object.values(BranchType);
 
 /** Names match anywhere, case aside. */
@@ -31,7 +31,7 @@ export class CoreLookups implements OnModuleInit {
   constructor(
     private readonly registry: LookupRegistry,
     private readonly prisma: PrismaService,
-    private readonly storage: MinioService,
+    private readonly files: FilesService,
   ) {}
 
   onModuleInit(): void {
@@ -170,7 +170,7 @@ export class CoreLookups implements OnModuleInit {
       select: {
         userId: true,
         employeeNo: true,
-        photoThumbKey: true,
+        photo: { select: fileLinkSelect },
         user: { select: { name: true, isActive: true } },
         designation: { select: { name: true } },
       },
@@ -184,11 +184,8 @@ export class CoreLookups implements OnModuleInit {
         employeeCode: formatEmployeeCode(row.employeeNo),
         designation: row.designation.name,
         isActive: row.user.isActive,
-        photoThumbUrl: row.photoThumbKey
-          ? await this.storage.getPresignedUrl(
-              row.photoThumbKey,
-              PHOTO_URL_TTL_SECONDS,
-            )
+        photoThumbUrl: row.photo
+          ? await this.files.url(row.photo, { width: PHOTO_THUMB_SIZE })
           : null,
       })),
     );

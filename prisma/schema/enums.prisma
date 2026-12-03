@@ -158,3 +158,33 @@ enum DocumentType {
   ORDER
   WARRANTY_REQUEST
 }
+
+/// What a file is for; decides its checks, size limit, copies and who sees it.
+enum FilePurpose {
+  /// Media library (storefront images, banners, videos, PDFs); public.
+  MEDIA
+  /// A logo, icon or banner from settings or a payment method; public.
+  PUBLIC_IMAGE
+  EMPLOYEE_PHOTO
+  EMPLOYEE_DOCUMENT
+}
+
+/// What kind of content a file holds (media library filter).
+enum FileKind {
+  IMAGE
+  PDF
+  VIDEO
+  DOCUMENT
+  SPREADSHEET
+}
+
+enum FileStatus {
+  /// Created for a direct upload that has not been confirmed yet.
+  PENDING
+  /// Uploaded and checked, waiting for the malware scanner (it was down).
+  SCANNING
+  READY
+  /// The scanner found malware after it was accepted for scanning: the
+  /// object is deleted; the row stays, so records pointing at it say why.
+  REJECTED
+}

@@ -12,7 +12,7 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import { BypassTransform } from '../../common/decorators/bypass-transform.decorator.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
-import { MinioService } from '../../infrastructure/minio/minio.service.js';
+import { BucketBootstrap } from '../../infrastructure/storage/bucket-bootstrap.service.js';
 
 @ApiTags('Health')
 @Public()
@@ -27,7 +27,7 @@ export class HealthController {
     private readonly prismaHealth: PrismaHealthIndicator,
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-    private readonly minio: MinioService,
+    private readonly bucket: BucketBootstrap,
   ) {}
 
   @Get()
@@ -55,7 +55,7 @@ export class HealthController {
   }
 
   private async checkMinio() {
-    const isUp = await this.minio.ping();
+    const isUp = await this.bucket.ping();
     const session = this.indicator.check('minio');
     return isUp ? session.up() : session.down({ message: 'MinIO unreachable' });
   }

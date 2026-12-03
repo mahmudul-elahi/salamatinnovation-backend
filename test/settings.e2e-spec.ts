@@ -151,7 +151,7 @@ describe('Settings (e2e)', () => {
         .attach('file', png, 'logo.png');
       expect(upload.status).toBe(200);
       const url: string = data(upload).logo;
-      expect(url).toMatch(/\/api\/public\/images\/[0-9a-f-]{36}\.webp$/);
+      expect(url).toMatch(/\/api\/public\/files\/[0-9a-f-]{36}\.webp$/);
 
       const image = await http().get(url.slice(url.indexOf('/api/')));
       expect(image.status).toBe(200);

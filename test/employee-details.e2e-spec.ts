@@ -592,7 +592,7 @@ describe('Employee details (e2e)', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/pdf');
       expect(res.headers.get('content-disposition')).toMatch(
-        /^attachment; filename\*=UTF-8''nid%20front\.pdf$/,
+        /^attachment; filename="nid front\.pdf"/,
       );
       expect(Buffer.from(await res.arrayBuffer())).toEqual(PDF);
     });

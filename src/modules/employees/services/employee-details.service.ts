@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
@@ -11,6 +10,7 @@ import {
   type EmployeeAddress,
   type EmployeeContact,
   type EmployeePersonal,
+  FilePurpose,
   type Prisma,
 } from '@prisma/client';
 import { hasPermission } from '../../../common/authorization/can-grant.js';
@@ -20,10 +20,7 @@ import {
 } from '../../../common/time/calendar-date.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import {
-  type FileToUpload,
-  MinioService,
-} from '../../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
 import { SecretBox } from '../../../infrastructure/crypto/secret-box.js';
 import { requirePermission } from '../../accounts/services/account-rules.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
@@ -40,12 +37,7 @@ import type {
   UpdateEmployeeAddressesDto,
   UpdateEmployeePersonalDto,
 } from '../dto/employee-details.dto.js';
-import {
-  cleanFileName,
-  detectDocumentType,
-  DOCUMENT_TYPES_TEXT,
-  type DocumentType,
-} from '../document-files.js';
+import { FilesService, fileLinkSelect } from '../../files/files.service.js';
 import { employeeLabel, type EmployeeRow } from '../employee-row.js';
 import { EmployeesService } from './employees.service.js';
 
@@ -60,8 +52,15 @@ const DOCUMENT_SENSITIVE = { document: 'employee_documents:read' } as const;
 /** Emergency contacts one employee may have. */
 const MAX_CONTACTS = 10;
 
-/** How long a document download link stays valid. */
-const DOCUMENT_URL_TTL_SECONDS = 60 * 60;
+/** What a document read loads. */
+const documentInclude = {
+  addedBy: { select: { id: true, name: true } },
+  file: { select: { ...fileLinkSelect, size: true } },
+} satisfies Prisma.EmployeeDocumentInclude;
+
+type DocumentRow = Prisma.EmployeeDocumentGetPayload<{
+  include: typeof documentInclude;
+}>;
 
 const ADDRESS_KEYS = {
   present: AddressKind.PRESENT,
@@ -84,7 +83,7 @@ export class EmployeeDetailsService {
     private readonly employees: EmployeesService,
     private readonly audit: AuditService,
     private readonly secrets: SecretBox,
-    private readonly storage: MinioService,
+    private readonly files: FilesService,
   ) {}
 
   // -------------------------------------------------------------- personal
@@ -385,7 +384,7 @@ export class EmployeeDetailsService {
   private async documentsOf(id: string): Promise<EmployeeDocumentDto[]> {
     const rows = await this.prisma.employeeDocument.findMany({
       where: { employeeId: id },
-      include: { addedBy: { select: { id: true, name: true } } },
+      include: documentInclude,
       orderBy: { createdAt: 'desc' },
     });
     return Promise.all(rows.map((row) => this.toDocumentDto(row)));
@@ -393,7 +392,7 @@ export class EmployeeDetailsService {
 
   /**
    * Stores every file under one document name (one upload takes a name and
-   * several files). Each file is checked from its bytes first; nothing
+   * several files). Each file is checked from its bytes and scanned; nothing
    * is saved if any is refused, and stored files are deleted again if
    * saving fails.
    */
@@ -409,48 +408,25 @@ export class EmployeeDetailsService {
     }
     const employee = await this.employees.loadManageable(actor, scope, id);
 
-    const checked: {
-      file: FileToUpload;
-      type: DocumentType;
-      fileName: string;
-      key: string;
-    }[] = [];
-    for (const file of files) {
-      const type = await detectDocumentType(file.buffer, file.originalname);
-      if (!type) {
-        throw new BadRequestException(
-          `${cleanFileName(file.originalname, 'bin')}: only ${DOCUMENT_TYPES_TEXT} files can be uploaded.`,
-        );
-      }
-      checked.push({
-        file,
-        type,
-        fileName: cleanFileName(file.originalname, type.ext),
-        key: `employees/${id}/documents/${randomUUID()}.${type.ext}`,
-      });
-    }
-
     const stored: string[] = [];
     try {
-      for (const { file, type, key } of checked) {
-        await this.storage.uploadBuffer(file.buffer, key, type.mimeType);
-        stored.push(key);
+      for (const file of files) {
+        const saved = await this.files.store({
+          buffer: file.buffer,
+          originalName: file.originalname,
+          latin1Name: true,
+          purpose: FilePurpose.EMPLOYEE_DOCUMENT,
+          uploadedById: actor.id,
+        });
+        stored.push(saved.id);
       }
       const created = await this.prisma.$transaction(async (tx) => {
-        const rows = [];
-        for (const { file, type, fileName, key } of checked) {
+        const rows: DocumentRow[] = [];
+        for (const fileId of stored) {
           rows.push(
             await tx.employeeDocument.create({
-              data: {
-                employeeId: id,
-                name,
-                fileKey: key,
-                fileName,
-                mimeType: type.mimeType,
-                size: file.size,
-                addedById: actor.id,
-              },
-              include: { addedBy: { select: { id: true, name: true } } },
+              data: { employeeId: id, name, fileId, addedById: actor.id },
+              include: documentInclude,
             }),
           );
         }
@@ -465,7 +441,7 @@ export class EmployeeDetailsService {
       });
       return Promise.all(created.map((row) => this.toDocumentDto(row)));
     } catch (err) {
-      for (const key of stored) await this.deleteStoredFile(key);
+      await this.deleteStoredFiles(stored);
       throw err;
     }
   }
@@ -479,6 +455,7 @@ export class EmployeeDetailsService {
     const employee = await this.employees.loadManageable(actor, scope, id);
     const document = await this.prisma.employeeDocument.findFirst({
       where: { id: documentId, employeeId: id },
+      include: documentInclude,
     });
     if (!document) {
       throw new NotFoundException('Document not found.');
@@ -493,37 +470,30 @@ export class EmployeeDetailsService {
         DOCUMENT_SENSITIVE,
       );
     });
-    await this.deleteStoredFile(document.fileKey);
+    await this.deleteStoredFiles([document.fileId]);
   }
 
-  private async toDocumentDto(
-    row: Prisma.EmployeeDocumentGetPayload<{
-      include: { addedBy: { select: { id: true; name: true } } };
-    }>,
-  ): Promise<EmployeeDocumentDto> {
+  private async toDocumentDto(row: DocumentRow): Promise<EmployeeDocumentDto> {
     return {
       id: row.id,
       name: row.name,
-      fileName: row.fileName,
-      mimeType: row.mimeType,
-      size: row.size,
-      url: await this.storage.getPresignedUrl(
-        row.fileKey,
-        DOCUMENT_URL_TTL_SECONDS,
-        row.fileName,
-      ),
+      fileId: row.fileId,
+      fileName: row.file.originalName,
+      mimeType: row.file.mimeType,
+      size: row.file.size,
+      url: await this.files.url(row.file),
       addedBy: row.addedBy,
       createdAt: row.createdAt,
     };
   }
 
-  /** Best effort: a leftover file is harmless, a failed request is not. */
-  private async deleteStoredFile(key: string): Promise<void> {
+  /** Best effort: a leftover file is harmless (the nightly cleanup takes it). */
+  private async deleteStoredFiles(ids: string[]): Promise<void> {
     try {
-      await this.storage.deleteFile(key);
+      await this.files.remove(ids);
     } catch (err) {
       this.logger.warn(
-        `[EMPLOYEES] Could not delete stored file ${key}: ${(err as Error).message}`,
+        `[EMPLOYEES] Could not delete ${ids.length} stored file(s): ${(err as Error).message}`,
       );
     }
   }
@@ -683,6 +653,9 @@ function snapshotContacts(contacts: EmergencyContactDto[]): AuditSnapshot {
 }
 
 /** "NID copy (front.pdf, back.pdf)". */
-function documentLabel(name: string, files: { fileName: string }[]): string {
-  return `${name} (${files.map((f) => f.fileName).join(', ')})`;
+function documentLabel(
+  name: string,
+  documents: { file: { originalName: string } }[],
+): string {
+  return `${name} (${documents.map((d) => d.file.originalName).join(', ')})`;
 }

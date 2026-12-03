@@ -30,7 +30,7 @@ import {
   PublicImageUpload,
   publicImagePipe,
 } from '../../infrastructure/images/image-upload.decorator.js';
-import type { FileToUpload } from '../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import type { BranchScope } from '../branches/branch-scope.js';
 import { CurrentBranch } from '../branches/decorators/current-branch.decorator.js';
 import { BRANCH_SETTINGS } from './definitions/branch.settings.js';
@@ -57,8 +57,8 @@ const VIEW_SCHEMA = {
 const ID_PARAM = { name: 'id', description: 'Branch ID' };
 
 /**
- * A shop's or online store's own details (Laravel shop-settings): the name,
- * contacts, links and logos its receipts and storefront show.
+ * A shop's or online store's own details: the name, contacts, links and
+ * logos its receipts and storefront show.
  */
 @ApiTags('Settings')
 @ApiBearerAuth()

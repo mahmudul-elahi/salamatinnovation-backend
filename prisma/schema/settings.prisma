@@ -52,8 +52,8 @@ model PaymentMethod {
   type       PaymentMethodType
   /// Account or wallet number shown on receipts.
   accountNo  String?
-  /// Object key of the logo (WebP) in the storage bucket.
-  logoKey    String?
+  logoFileId String?
+  logo       File?                 @relation("PaymentMethodLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
   /// The director (owner) whose money this is; null for the business's own.
   directorId String?
   director   User?                 @relation("PaymentMethodDirector", fields: [directorId], references: [id], onDelete: Restrict)

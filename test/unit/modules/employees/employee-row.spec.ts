@@ -69,10 +69,8 @@ describe('history snapshots', () => {
       photo: null,
     });
     expect(
-      snapshotEmployee(
-        makeEmployeeRow({ photoKey: 'employees/emp-1/photo-abc.png' }),
-      ).photo,
-    ).toBe('photo-abc.png');
+      snapshotEmployee(makeEmployeeRow({ photoFileId: 'file-abc' })).photo,
+    ).toBe('file-abc');
   });
 
   it('names the employee by code and name', () => {

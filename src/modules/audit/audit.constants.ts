@@ -19,6 +19,9 @@ export const AuditEntity = {
   /** A policy text; label "return-policy" or "tekzo: return-policy". */
   PolicyText: 'PolicyText',
   PaymentMethod: 'PaymentMethod',
+  /** A media library file; label = its name. */
+  File: 'File',
+  FileFolder: 'FileFolder',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */
   User: 'User',
   /** An HTTP request that was refused (ACCESS_DENIED); label "METHOD /path". */

@@ -48,16 +48,16 @@ export class PaymentMethodsLookup implements OnModuleInit {
             name: true,
             type: true,
             accountNo: true,
-            logoKey: true,
+            logoFileId: true,
             directorId: true,
           },
           orderBy: [{ type: 'asc' }, { name: 'asc' }],
           take: limit,
         });
-        return rows.map(({ logoKey, ...row }) => ({
+        return rows.map(({ logoFileId, ...row }) => ({
           ...row,
           label: row.name,
-          logoUrl: this.images.url(logoKey),
+          logoUrl: this.images.url(logoFileId),
         }));
       },
     });

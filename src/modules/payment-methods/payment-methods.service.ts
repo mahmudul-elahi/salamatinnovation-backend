@@ -216,12 +216,12 @@ export class PaymentMethodsService {
       }
       throw err;
     }
-    await this.images.delete(current.logoKey);
+    await this.images.delete(current.logoFileId);
   }
 
   async setLogo(id: string, file: Buffer | null): Promise<PaymentMethodDto> {
     const current = await this.load(id);
-    const logoKey = file
+    const logoFileId = file
       ? await this.images.store(file, LOGO_MAX_EDGE, 'Logo')
       : null;
     let row: Row;
@@ -229,7 +229,7 @@ export class PaymentMethodsService {
       row = await this.prisma.$transaction(async (tx) => {
         const updated = await tx.paymentMethod.update({
           where: { id },
-          data: { logoKey },
+          data: { logoFileId },
           include,
         });
         await this.audit.record(
@@ -238,9 +238,13 @@ export class PaymentMethodsService {
             entityId: id,
             entityLabel: updated.name,
             action: AuditAction.UPDATED,
-            before: { logo: current.logoKey ? 'set' : null },
+            before: { logo: current.logoFileId ? 'set' : null },
             after: {
-              logo: logoKey ? (current.logoKey ? 'replaced' : 'set') : null,
+              logo: logoFileId
+                ? current.logoFileId
+                  ? 'replaced'
+                  : 'set'
+                : null,
             },
           },
           tx,
@@ -248,10 +252,10 @@ export class PaymentMethodsService {
         return updated;
       });
     } catch (err) {
-      await this.images.delete(logoKey);
+      await this.images.delete(logoFileId);
       throw err;
     }
-    await this.images.delete(current.logoKey);
+    await this.images.delete(current.logoFileId);
     return this.toDto(row);
   }
 
@@ -309,7 +313,7 @@ export class PaymentMethodsService {
       name: row.name,
       type: row.type,
       accountNo: row.accountNo,
-      logoUrl: this.images.url(row.logoKey),
+      logoUrl: this.images.url(row.logoFileId),
       director: row.director,
       isActive: row.isActive,
       branches: row.branches.map(({ branch }) => branch),

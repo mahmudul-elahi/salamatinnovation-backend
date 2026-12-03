@@ -21,7 +21,7 @@ Everything Laravel had around a user beyond step 05: own profile and time zone, 
 | `employee_profiles` | `employees` (gender, joining date) + `employee_personal` (the rest); `phone_number` is `users.phone` |
 | `employee_contacts` keys `emergency_*`, `contact_*` | `employee_emergency_contacts` rows (several per employee) |
 | `employee_contacts` keys `residential_*`, `permanent_*`; `employee_profiles.residential_address`, `permanent_address`, `address` | `employee_addresses` (`PRESENT`, `PERMANENT`): address, area (thana), district, country, postal code |
-| `employee_documents.file_path` | `employee_documents.fileKey` + `fileName`, `mimeType`, `size` |
+| `employee_documents.file_path` | `employee_documents.fileId` → `files` (name, type and size on the file; step 08) |
 | `employee_departments`, `employee_designations`, `employee_status`, `employee_salaries` | `employee_job_history` (`type`, `refId`, `label`, `amount`, `startDate`, `endDate`) |
 | `attach-user-role` / `detach-user-role` | `POST /api/roles/:id/members` / replaced: every account has exactly one role |
 
@@ -35,7 +35,7 @@ Everything Laravel had around a user beyond step 05: own profile and time zone, 
 
 ## Gaps
 - [x] Laravel `employee_contacts` keys `contact_name`, `contact_email` (a second contact person, not marked emergency): moved to step 30's import rules (migrated as an emergency contact with no relation).
-- [x] Documents move to the files library: moved to step 08's checklist (`fileKey` becomes a file id there).
+- [x] Documents move to the files library: done in step 08 (`fileId`).
 - [x] Directors' finance fields and `/api/directors`: step 16 builds them on `User.kind = DIRECTOR` (already in its design).
 - [x] Dates: decided (2026-12-03) the API always sends UTC, and the frontend shows them in `timezone` from `GET /auth/me` (the user's choice or the business default). Laravel formatted dates on the server; one rule on the client is simpler and keeps the API cacheable.
 - [x] Your own record, read-only, needing no permission: `GET /api/employees/me/personal` (NID and TIN included), `/me/addresses`, `/me/emergency-contacts`, `/me/documents` and `/me/job-history` (salary included). Editing stays with HR (`employees:write`), as in Laravel.

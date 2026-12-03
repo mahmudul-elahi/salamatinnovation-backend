@@ -69,7 +69,7 @@ export class SettingsAdminService {
     target: SettingsTarget = {},
   ): Promise<z.infer<S>> {
     const slot = this.slot(group, key);
-    const stored = await this.images.store(file, slot.maxEdge, key);
+    const stored = await this.images.store(file, slot.maxEdge, key, actorId);
     let previous: string | null;
     try {
       previous = await this.settings.setImage(

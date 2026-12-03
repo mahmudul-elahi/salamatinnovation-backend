@@ -45,6 +45,8 @@ model User {
   jobHistoryRecorded EmployeeJobHistory[]
   /// Payment methods this director owns.
   paymentMethods     PaymentMethod[]      @relation("PaymentMethodDirector")
+  filesUploaded      File[]               @relation("FileUploadedBy")
+  fileFoldersCreated FileFolder[]         @relation("FileFolderCreatedBy")
   /// Actions this user performed (AuditLog.actor).
   auditLogs          AuditLog[]
   createdAt          DateTime             @default(now())

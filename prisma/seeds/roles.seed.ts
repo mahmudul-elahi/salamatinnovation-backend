@@ -27,6 +27,9 @@ export const DEMO_ROLES = [
       'branches:read',
       'policies:read',
       'payment_methods:read',
+      // The media library, but not its locked folders.
+      'files:read',
+      'files:write',
     ],
   },
   {

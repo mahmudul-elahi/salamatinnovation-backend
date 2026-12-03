@@ -10,6 +10,7 @@ import {
 import { hash } from '@node-rs/bcrypt';
 import {
   AuditAction,
+  FilePurpose,
   JobHistoryType,
   Prisma,
   SessionEndReason,
@@ -26,10 +27,8 @@ import {
 import { fromCalendarDate } from '../../../common/time/calendar-date.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import {
-  type FileToUpload,
-  MinioService,
-} from '../../../infrastructure/minio/minio.service.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
+import { FilesService } from '../../files/files.service.js';
 import { SessionService } from '../../auth/services/session.service.js';
 import {
   AccountRulesService,
@@ -95,15 +94,6 @@ const SELF_EDITABLE_FIELDS = new Set([
 
 export type AccountState = 'active' | 'deleted' | 'any';
 
-/** The stored files of one photo upload. */
-interface StoredPhoto {
-  photoKey: string;
-  photoThumbKey: string;
-}
-
-/** How long a photo link in a response stays valid. */
-const PHOTO_URL_TTL_SECONDS = 60 * 60;
-
 /** Salary changes are audited in entries only salary readers see. */
 export const EMPLOYEE_SENSITIVE = { salary: 'salaries:read' } as const;
 const SENSITIVE = EMPLOYEE_SENSITIVE;
@@ -135,7 +125,7 @@ export class EmployeesService {
     private readonly accounts: AccountRulesService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
-    private readonly storage: MinioService,
+    private readonly files: FilesService,
     private readonly jobHistory: JobHistoryService,
   ) {}
 
@@ -226,9 +216,8 @@ export class EmployeesService {
     await this.accounts.assertEmailFree(dto.email);
     // Unknown to anyone: the employee sets a real one from the email link.
     const password = await hash(randomBytes(32).toString('base64url'));
-    // Chosen here so the photo can be stored under it before the insert.
     const userId = randomUUID();
-    const stored = photo ? await this.uploadPhoto(userId, photo) : null;
+    const stored = photo ? await this.uploadPhoto(actor.id, photo) : null;
 
     const { user, label } = await this.withUploadedPhoto(stored, () =>
       this.prisma.$transaction(async (tx) => {
@@ -251,8 +240,7 @@ export class EmployeesService {
                 workShiftId: dto.workShiftId ?? null,
                 joiningDate: fromCalendarDate(dto.joiningDate),
                 salary: dto.salary ?? null,
-                photoKey: stored?.photoKey ?? null,
-                photoThumbKey: stored?.photoThumbKey ?? null,
+                photoFileId: stored,
                 departmentId: dto.departmentId,
                 designationId: dto.designationId,
               },
@@ -339,7 +327,7 @@ export class EmployeesService {
       joiningDate !== undefined &&
       joiningDate.getTime() !== current.joiningDate.getTime();
     const photoChanges = Boolean(photo) || dto.removePhoto === true;
-    const stored = photo ? await this.uploadPhoto(id, photo) : null;
+    const stored = photo ? await this.uploadPhoto(actor.id, photo) : null;
 
     await this.withUploadedPhoto(stored, () =>
       this.prisma.$transaction(async (tx) => {
@@ -366,8 +354,7 @@ export class EmployeesService {
             departmentId: dto.departmentId,
             designationId: dto.designationId,
             ...(photoChanges && {
-              photoKey: stored?.photoKey ?? null,
-              photoThumbKey: stored?.photoThumbKey ?? null,
+              photoFileId: stored,
             }),
           },
         });
@@ -400,7 +387,7 @@ export class EmployeesService {
     );
 
     if (photoChanges) {
-      await this.deleteStoredPhoto(current);
+      await this.deleteStoredPhoto(current.photoFileId);
     }
     if (deactivating) {
       await this.sessions.revokeAll(id, SessionEndReason.ACCOUNT_DEACTIVATED);
@@ -755,18 +742,17 @@ export class EmployeesService {
     employee: EmployeeRow,
     file: FileToUpload | null,
   ): Promise<EmployeeDto> {
-    if (!file && !employee.photoKey) {
+    if (!file && !employee.photoFileId) {
       return this.toDto(employee, this.canSeeSalary(actor, employee));
     }
-    const stored = file ? await this.uploadPhoto(employee.userId, file) : null;
+    const stored = file ? await this.uploadPhoto(actor.id, file) : null;
 
     const updated = await this.withUploadedPhoto(stored, () =>
       this.prisma.$transaction(async (tx) => {
         const row = await tx.employee.update({
           where: { userId: employee.userId },
           data: {
-            photoKey: stored?.photoKey ?? null,
-            photoThumbKey: stored?.photoThumbKey ?? null,
+            photoFileId: stored,
           },
           include: employeeInclude,
         });
@@ -786,23 +772,24 @@ export class EmployeesService {
       }),
     );
 
-    await this.deleteStoredPhoto(employee);
+    await this.deleteStoredPhoto(employee.photoFileId);
     return this.toDto(updated, this.canSeeSalary(actor, employee));
   }
 
   /**
-   * Turns the upload into a 512px photo and a 128px thumbnail (square WebP,
-   * upright, without metadata such as GPS location) and stores both under
-   * new keys. Anything that is not a usable JPEG, PNG or WebP is refused.
+   * Turns the upload into a 512px photo with a 128px copy (square WebP,
+   * upright, without metadata such as GPS location) and stores it as a new
+   * private file; returns its id. Anything that is not a usable JPEG, PNG
+   * or WebP is refused.
    */
   private async uploadPhoto(
-    userId: string,
+    uploadedById: string,
     file: FileToUpload,
-  ): Promise<StoredPhoto> {
-    let photo: Buffer;
+  ): Promise<string> {
+    let photo: Awaited<ReturnType<typeof squareWebp>>[number];
     let thumb: Buffer;
     try {
-      [{ buffer: photo }, { buffer: thumb }] = await squareWebp(
+      [photo, { buffer: thumb }] = await squareWebp(
         file.buffer,
         [PHOTO_SIZE, PHOTO_THUMB_SIZE],
         { formats: PHOTO_FORMATS },
@@ -813,56 +800,43 @@ export class EmployeesService {
       }
       throw err;
     }
-
-    const base = `employees/${userId}/photo-${randomUUID()}`;
-    const stored = {
-      photoKey: `${base}.webp`,
-      photoThumbKey: `${base}-thumb.webp`,
-    };
-    await this.storage.uploadBuffer(photo, stored.photoKey, 'image/webp');
-    try {
-      await this.storage.uploadBuffer(
-        thumb,
-        stored.photoThumbKey,
-        'image/webp',
-      );
-    } catch (err) {
-      await this.deleteStoredFile(stored.photoKey);
-      throw err;
-    }
-    return stored;
+    const stored = await this.files.storeImage({
+      purpose: FilePurpose.EMPLOYEE_PHOTO,
+      buffer: photo.buffer,
+      width: photo.width,
+      height: photo.height,
+      variants: { [PHOTO_THUMB_SIZE]: thumb },
+      originalName: 'photo.webp',
+      uploadedById,
+    });
+    return stored.id;
   }
 
-  /** Runs the save; if it fails, the just-uploaded files are deleted again. */
+  /** Runs the save; if it fails, the just-stored photo is deleted again. */
   private async withUploadedPhoto<T>(
-    stored: StoredPhoto | null,
+    stored: string | null,
     save: () => Promise<T>,
   ): Promise<T> {
     try {
       return await save();
     } catch (err) {
-      if (stored) await this.deleteStoredPhoto(stored);
+      await this.deleteStoredPhoto(stored);
       throw err;
     }
   }
 
-  /** Deletes a photo's files (the previous one, after a replace or removal). */
-  private async deleteStoredPhoto(photo: {
-    photoKey: string | null;
-    photoThumbKey: string | null;
-  }): Promise<void> {
-    for (const key of [photo.photoKey, photo.photoThumbKey]) {
-      if (key) await this.deleteStoredFile(key);
-    }
-  }
-
-  /** Best effort: a leftover file is harmless, a failed request is not. */
-  private async deleteStoredFile(key: string): Promise<void> {
+  /**
+   * Deletes a photo file (the previous one, after a replace or removal).
+   * Best effort: a leftover file is harmless (the nightly cleanup takes
+   * it), a failed request is not.
+   */
+  private async deleteStoredPhoto(fileId: string | null): Promise<void> {
+    if (!fileId) return;
     try {
-      await this.storage.deleteFile(key);
+      await this.files.remove([fileId]);
     } catch (err) {
       this.logger.warn(
-        `[EMPLOYEES] Could not delete stored file ${key}: ${(err as Error).message}`,
+        `[EMPLOYEES] Could not delete photo ${fileId}: ${(err as Error).message}`,
       );
     }
   }
@@ -877,19 +851,16 @@ export class EmployeesService {
     row: EmployeeRow,
     showSalary: boolean,
   ): Promise<EmployeeDto> {
-    const link = (key: string | null) =>
-      key
-        ? this.storage.getPresignedUrl(key, PHOTO_URL_TTL_SECONDS)
-        : Promise.resolve(null);
-    const [photoUrl, thumbUrl] = await Promise.all([
-      link(row.photoKey),
-      link(row.photoThumbKey),
-    ]);
-    // Photos uploaded before thumbnails existed fall back to the photo.
+    const [photoUrl, photoThumbUrl] = row.photo
+      ? await Promise.all([
+          this.files.url(row.photo),
+          this.files.url(row.photo, { width: PHOTO_THUMB_SIZE }),
+        ])
+      : [null, null];
     return toEmployeeDto(row, {
       showSalary,
       photoUrl,
-      photoThumbUrl: thumbUrl ?? photoUrl,
+      photoThumbUrl,
     });
   }
 

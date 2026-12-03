@@ -96,6 +96,12 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
   - **Payment methods:** `payment_methods.tenant_id` becomes the branch list.
   - **Numbering:** set each `document_sequences.lastValue` to the highest migrated number of its kind (`PS-`, `PP-`…), so new numbers continue from there.
   - Check for keys step 07 does not define: `SELECT DISTINCT name, context FROM settings`.
+- [ ] Import rules from step 08:
+  - **Media:** each Spatie `media` row becomes a file through `FilesService.importFromUrl(url, { purpose, uploadedById, folderId, altText })`, which copies the object, checks and scans it like an upload, and keeps the old URL in `legacyUrl` (re-running skips URLs already imported). Purpose by `model_type` / `collection_name`: the media library → `MEDIA`; product, blog and pre-owned images → the purposes steps 12, 13, 26 and 27 add; user photos → `EMPLOYEE_PHOTO` through the employee photo route (so they become 512 px WebP). The record that owned the media gets the new `fileId`.
+  - **Folders:** `media_folders` become `file_folders` with the same tree; `custom_properties.alt_text` becomes `altText`.
+  - **Attachments:** each `attachments` row goes to the `fileId` column of the module that owns it (listed in that module's step); there is no generic table.
+  - **Redirects:** serve a 301 from old media URLs to the new link, looked up by `legacyUrl`, for links already shared or indexed.
+  - Files the import refuses (type not allowed, malware) are reported, not skipped silently.
 - [ ] Import rules from step 05: a Laravel user with several direct work shifts keeps the first as `workShiftId`; `break_times.duration` (text) becomes minutes.
 
 <!-- PARITY -->

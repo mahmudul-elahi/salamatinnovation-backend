@@ -21,11 +21,9 @@ model Employee {
   department    Department           @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   workShiftId   String?
   workShift     WorkShift?           @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
-  /// Object key of the profile photo in the storage bucket (MinIO); the API
-  /// hands out short-lived links to it, never the key's bucket publicly.
-  photoKey      String?
-  /// Object key of the 128x128 thumbnail of the same photo, for lists.
-  photoThumbKey String?
+  /// The profile photo: a 512x512 WebP file with a 128 px variant for lists.
+  photoFileId   String?
+  photo         File?                @relation("EmployeePhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
   personal      EmployeePersonal?
   addresses     EmployeeAddress[]
   contacts      EmployeeContact[]
@@ -38,6 +36,7 @@ model Employee {
   @@index([departmentId])
   @@index([statusId])
   @@index([workShiftId])
+  @@index([photoFileId])
   @@map("employees")
 }
 
@@ -229,18 +228,15 @@ model EmployeeDocument {
   employee   Employee @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
   /// What the document is, e.g. "NID copy".
   name       String
-  /// Object key in the storage bucket.
-  fileKey    String
-  /// The uploaded file's name, used when it is downloaded.
-  fileName   String
-  mimeType   String
-  /// Bytes.
-  size       Int
+  /// The stored file (name, type and size are on it).
+  fileId     String
+  file       File     @relation(fields: [fileId], references: [id], onDelete: Restrict)
   addedById  String?
   addedBy    User?    @relation(fields: [addedById], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now())
 
   @@index([employeeId, createdAt])
+  @@index([fileId])
   @@map("employee_documents")
 }
 
