@@ -4,6 +4,7 @@ import { hasPermission } from '../../common/authorization/can-grant.js';
 import { PERMISSIONS } from '../../common/constants/permissions.constants.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
+import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.js';
 
 export const branchSummarySelect = {
@@ -69,6 +70,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   static normalizeEmail(email: string): string {
@@ -175,9 +177,14 @@ export class UsersService {
     return record;
   }
 
-  /** Call after any change to a user's status, role, permissions or branches. */
+  /**
+   * Call after any change to a user's status, role, permissions or branches.
+   * Their open sockets are closed, so they reconnect with their current
+   * rights (branch rooms, or none if they were deactivated).
+   */
   async invalidateAuthCache(...userIds: string[]): Promise<void> {
     await this.redis.del(...userIds.map(authUserCacheKey));
+    this.realtime.disconnectUsers(userIds);
   }
 
   /**

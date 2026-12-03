@@ -10,6 +10,7 @@ import {
   sessionStatus,
 } from '../../../../../src/modules/auth/services/session.service.js';
 import type { PrismaService } from '../../../../../src/database/prisma.service.js';
+import { fakeRealtime } from '../../../../helpers/email-templates.js';
 
 const DAY = 24 * 60 * 60_000;
 
@@ -32,6 +33,7 @@ function makeSession(overrides: Record<string, unknown> = {}) {
 }
 
 describe('SessionService', () => {
+  let realtime: ReturnType<typeof fakeRealtime>;
   let redis: FakeRedis;
   let session: Record<string, ReturnType<typeof vi.fn>>;
   let service: SessionService;
@@ -47,11 +49,13 @@ describe('SessionService', () => {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     };
+    realtime = fakeRealtime();
     service = new SessionService(
       { session } as unknown as PrismaService,
       redis.asService(),
       // No idle timeout unless a test sets one.
       { get: async () => settings } as never,
+      realtime as never,
     );
   });
 
@@ -182,7 +186,16 @@ describe('SessionService', () => {
       data: expect.objectContaining({
         revokedReason: SessionEndReason.SIGNED_OUT_REMOTELY,
       }),
-    });
+    }); // Nothing ended, so the owner stays signed in, sockets included.
+    expect(redis.has(RedisKeys.sessionState('session-1'))).toBe(false);
+    expect(realtime.disconnectSessions).not.toHaveBeenCalled();
+  });
+
+  it('closes the sockets of a session it ends', async () => {
+    expect(
+      await service.revoke('user-1', 'session-1', SessionEndReason.LOGOUT),
+    ).toBe(true);
+    expect(realtime.disconnectSessions).toHaveBeenCalledWith(['session-1']);
   });
 
   it('revokes every session except the one to keep', async () => {
@@ -201,6 +214,7 @@ describe('SessionService', () => {
     });
     expect(redis.has(RedisKeys.sessionState('a'))).toBe(true);
     expect(redis.has(RedisKeys.sessionState('keep-me'))).toBe(false);
+    expect(realtime.disconnectSessions).toHaveBeenCalledWith(['a', 'b']);
   });
 
   it('marks the current session in listings', async () => {

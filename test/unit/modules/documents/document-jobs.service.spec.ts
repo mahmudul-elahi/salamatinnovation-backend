@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { z } from 'zod';
+import {
+  type FakeRealtime,
+  fakeRealtime,
+} from '../../../helpers/email-templates.js';
 import { BranchScope } from '../../../../src/modules/branches/branch-scope.js';
 import { DocumentJobsService } from '../../../../src/modules/documents/document-jobs.service.js';
 import {
@@ -75,6 +79,7 @@ describe('DocumentJobsService', () => {
     remove: ReturnType<typeof vi.fn>;
   };
   let service: DocumentJobsService;
+  let realtime: FakeRealtime;
   let generate: Mock<
     (context: DocumentContext<unknown>) => Promise<GeneratedDocument>
   >;
@@ -102,6 +107,7 @@ describe('DocumentJobsService', () => {
     };
     events = { emit: vi.fn() };
     queue = { add: vi.fn(), remove: vi.fn(async () => undefined) };
+    realtime = fakeRealtime();
     service = new DocumentJobsService(
       db.prisma as never,
       registry,
@@ -109,6 +115,7 @@ describe('DocumentJobsService', () => {
       events as never,
       {} as never,
       queue as never,
+      realtime as never,
     );
   });
 
@@ -241,6 +248,17 @@ describe('DocumentJobsService', () => {
         progress: 100,
         fileId: 'file-1',
       });
+      // The requester's tabs follow along: started, halfway, done.
+      expect(
+        realtime.toUsers.mock.calls.map(
+          ([, , data]) => `${data.status} ${data.progress}`,
+        ),
+      ).toEqual(['RUNNING 0', 'RUNNING 50', 'DONE 100']);
+      expect(realtime.toUsers).toHaveBeenLastCalledWith(
+        ['u1'],
+        'document.updated',
+        { id, kind: 'things.list', status: 'DONE', progress: 100, error: null },
+      );
       expect(events.emit).toHaveBeenCalledWith('document.ready', {
         documentJobId: id,
         kind: 'things.list',

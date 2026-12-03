@@ -1,0 +1,43 @@
+// In-app notifications and the administrators' versions of emails (step 10).
+
+/// One notification for one person: the bell in the app. Pushed live over
+/// the realtime socket when made; deleted after 90 days.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// What happened, e.g. "documents.ready" (the owning module names it).
+  type      String    @db.VarChar(100)
+  title     String    @db.VarChar(200)
+  body      String?   @db.VarChar(1000)
+  /// Frontend path to open, e.g. "/admin/hrm/leave/123".
+  link      String?   @db.VarChar(500)
+  /// Extra values for the frontend (ids), never shown as they are.
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+/// An administrator's own version of one email. The default version lives
+/// in code with the feature that sends it; deleting this row goes back to it.
+model EmailTemplate {
+  id          String   @id @default(uuid())
+  /// The template in code, e.g. "auth.password_reset_otp".
+  key         String   @unique @db.VarChar(100)
+  /// With `{placeholders}`; plain text.
+  subject     String   @db.VarChar(300)
+  /// HTML with `{placeholders}`, placed inside the shared email layout.
+  body        String
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("email_templates")
+}

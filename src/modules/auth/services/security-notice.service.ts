@@ -3,8 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { RequestContext } from '../../../common/context/request-context.js';
 import type { Env } from '../../../config/env.schema.js';
 import { MailService } from '../../../infrastructure/mail/mail.service.js';
+import { EmailTemplatesService } from '../../email-templates/email-templates.service.js';
 import {
-  renderSecurityNotice,
+  SECURITY_NOTICE_EMAILS,
   type SecurityNoticeKind,
 } from '../mail/security-notice.mail.js';
 import { describeDevice } from '../utils/device-name.js';
@@ -21,6 +22,7 @@ export class SecurityNoticeService {
   constructor(
     private readonly mail: MailService,
     config: ConfigService<Env, true>,
+    private readonly templates: EmailTemplatesService,
   ) {
     this.appTimezone = config.get('APP_TIMEZONE', { infer: true });
   }
@@ -38,12 +40,13 @@ export class SecurityNoticeService {
     }).format(new Date());
     await this.mail.send(
       user.email,
-      renderSecurityNotice({
-        kind,
+      await this.templates.render(SECURITY_NOTICE_EMAILS[kind], {
         name: user.name,
         when: `${when} (${timeZone})`,
-        device: context?.userAgent ? describeDevice(context.userAgent) : null,
-        ipAddress: context?.ipAddress ?? null,
+        device:
+          (context?.userAgent && describeDevice(context.userAgent)) ||
+          'Unknown device',
+        ip_address: context?.ipAddress ?? 'unknown',
       }),
     );
   }

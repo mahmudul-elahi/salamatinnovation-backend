@@ -21,7 +21,8 @@ import type { AuditEntityType } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { UsersService } from '../../users/users.service.js';
-import { renderAccountInvite } from '../mail/account-invite.mail.js';
+import { EmailTemplatesService } from '../../email-templates/email-templates.service.js';
+import { ACCOUNT_INVITE_EMAIL } from '../mail/account-invite.mail.js';
 
 /**
  * Rules shared by everything that creates or edits sign-in accounts
@@ -44,6 +45,7 @@ export class AccountRulesService {
     private readonly mail: MailService,
     private readonly audit: AuditService,
     config: ConfigService<Env, true>,
+    private readonly templates: EmailTemplatesService,
   ) {
     this.appUrl = config.get('APP_URL', { infer: true }).replace(/\/+$/, '');
   }
@@ -155,10 +157,10 @@ export class AccountRulesService {
     const token = await this.passwords.createSetupToken(user.email);
     await this.mail.send(
       user.email,
-      renderAccountInvite({
+      await this.templates.render(ACCOUNT_INVITE_EMAIL, {
         name: user.name,
-        setupUrl: `${this.appUrl}/set-password?token=${encodeURIComponent(token)}`,
-        expiresInDays: PASSWORD_SETUP_TOKEN_TTL_MS / (24 * 60 * 60_000),
+        setup_url: `${this.appUrl}/set-password?token=${encodeURIComponent(token)}`,
+        expires_days: PASSWORD_SETUP_TOKEN_TTL_MS / (24 * 60 * 60_000),
       }),
       { sensitive: true },
     );

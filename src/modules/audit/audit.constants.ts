@@ -22,6 +22,8 @@ export const AuditEntity = {
   /** A media library file; label = its name. */
   File: 'File',
   FileFolder: 'FileFolder',
+  /** An administrator's version of an email; label = the template key. */
+  EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */
   User: 'User',
   /** An HTTP request that was refused (ACCESS_DENIED); label "METHOD /path". */

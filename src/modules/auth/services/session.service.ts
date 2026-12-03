@@ -6,6 +6,7 @@ import {
   type PaginatedResult,
 } from '../../../common/pagination/paginated-result.interface.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { RealtimeService } from '../../../infrastructure/realtime/realtime.service.js';
 import { RedisService } from '../../../infrastructure/redis/redis.service.js';
 import {
   RedisKeys,
@@ -34,6 +35,7 @@ export class SessionService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly settings: SettingsService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async create(params: {
@@ -178,7 +180,9 @@ export class SessionService {
       where: { id: sessionId, userId, ...activeFilter() },
       data: { revokedAt: new Date(), revokedReason: reason },
     });
-    await this.markRevoked([sessionId]);
+    // Only a session this call ended: marking someone else's would sign
+    // them out (and close their sockets) on a guessed id.
+    if (count === 1) await this.markRevoked([sessionId]);
     return count === 1;
   }
 
@@ -211,7 +215,9 @@ export class SessionService {
     return ids.length;
   }
 
+  /** Every replica sees it at once; its open sockets are closed too. */
   private async markRevoked(sessionIds: string[]): Promise<void> {
+    this.realtime.disconnectSessions(sessionIds);
     await Promise.all(
       sessionIds.map((id) =>
         this.redis.set(

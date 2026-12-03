@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditAction, type Branch, type Prisma } from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import { toOrderBy } from '../../common/pagination/order-by.js';
@@ -7,6 +8,7 @@ import {
   createPaginatedResult,
   type PaginatedResult,
 } from '../../common/pagination/paginated-result.interface.js';
+import { RequestContext } from '../../common/context/request-context.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditEntity } from '../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../audit/audit.service.js';
@@ -17,6 +19,10 @@ import {
   type CreateBranchDto,
   type UpdateBranchDto,
 } from './dto/branch.dto.js';
+import {
+  BRANCH_CREATED_EVENT,
+  type BranchCreatedEvent,
+} from './branches.events.js';
 
 const ACTIVE_IDS_CACHE_KEY = 'branches:active-ids';
 const ACTIVE_IDS_CACHE_TTL_MS = 60_000;
@@ -28,6 +34,7 @@ export class BranchesService {
     private readonly users: UsersService,
     private readonly audit: AuditService,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly events: EventEmitter2,
   ) {}
 
   async list(query: BranchListQueryDto): Promise<PaginatedResult<Branch>> {
@@ -94,6 +101,12 @@ export class BranchesService {
       return created;
     });
     await this.cache.del(ACTIVE_IDS_CACHE_KEY);
+    this.events.emit(BRANCH_CREATED_EVENT, {
+      branchId: branch.id,
+      code: branch.code,
+      name: branch.name,
+      createdById: RequestContext.current()?.actorId ?? null,
+    } satisfies BranchCreatedEvent);
     return branch;
   }
 

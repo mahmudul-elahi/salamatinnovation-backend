@@ -25,6 +25,8 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { hasPermission } from '../../common/authorization/can-grant.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.js';
+import { RealtimeEvent } from '../../infrastructure/realtime/realtime.constants.js';
+import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { FILES_DISK } from '../../infrastructure/storage/storage.constants.js';
 import type { BranchScope } from '../branches/branch-scope.js';
@@ -92,6 +94,7 @@ export class DocumentJobsService {
     @InjectDisk(FILES_DISK) private readonly disk: StorageDisk,
     @InjectQueue(DOCUMENTS_QUEUE)
     private readonly queue: Queue<DocumentJobData>,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /** Kinds the user may request, with their parameters as JSON Schema. */
@@ -191,6 +194,7 @@ export class DocumentJobsService {
       where: { id },
     });
     const format = FORMAT_NAME[job.format];
+    this.push(job, DocumentJobStatus.RUNNING, 0);
 
     let file: File;
     try {
@@ -200,7 +204,7 @@ export class DocumentJobsService {
         params: job.params,
         format,
         requestedById: job.requestedById,
-        progress: this.progressReporter(id),
+        progress: this.progressReporter(job),
       });
       file = await this.files.storeGenerated({
         purpose: FilePurpose.EXPORT,
@@ -227,6 +231,7 @@ export class DocumentJobsService {
       await this.files.remove([file.id]);
       return null;
     }
+    this.push(job, DocumentJobStatus.DONE, 100);
     this.events.emit(DOCUMENT_READY_EVENT, {
       documentJobId: id,
       kind: job.kind,
@@ -328,7 +333,8 @@ export class DocumentJobsService {
     return kind;
   }
 
-  private progressReporter(id: string) {
+  private progressReporter(job: DocumentJob) {
+    const { id } = job;
     let last = 0;
     let writtenAt = 0;
     return async (percent: number) => {
@@ -340,7 +346,24 @@ export class DocumentJobsService {
         where: { id, status: DocumentJobStatus.RUNNING },
         data: { progress: value },
       });
+      this.push(job, DocumentJobStatus.RUNNING, value);
     };
+  }
+
+  /** Live status for the requester's open tabs (they may also poll). */
+  private push(
+    job: DocumentJob,
+    status: DocumentJobStatus,
+    progress: number,
+    error: string | null = null,
+  ): void {
+    this.realtime.toUsers([job.requestedById], RealtimeEvent.DocumentUpdated, {
+      id: job.id,
+      kind: job.kind,
+      status,
+      progress,
+      error,
+    });
   }
 
   private async fail(
@@ -364,6 +387,7 @@ export class DocumentJobsService {
         finishedAt: new Date(),
       },
     });
+    this.push(job, DocumentJobStatus.FAILED, job.progress, message);
     this.events.emit(DOCUMENT_FAILED_EVENT, {
       documentJobId: job.id,
       kind: job.kind,

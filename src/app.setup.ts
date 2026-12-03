@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { RequestContext } from './common/context/request-context.js';
 import type { Env } from './config/env.schema.js';
+import { RedisIoAdapter } from './infrastructure/realtime/redis-io.adapter.js';
 
 export const API_PREFIX = 'api';
 export const SWAGGER_PATH = 'api/docs';
@@ -46,6 +47,9 @@ export function configureApp(app: NestExpressApplication): void {
       transform: true,
     }),
   );
+
+  // The realtime socket (/api/realtime), shared across instances via Redis.
+  app.useWebSocketAdapter(new RedisIoAdapter(app));
 
   // Lets Prisma, Redis and BullMQ close cleanly on SIGTERM/SIGINT.
   app.enableShutdownHooks();

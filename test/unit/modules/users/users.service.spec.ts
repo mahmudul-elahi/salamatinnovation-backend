@@ -4,6 +4,7 @@ import { FakeRedis } from '../../../helpers/fake-redis.js';
 import { makeUser } from '../../../helpers/fixtures.js';
 import { UsersService } from '../../../../src/modules/users/users.service.js';
 import type { PrismaService } from '../../../../src/database/prisma.service.js';
+import { fakeRealtime } from '../../../helpers/email-templates.js';
 
 describe('UsersService', () => {
   describe('toAuthenticatedUser', () => {
@@ -38,6 +39,7 @@ describe('UsersService', () => {
       service = new UsersService(
         { user: { findUnique } } as unknown as PrismaService,
         redis.asService(),
+        fakeRealtime() as never,
       );
     });
 
@@ -74,6 +76,7 @@ describe('UsersService', () => {
       service = new UsersService(
         { branch: { findMany } } as unknown as PrismaService,
         new FakeRedis().asService(),
+        fakeRealtime() as never,
       );
     });
 

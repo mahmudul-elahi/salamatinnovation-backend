@@ -1,0 +1,71 @@
+import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  DOCUMENT_FAILED_EVENT,
+  DOCUMENT_READY_EVENT,
+  type DocumentFinishedEvent,
+} from '../documents/documents.constants.js';
+import { DocumentKindRegistry } from '../documents/document-kind.js';
+import {
+  BRANCH_CREATED_EVENT,
+  type BranchCreatedEvent,
+} from '../branches/branches.events.js';
+import { NOTIFICATION_SETTINGS } from '../settings/definitions/notifications.settings.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { NotificationsService } from './notifications.service.js';
+
+/** Turns other modules' events into notifications. */
+@Injectable()
+export class NotificationsListeners {
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly kinds: DocumentKindRegistry,
+    private readonly settings: SettingsService,
+  ) {}
+
+  /**
+   * Settings › Notifications › "New branch": tells the people who manage
+   * branches (branches:write), except whoever created it.
+   */
+  @OnEvent(BRANCH_CREATED_EVENT, { async: true, suppressErrors: true })
+  async branchCreated(event: BranchCreatedEvent): Promise<void> {
+    const { notifyOnBranchCreate } = await this.settings.get(
+      NOTIFICATION_SETTINGS,
+    );
+    if (!notifyOnBranchCreate) return;
+    await this.notifications.notifyPermission(
+      'branches:write',
+      {
+        type: 'branches.created',
+        title: `New branch: ${event.code} ${event.name}`,
+        link: '/admin/general/branches',
+        data: { branchId: event.branchId },
+      },
+      { exceptUserId: event.createdById ?? undefined },
+    );
+  }
+
+  @OnEvent(DOCUMENT_READY_EVENT, { async: true, suppressErrors: true })
+  async documentReady(event: DocumentFinishedEvent): Promise<void> {
+    await this.notifications.notify([event.requestedById], {
+      type: 'documents.ready',
+      title: 'Your document is ready',
+      body: `${this.describe(event.kind)} is ready to download for the next 24 hours.`,
+      data: { documentJobId: event.documentJobId, kind: event.kind },
+    });
+  }
+
+  @OnEvent(DOCUMENT_FAILED_EVENT, { async: true, suppressErrors: true })
+  async documentFailed(event: DocumentFinishedEvent): Promise<void> {
+    await this.notifications.notify([event.requestedById], {
+      type: 'documents.failed',
+      title: 'Your document could not be made',
+      body: `${this.describe(event.kind)}: ${event.error ?? 'it failed.'}`,
+      data: { documentJobId: event.documentJobId, kind: event.kind },
+    });
+  }
+
+  private describe(kind: string): string {
+    return this.kinds.get(kind)?.description ?? kind;
+  }
+}

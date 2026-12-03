@@ -3,7 +3,7 @@
 // never stored.
 
 /// One requested document. Kept until `expiresAt`, then deleted with its
-/// file by the nightly clean-up.
+/// file by the hourly clean-up.
 model DocumentJob {
   id            String            @id @default(uuid())
   /// What to make, e.g. "employees.list" (registered by the owning module).

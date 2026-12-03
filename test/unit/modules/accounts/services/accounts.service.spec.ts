@@ -9,6 +9,7 @@ import type { AuthenticatedUser } from '../../../../../src/common/types/authenti
 import { AccountRulesService } from '../../../../../src/modules/accounts/services/account-rules.service.js';
 import { AccountsService } from '../../../../../src/modules/accounts/services/accounts.service.js';
 import { BranchScope } from '../../../../../src/modules/branches/branch-scope.js';
+import { emailTemplates } from '../../../../helpers/email-templates.js';
 
 const GUL = '11111111-1111-4111-8111-111111111111';
 
@@ -100,6 +101,7 @@ describe('AccountsService', () => {
       { send: vi.fn() } as never,
       audit as never,
       { get: () => 'https://pos.example.com' } as never,
+      emailTemplates(),
     );
     service = new AccountsService(
       prisma,

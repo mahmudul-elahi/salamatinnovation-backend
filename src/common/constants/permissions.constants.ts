@@ -144,6 +144,17 @@ export const PERMISSIONS = [
     description: 'Add, edit, deactivate and delete payment methods',
   },
   {
+    name: 'email_templates:read',
+    module: 'settings',
+    description: 'View the emails the app sends and preview them',
+  },
+  {
+    name: 'email_templates:write',
+    module: 'settings',
+    description:
+      'Change the subject and text of the emails the app sends, or reset them to the default',
+  },
+  {
     name: 'files:read',
     module: 'files',
     description: 'Browse the media library',

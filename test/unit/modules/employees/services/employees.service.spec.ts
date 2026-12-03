@@ -18,6 +18,7 @@ import type { MailService } from '../../../../../src/infrastructure/mail/mail.se
 import type { CreateEmployeeDto } from '../../../../../src/modules/employees/dto/employee.dto.js';
 import type { EmployeeRow } from '../../../../../src/modules/employees/employee-row.js';
 import { makeEmployeeRow } from '../../../../helpers/employee-fixtures.js';
+import { emailTemplates } from '../../../../helpers/email-templates.js';
 
 const GUL = '11111111-1111-4111-8111-111111111111';
 const DHN = '22222222-2222-4222-8222-222222222222';
@@ -156,6 +157,7 @@ describe('EmployeesService', () => {
       mail as unknown as MailService,
       audit as never,
       { get: () => 'https://pos.example.com/' } as never,
+      emailTemplates(),
     );
     service = new EmployeesService(
       prisma as unknown as PrismaService,

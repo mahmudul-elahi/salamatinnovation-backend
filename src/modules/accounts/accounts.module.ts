@@ -7,6 +7,8 @@ import { UsersController } from './controllers/users.controller.js';
 import { AccountRulesService } from './services/account-rules.service.js';
 import { AccountsService } from './services/accounts.service.js';
 import { ProfileService } from './services/profile.service.js';
+import { EmailTemplatesModule } from '../email-templates/email-templates.module.js';
+import { ACCOUNT_INVITE_EMAIL } from './mail/account-invite.mail.js';
 
 /**
  * Managing sign-in accounts: the account list and accounts without an
@@ -15,7 +17,11 @@ import { ProfileService } from './services/profile.service.js';
  * (AccountRulesService, also used by the employees module).
  */
 @Module({
-  imports: [UsersModule, AuthModule],
+  imports: [
+    UsersModule,
+    AuthModule,
+    EmailTemplatesModule.forFeature([ACCOUNT_INVITE_EMAIL]),
+  ],
   controllers: [UsersController, RoleMembersController, ProfileController],
   providers: [AccountRulesService, AccountsService, ProfileService],
   exports: [AccountRulesService],

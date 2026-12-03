@@ -48,6 +48,8 @@ model User {
   filesUploaded      File[]               @relation("FileUploadedBy")
   fileFoldersCreated FileFolder[]         @relation("FileFolderCreatedBy")
   documentJobs       DocumentJob[]
+  notifications      Notification[]
+  emailTemplateEdits EmailTemplate[]
   /// Actions this user performed (AuditLog.actor).
   auditLogs          AuditLog[]
   createdAt          DateTime             @default(now())

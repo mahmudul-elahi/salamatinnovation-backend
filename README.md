@@ -74,6 +74,7 @@ src/
     images/               image checks and resizing (sharp), public images (logos) and their upload decorator
     crypto/               SecretBox (AES-256-GCM) for secrets stored in the database
     documents/            PdfService (pdfmake, Bangla fonts), ExcelService, ExcelImportService, BarcodeService
+    realtime/             RealtimeService (push to sockets from any process), Socket.IO Redis adapter
   modules/
     auth/                 controllers, services (auth, token, password, passkey, session), JWT strategy, mail templates, jobs
     users/                UsersService: user lookups and the auth-user cache
@@ -88,6 +89,9 @@ src/
     lookups/              GET /lookups/:kind for select boxes, and the registry modules add kinds to
     files/                stored files (FilesService), media library, folders, public file serving, scan queue, cleanup
     documents/            document kinds, background document jobs (PDF/Excel/CSV), shared PDF layout
+    notifications/        in-app notifications (the bell), event listeners that notify, cleanup
+    email-templates/      email template definitions, rendering, the template editor
+    realtime/             Socket.IO gateway (/api/realtime): sign-in on connect, rooms
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -220,6 +224,25 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Locked folders** (and folders below them) show their files only to holders of `files:locked`.
 - A nightly job deletes uploads never confirmed and files no record uses any more, a day after they were made.
 
+## Notifications, realtime, email templates
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/notifications[?status=read\|unread&search=&from=&to=]`, `GET /api/notifications/unread-count` | signed in (your own) |
+| `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all`, `DELETE /api/notifications/:id` | signed in (your own) |
+| `GET /api/email-templates[?group=]`, `GET /api/email-templates/:key`, `POST /api/email-templates/:key/preview` | `email_templates:read` |
+| `PATCH /api/email-templates/:key`, `POST /api/email-templates/:key/reset` | `email_templates:write` |
+
+- **Realtime socket:** connect with Socket.IO to the API's origin:
+  ```ts
+  io(API_ORIGIN, { path: '/api/realtime', transports: ['websocket'], auth: { token: accessToken } })
+  ```
+  The token gets the same checks as HTTP. A refusal comes as `connect_error` with `err.data.code` (`UNAUTHORIZED`: refresh the token and retry; `MFA_ENROLLMENT_REQUIRED`). The server closes sockets when their session ends or the person's rights change. On `disconnect` with reason `io server disconnect`, reconnect with a current token.
+- **Events:** `notification.new` (a notification), `notifications.read` (`{ ids | all, unreadCount }` from another tab), `document.updated` (`{ id, kind, status, progress, error }`).
+- **Scaling:** sockets work across API instances and from the worker through Redis. WebSocket only, so no sticky sessions; the reverse proxy must pass WebSocket upgrades on `/api/realtime`.
+- **Notifications** are kept 90 days. Sent today: a document ready or failed (to its requester), and a new branch (to `branches:write` holders, if Settings › Notifications › new branch is on).
+- **Email templates:** every email the app sends (password reset code, security notices, invitation, notification email) has a default in code. An administrator may save their own subject and HTML body with `{placeholders}`, preview it, and reset it. Unknown or missing required placeholders and unsafe HTML are refused (400 `INVALID_EMAIL_TEMPLATE`).
+
 ## Documents: PDF, Excel, barcodes
 
 | Endpoint | Permission |
@@ -228,7 +251,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `POST /api/documents` `{ kind, format, params }` | the kind's own permission |
 | `GET /api/documents`, `GET /api/documents/:id`, `GET /api/documents/:id/download`, `DELETE /api/documents/:id` | the requester only (others get 404) |
 
-- **Background documents:** `POST /api/documents` queues a job on the `documents` queue and returns it as `QUEUED`. Poll `GET /api/documents/:id` for `status` and `progress`; when `DONE`, download through `/download` or the signed `url`. Files are kept 24 hours, and a person may have 5 jobs waiting at once (429 beyond that). The worker emits `document.ready` / `document.failed`.
+- **Background documents:** `POST /api/documents` queues a job on the `documents` queue and returns it as `QUEUED`. Poll `GET /api/documents/:id` for `status` and `progress`; when `DONE`, download through `/download` or the signed `url`. Files are kept 24 hours, and a person may have 5 jobs waiting at once (429 beyond that). The requester gets live `document.updated` events on the realtime socket, and a notification when it is ready or failed.
 - **Kinds so far:** `employees.list` (pdf, xlsx, csv; the filters of `GET /api/employees`; salaries only with `salaries:read`).
 - **Adding a kind:** implement `DocumentKind` and register it in `onModuleInit`; see `docs/build-plan/09-documents-pdf-excel-barcode.md`.
 - **PDFs** are made on the server with pdfmake. Bangla text gets Noto Sans Bengali automatically. The letterhead comes from company or branch settings. Sizes: A4, A4 landscape, 80 mm receipt.
@@ -281,5 +304,6 @@ Routes marked `@IdempotentRoute()` (from `@nestjs/idempotency`, records in Redis
 
 - Email goes through the BullMQ `mail` queue; each feature renders its own templates.
 - Downloadable documents (PDF, Excel, CSV) go through the `documents` queue (see Documents above).
+- Live updates to browsers go through `RealtimeService`, which publishes through Redis, so the worker can push too.
 - `APP_ROLE` decides what a process runs. `all` (default, one process does everything) suits development and a single server. In production run the API with `APP_ROLE=api` and one or more `node dist/worker.js` processes beside it, so slow jobs (mail, PDFs, payroll) never take CPU from requests and each side scales on its own. Queue processors live in `<name>-worker.module.ts` files imported by `src/workers.module.ts`, never in the module that adds the jobs.
-- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night; `files/files-cleanup.job.ts` deletes unused files; `documents/document-jobs-cleanup.job.ts` deletes expired documents every hour.
+- Scheduled jobs use `@nestjs/schedule` plus `@OnOneInstance()` from `@nestjs/locks`, with locks stored in Redis, so a job runs on one instance when the API is scaled out. Example: `auth/jobs/session-cleanup.job.ts` deletes login history older than 90 days every night; `files/files-cleanup.job.ts` deletes unused files; `documents/document-jobs-cleanup.job.ts` deletes expired documents every hour; `notifications/notifications-cleanup.job.ts` deletes notifications older than 90 days.

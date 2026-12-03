@@ -13,6 +13,7 @@ import type { MailService } from '../../../../../src/infrastructure/mail/mail.se
 import type { SessionService } from '../../../../../src/modules/auth/services/session.service.js';
 import type { TokenService } from '../../../../../src/modules/auth/services/token.service.js';
 import type { UsersService } from '../../../../../src/modules/users/users.service.js';
+import { emailTemplates } from '../../../../helpers/email-templates.js';
 
 const EMAIL = 'jane@example.com';
 
@@ -56,6 +57,7 @@ describe('PasswordService', () => {
       sessions as unknown as SessionService,
       audit as never,
       notices as never,
+      emailTemplates(),
     );
   });
 

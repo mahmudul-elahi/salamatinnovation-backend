@@ -20,7 +20,8 @@ import { MailService } from '../../../infrastructure/mail/mail.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { UsersService } from '../../users/users.service.js';
-import { renderPasswordResetOtp } from '../mail/password-reset-otp.mail.js';
+import { EmailTemplatesService } from '../../email-templates/email-templates.service.js';
+import { PASSWORD_RESET_OTP_EMAIL } from '../mail/password-reset-otp.mail.js';
 import {
   OTP_COOLDOWN_MS,
   OTP_MAX_ATTEMPTS,
@@ -72,6 +73,7 @@ export class PasswordService {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly notices: SecurityNoticeService,
+    private readonly templates: EmailTemplatesService,
   ) {}
 
   /**
@@ -130,10 +132,10 @@ export class PasswordService {
 
     await this.mail.send(
       email,
-      renderPasswordResetOtp({
+      await this.templates.render(PASSWORD_RESET_OTP_EMAIL, {
         otp,
         name: user.name,
-        expiresInMinutes: OTP_TTL_MS / 60_000,
+        expires_minutes: OTP_TTL_MS / 60_000,
       }),
       { sensitive: true },
     );

@@ -198,6 +198,8 @@ enum DocumentFormat {
   CSV
 }
 
+/// Where a document job is: waiting in the queue, being made, ready to
+/// download, or failed (the job's `error` says why).
 enum DocumentJobStatus {
   QUEUED
   RUNNING

@@ -18,6 +18,7 @@ import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.st
 import { AppStorageModule } from './infrastructure/storage/app-storage.module.js';
 import { ScannerModule } from './infrastructure/scanner/scanner.module.js';
 import { DocumentsRenderingModule } from './infrastructure/documents/documents-rendering.module.js';
+import { RealtimeModule } from './infrastructure/realtime/realtime.module.js';
 import { CryptoModule } from './infrastructure/crypto/crypto.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { MfaEnrollmentGuard } from './modules/auth/guards/mfa-enrollment.guard.js';
@@ -36,6 +37,9 @@ import { PaymentMethodsModule } from './modules/payment-methods/payment-methods.
 import { PoliciesModule } from './modules/policies/policies.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { DocumentsModule } from './modules/documents/documents.module.js';
+import { EmailTemplatesModule } from './modules/email-templates/email-templates.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { RealtimeGatewayModule } from './modules/realtime/realtime-gateway.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
@@ -83,6 +87,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     AppStorageModule,
     ScannerModule,
     DocumentsRenderingModule,
+    RealtimeModule,
     MailModule,
 
     ThrottlerModule.forRootAsync({
@@ -138,6 +143,9 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
 
     FilesModule,
     DocumentsModule,
+    EmailTemplatesModule,
+    NotificationsModule,
+    RealtimeGatewayModule,
     UsersModule,
     AuthModule,
     AuditModule,
