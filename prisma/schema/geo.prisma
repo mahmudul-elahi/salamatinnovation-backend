@@ -1,0 +1,42 @@
+// Countries, districts and areas for addresses (step 11). Seeded from
+// prisma/seeds/data/geo.json with Laravel's ids, so migrated contacts keep
+// their places.
+
+model Country {
+  id        Int              @id
+  /// ISO 3166-1 alpha-2, e.g. "BD".
+  code      String           @unique @db.VarChar(2)
+  name      String           @db.VarChar(100)
+  contacts  Contact[]
+  addresses ContactAddress[]
+
+  @@map("countries")
+}
+
+/// A district of Bangladesh (Laravel `new_districts`).
+model District {
+  id        Int              @id
+  name      String           @db.VarChar(100)
+  areas     Area[]
+  contacts  Contact[]
+  addresses ContactAddress[]
+  partners  Partner[]
+
+  @@map("districts")
+}
+
+/// A delivery area inside a district, with its thana and postcode.
+model Area {
+  id         Int              @id
+  districtId Int
+  district   District         @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  name       String           @db.VarChar(150)
+  thana      String?          @db.VarChar(150)
+  postcode   String?          @db.VarChar(20)
+  contacts   Contact[]
+  addresses  ContactAddress[]
+  partners   Partner[]
+
+  @@index([districtId])
+  @@map("areas")
+}

@@ -50,6 +50,10 @@ model User {
   documentJobs       DocumentJob[]
   notifications      Notification[]
   emailTemplateEdits EmailTemplate[]
+  contactsCreated    Contact[]            @relation("ContactCreatedBy")
+  contactDocuments   ContactDocument[]
+  partnersCreated    Partner[]            @relation("PartnerCreatedBy")
+  partnerEvents      PartnerEvent[]
   /// Actions this user performed (AuditLog.actor).
   auditLogs          AuditLog[]
   createdAt          DateTime             @default(now())

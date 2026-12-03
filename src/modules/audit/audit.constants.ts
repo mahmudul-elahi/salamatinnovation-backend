@@ -22,6 +22,10 @@ export const AuditEntity = {
   /** A media library file; label = its name. */
   File: 'File',
   FileFolder: 'FileFolder',
+  /** A customer, supplier or used-device seller; label "Name (+8801…)". */
+  Contact: 'Contact',
+  /** A dealer, retailer, B2B buyer, franchise or application; label "PT-000123 Name". */
+  Partner: 'Partner',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

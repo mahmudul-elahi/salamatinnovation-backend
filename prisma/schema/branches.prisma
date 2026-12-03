@@ -26,6 +26,8 @@ model Branch {
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
+  suppliers ContactBranch[]
+
   @@index([isActive])
   @@index([type, isActive])
   @@map("branches")

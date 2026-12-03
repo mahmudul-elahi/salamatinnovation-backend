@@ -1,0 +1,128 @@
+// Contacts: everyone the business sells to or buys from (step 11).
+// One row per phone number; a person who is both customer and supplier is
+// one contact with both roles (Laravel's party_mappings).
+
+/// A customer, supplier or used-device seller, or several of these.
+model Contact {
+  id             String        @id @default(uuid())
+  name           String        @db.VarChar(255)
+  /// Required for suppliers.
+  businessName   String?       @db.VarChar(255)
+  /// E.164, e.g. "+8801712345678". Unique, deleted contacts included: a
+  /// returning person is restored, not created twice.
+  phone          String        @unique @db.VarChar(20)
+  secondaryPhone String?       @db.VarChar(20)
+  /// Lower case; unique among contacts that are not deleted (checked by the API).
+  email          String?       @db.VarChar(100)
+  isCustomer     Boolean       @default(false)
+  isSupplier     Boolean       @default(false)
+  /// Sold us a used device (Laravel type "used" / "supplier_used").
+  isUsedSeller   Boolean       @default(false)
+  /// Has a storefront account, or ordered online.
+  isOnline       Boolean       @default(false)
+  /// Where the contact was first created.
+  origin         ContactOrigin
+  /// What the frontend shows, set from the origin when created; never changes.
+  type           ContactType
+  status         ContactStatus @default(ACTIVE)
+  /// 1-5.
+  rating         Int?          @db.SmallInt
+  note           String?       @db.VarChar(2000)
+  gender         Gender?
+  dateOfBirth    DateTime?     @db.Date
+  platformUrl    String?       @db.VarChar(255)
+  /// How they order: "WhatsApp", "Facebook", "Phone"…
+  orderChannel   String?       @db.VarChar(50)
+  tradeLicenseNo String?       @db.VarChar(100)
+  /// Business TIN (printed on documents; not personal, not sealed).
+  tinNo          String?       @db.VarChar(50)
+  /// The street as typed; area, district and country are picked.
+  address        String?       @db.VarChar(500)
+  countryId      Int?
+  country        Country?      @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  districtId     Int?
+  district       District?     @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  areaId         Int?
+  area           Area?         @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  postcode       String?       @db.VarChar(20)
+  photoFileId    String?       @unique
+  photo          File?         @relation("ContactPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  logoFileId     String?       @unique
+  logo           File?         @relation("ContactLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  /// Most a customer may owe (step 18); none when null.
+  creditLimit    Decimal?      @db.Decimal(15, 4)
+  createdById    String?
+  createdBy      User?         @relation("ContactCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  branches  ContactBranch[]
+  documents ContactDocument[]
+  addresses ContactAddress[]
+
+  @@index([name])
+  @@index([isCustomer, deletedAt])
+  @@index([isSupplier, deletedAt])
+  @@index([isOnline])
+  @@index([type, deletedAt])
+  @@index([email])
+  @@index([createdAt])
+  @@map("contacts")
+}
+
+/// The branches a supplier serves (Laravel `supplier_tenant`).
+model ContactBranch {
+  contactId String
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([contactId, branchId])
+  @@index([branchId])
+  @@map("contact_branches")
+}
+
+/// A file kept on a contact: a price list, an agreement…
+model ContactDocument {
+  id        String              @id @default(uuid())
+  contactId String
+  contact   Contact             @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  kind      ContactDocumentKind @default(OTHER)
+  name      String              @db.VarChar(150)
+  fileId    String              @unique
+  file      File                @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  addedById String?
+  addedBy   User?               @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  createdAt DateTime            @default(now())
+
+  @@index([contactId, createdAt])
+  @@map("contact_documents")
+}
+
+/// A saved delivery address (Laravel `customer_addresses`).
+model ContactAddress {
+  id         String    @id @default(uuid())
+  contactId  String
+  contact    Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  /// "Home", "Office"…
+  label      String?   @db.VarChar(50)
+  recipient  String?   @db.VarChar(255)
+  phone      String?   @db.VarChar(20)
+  street     String    @db.VarChar(500)
+  areaId     Int?
+  area       Area?     @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  districtId Int?
+  district   District? @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  countryId  Int?
+  country    Country?  @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  postcode   String?   @db.VarChar(20)
+  /// At most one per contact.
+  isDefault  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([contactId])
+  @@map("contact_addresses")
+}

@@ -55,10 +55,17 @@ model File {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  employeePhotos     Employee[]         @relation("EmployeePhoto")
-  employeeDocuments  EmployeeDocument[]
-  documentJob        DocumentJob?
-  paymentMethodLogos PaymentMethod[]    @relation("PaymentMethodLogo")
+  employeePhotos      Employee[]         @relation("EmployeePhoto")
+  employeeDocuments   EmployeeDocument[]
+  documentJob         DocumentJob?
+  paymentMethodLogos  PaymentMethod[]    @relation("PaymentMethodLogo")
+  contactPhoto        Contact?           @relation("ContactPhoto")
+  contactLogo         Contact?           @relation("ContactLogo")
+  contactDocument     ContactDocument?
+  partnerLogo         Partner?           @relation("PartnerLogo")
+  partnerOwnerPhoto   Partner?           @relation("PartnerOwnerPhoto")
+  partnerTradeLicense Partner?           @relation("PartnerTradeLicense")
+  partnerOwnerNid     Partner?           @relation("PartnerOwnerNid")
 
   @@index([folderId])
   @@index([purpose, status, createdAt])

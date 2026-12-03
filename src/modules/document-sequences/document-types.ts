@@ -30,6 +30,7 @@ export const DOCUMENT_FORMATS: Record<DocumentType, DocumentFormat> = {
   INVESTMENT: { prefix: 'INV-' },
   ORDER: { prefix: 'ORD-', dated: true },
   WARRANTY_REQUEST: { prefix: 'WR-' },
+  PARTNER: { prefix: 'PT-' },
 };
 
 const DIGITS = 6;

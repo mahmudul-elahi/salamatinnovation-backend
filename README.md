@@ -92,6 +92,9 @@ src/
     notifications/        in-app notifications (the bell), event listeners that notify, cleanup
     email-templates/      email template definitions, rendering, the template editor
     realtime/             Socket.IO gateway (/api/realtime): sign-in on connect, rooms
+    geo/                  countries, districts, areas (in memory), id checks, one-line addresses
+    contacts/             customers and suppliers (one per phone), documents, saved addresses, timeline, import/export
+    partners/             dealers, retailers, B2B, franchises, applications, status history, metrics
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -242,6 +245,28 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Scaling:** sockets work across API instances and from the worker through Redis. WebSocket only, so no sticky sessions; the reverse proxy must pass WebSocket upgrades on `/api/realtime`.
 - **Notifications** are kept 90 days. Sent today: a document ready or failed (to its requester), and a new branch (to `branches:write` holders, if Settings › Notifications › new branch is on).
 - **Email templates:** every email the app sends (password reset code, security notices, invitation, notification email) has a default in code. An administrator may save their own subject and HTML body with `{placeholders}`, preview it, and reset it. Unknown or missing required placeholders and unsafe HTML are refused (400 `INVALID_EMAIL_TEMPLATE`).
+
+## Contacts and partners
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/contacts[?role=customer\|supplier\|used_seller&types=&online=&status=&districtId=&areaId=&branchId=&deleted=&search=]`, `GET /api/contacts/:id`, `GET /api/contacts/by-phone/:phone` | `contacts:read` |
+| `GET /api/contacts/:id/{documents,addresses,timeline}` | `contacts:read` |
+| `POST /api/contacts`, `PATCH /api/contacts/:id`, `PUT /api/contacts/:id/branches`, `PUT/DELETE /api/contacts/:id/{photo,logo}` | `contacts:write` |
+| `POST/DELETE /api/contacts/:id/documents[/:documentId]`, `POST/PATCH/DELETE /api/contacts/:id/addresses[/:addressId]` | `contacts:write` |
+| `POST /api/contacts/import`, `GET /api/contacts/import/template` | `contacts:write` |
+| `DELETE /api/contacts/:id`, `POST /api/contacts/bulk-delete`, `POST /api/contacts/:id/restore` | `contacts:delete` |
+| `GET /api/partners[?type=&status=&tier=&districtId=&areaId=&search=]`, `GET /api/partners/metrics[?type=]`, `GET /api/partners/:id` | `partners:read` |
+| `POST /api/partners`, `PATCH /api/partners/:id[/status]`, `POST /api/partners/:id/{approve,reject}`, `PUT/DELETE /api/partners/:id/files/{logo,owner-photo,trade-license,owner-nid}` | `partners:write` |
+| `DELETE /api/partners/:id`, `POST /api/partners/bulk-delete` | `partners:delete` |
+
+- **One contact per phone number.** A customer who also supplies is one contact with both roles (`roles.customer`, `roles.supplier`); the customer and supplier screens are `role=customer` and `role=supplier`. `origin` (the screen it was added from) sets `type` (online customer, offline customer, supplier), which never changes. A supplier needs `businessName` and `address`.
+- **Phones** are accepted in any form (`01712345678`, `+8801712345678`, `8801712345678`, `008801712345678`) and returned as E.164. A number already on file is 409 `PHONE_EXISTS` with the `existing` contact. Look a number up first with `GET /api/contacts/by-phone/:phone`.
+- **Places:** `countryId`, `districtId`, `areaId` from the `countries`, `districts` and `areas` lookups (`areas?districtId=`); an area sets its district. `addressLine` joins the street with the picked parts, skipping parts the street already names; `invoiceAddress` falls back to the default (else latest) saved address.
+- **Timeline:** `items` newest first, each with `dueAfter` (the balance after it; negative is an advance), and `summary` (billed, paid, returned, refunded, due). `types=` limits the sources; `sources` lists those you may see. Sales, purchases, returns, payments and orders join as their steps are built.
+- **Import:** columns Name and Phone (required), Business Name, Secondary Phone, Email, Customer and Supplier (yes/no), Address, Note; up to 5,000 rows. Only new phone numbers are added; the rest come back in `failures` and as a spreadsheet at `failureReportUrl`. **Export:** document kind `contacts.list` (xlsx, csv, pdf) through `POST /api/documents`.
+- **Lookups:** `contacts`, `customers`, `suppliers` (`branchId=`), `partners` (`type=`), `countries`, `districts`, `areas`, for any signed-in user.
+- **Partners** get a code (`PT-000123`). An `APPLICATION` starts `PENDING`; approve it into a dealer, retailer, B2B buyer or franchise (optionally with a tier), or reject it with a reason. Every status, tier and type change is in the partner's `history`. The owner's NID is stored encrypted and shown in full only to `partners:write` holders.
 
 ## Documents: PDF, Excel, barcodes
 

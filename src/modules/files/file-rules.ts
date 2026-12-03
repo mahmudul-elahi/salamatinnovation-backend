@@ -60,6 +60,24 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'exports',
     download: true,
   },
+  PARTY_IMAGE: {
+    // Contact and partner photos and logos, shrunk before they are stored.
+    maxBytes: { IMAGE: 10 * MB },
+    isPublic: false,
+    folder: 'parties/images',
+  },
+  PARTY_DOCUMENT: {
+    // Price lists, agreements, trade licences, NID copies.
+    maxBytes: {
+      IMAGE: 20 * MB,
+      PDF: 20 * MB,
+      DOCUMENT: 20 * MB,
+      SPREADSHEET: 20 * MB,
+    },
+    isPublic: false,
+    folder: 'parties/documents',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */

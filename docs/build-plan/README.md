@@ -40,7 +40,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 08 | [Files and media library](08-files-media.md) | ✅ Done (completed 2026-12-03) | 07 |
 | 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ✅ Done (completed 2026-12-03) | 08 |
 | 10 | [Notifications, realtime, email templates, languages](10-notifications-realtime-templates.md) | ✅ Done (completed 2026-12-03) | 07 |
-| 11 | [Contacts and partners](11-contacts-partners.md) | ⬜ | 07, 08 |
+| 11 | [Contacts and partners](11-contacts-partners.md) | ✅ Done (completed 2026-12-03) | 07, 08 |
 | 12 | [Catalog: categories, brands, attributes, products, variants, prices](12-catalog-products-prices.md) | ⬜ | 08 |
 | 13 | [Product content: specs, SEO, care, gifts, barcodes](13-product-content.md) | ⬜ | 12, 09 |
 | 14 | [Inventory and serials/IMEI](14-inventory-serials.md) | ⬜ | 12 |
@@ -73,7 +73,7 @@ HR steps 22–24 depend only on step 05, so a second developer can build them in
 
 ## Rules every step follows
 
-These are the conventions steps 01–10 already use:
+These are the conventions steps 01–11 already use:
 
 - **Layout:** `src/modules/<feature>/{controllers,services,dto}/`. ESM, so relative imports end in `.js`.
 - **Schema:** one file per domain in `prisma/schema/<domain>.prisma`. Enums go in `enums.prisma`. Ids are `String @id @default(uuid())`. Tables use `@@map("snake_case_plural")`. Every table has `createdAt`/`updatedAt`, and models and unusual fields have `///` doc comments.
@@ -91,6 +91,8 @@ These are the conventions steps 01–10 already use:
 - **Documents:** a PDF, Excel or CSV a user downloads is a `DocumentKind` registered with `DocumentKindRegistry` in the owning module's `onModuleInit` (see `employees/employees-list.document.ts`). It gets Zod `params`, its own permission, `prepare()` to save the requester's reach (branches, what they may see) and `generate()`. Big ones go through `POST /api/documents` (queued); one-record documents use `DocumentJobsService.renderNow()` on the owning route. PDFs use `DocumentLayoutService` (letterhead, footer, `table()`, `formatter()` for money and dates), never their own header. Spreadsheet imports use `ExcelImportService` (Zod row schema plus `failureReport()`), and barcodes use `BarcodeService`.
 - **Emails:** each email is a `defineEmailTemplate()` definition in the module that sends it (`<module>/mail/*.mail.ts`), listed with `EmailTemplatesModule.forFeature([...])`, and sent with `mail.send(to, await templates.render(DEFINITION, values))`. Never build email HTML by hand: the template gives the layout, escaping, the text part, and the administrator's own version.
 - **Notifications and live updates:** tell people about something with `NotificationsService.notify(userIds, …)` or `notifyPermission(permission, …)`, usually from an `@OnEvent` listener so the module that acts doesn't depend on notifications. Push "something changed" to open screens with `RealtimeService.toUsers()` / `toBranch()` (works in the worker too); add the event name to `RealtimeEvent`. Socket messages carry ids and status, never data the person couldn't read from the API.
+- **Contacts:** customers and suppliers are rows of `contacts` (one per phone, with roles); store a `contactId` (a document may also keep the name and phone it printed, as a snapshot). Phone fields use `@IsPhone()` (E.164). Places are `countryId`/`districtId`/`areaId` checked with `GeoService.check()`, printed with `GeoService.addressLine()`; an invoice prints `ContactDetailsService.invoiceAddress()`. A module whose records belong to a contact (sales, purchases, returns, payments, orders) registers a `TimelineSource` with `ContactTimelineRegistry`, giving each event its `dueChange` so the running balance adds up.
+- **Errors:** throw Nest's HTTP exceptions; give a machine-readable `code` when the client must react (`PHONE_EXISTS`). Extra fields next to a `code` (`existing`, `missing`) reach the client.
 - **Background work:** BullMQ queues for jobs (the processor goes in a `<name>-worker.module.ts` imported by `src/workers.module.ts`, so it runs in the worker process), `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.
 - **Retries:** routes that create records use `@IdempotentRoute()`; routes that move money or stock (payments, sales, returns, purchases, transfers) use `@IdempotentRoute({ required: true })`.
 - **Tests:** unit specs go in `test/unit/` (mirroring `src/`). Every module gets an e2e spec. Money and stock rules get table-driven unit tests that copy the Laravel results.

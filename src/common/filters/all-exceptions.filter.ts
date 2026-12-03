@@ -30,6 +30,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // A machine-readable reason some errors carry, e.g. MFA_ENROLLMENT_REQUIRED
     // or IDEMPOTENCY_KEY_REUSED, so clients need not parse the message.
     let code: string | undefined;
+    // Fields an error with a code adds for the client, e.g. the `existing`
+    // contact of PHONE_EXISTS or the `missing` columns of MISSING_COLUMNS.
+    let extra: Record<string, unknown> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -45,7 +48,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
           (resObj.message as string | string[]) ||
           (resObj.error as string) ||
           exception.message;
-        if (typeof resObj.code === 'string') code = resObj.code;
+        if (typeof resObj.code === 'string') {
+          code = resObj.code;
+          const {
+            message: _m,
+            error: _e,
+            statusCode: _s,
+            code: _c,
+            ...rest
+          } = resObj;
+          extra = rest;
+        }
       }
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       switch (exception.code) {
@@ -89,6 +102,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // logged below, never sent to the client.
 
     const errorPayload = {
+      ...extra,
       success: false,
       statusCode: status,
       timestamp: new Date().toISOString(),

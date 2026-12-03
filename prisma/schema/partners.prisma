@@ -1,0 +1,64 @@
+// Partners: dealers, retailers, B2B buyers, franchises, and applications to
+// become one (step 11; Laravel offline_customers and partners).
+
+model Partner {
+  id                 String         @id @default(uuid())
+  /// "PT-000123" (Laravel customer_code); kept when migrated.
+  code               String         @unique @db.VarChar(30)
+  type               PartnerType
+  tier               PartnerTier    @default(STANDARD)
+  status             PartnerStatus
+  name               String         @db.VarChar(255)
+  businessName       String         @db.VarChar(255)
+  email              String?        @db.VarChar(100)
+  /// E.164; unique among partners.
+  primaryPhone       String         @unique @db.VarChar(20)
+  secondaryPhone     String?        @db.VarChar(20)
+  tradeLicenseNo     String?        @db.VarChar(100)
+  tinNo              String?        @db.VarChar(50)
+  /// The owner's NID, sealed (SecretBox); shown masked.
+  ownerNidNo         String?
+  address            String?        @db.VarChar(500)
+  districtId         Int?
+  district           District?      @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  areaId             Int?
+  area               Area?          @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  platformUrl        String?        @db.VarChar(255)
+  orderChannel       String?        @db.VarChar(50)
+  note               String?        @db.VarChar(2000)
+  logoFileId         String?        @unique
+  logo               File?          @relation("PartnerLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  ownerPhotoFileId   String?        @unique
+  ownerPhoto         File?          @relation("PartnerOwnerPhoto", fields: [ownerPhotoFileId], references: [id], onDelete: SetNull)
+  tradeLicenseFileId String?        @unique
+  tradeLicenseFile   File?          @relation("PartnerTradeLicense", fields: [tradeLicenseFileId], references: [id], onDelete: SetNull)
+  ownerNidFileId     String?        @unique
+  ownerNidFile       File?          @relation("PartnerOwnerNid", fields: [ownerNidFileId], references: [id], onDelete: SetNull)
+  createdById        String?
+  createdBy          User?          @relation("PartnerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  events             PartnerEvent[]
+
+  @@index([type, status])
+  @@index([createdAt])
+  @@map("partners")
+}
+
+/// A partner's history: created, status and tier changes, approval.
+model PartnerEvent {
+  id        String           @id @default(uuid())
+  partnerId String
+  partner   Partner          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  event     PartnerEventType
+  /// The value before and after, e.g. "PENDING" → "ACTIVE".
+  fromValue String?          @db.VarChar(50)
+  toValue   String?          @db.VarChar(50)
+  note      String?          @db.VarChar(500)
+  actorId   String?
+  actor     User?            @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt DateTime         @default(now())
+
+  @@index([partnerId, createdAt])
+  @@map("partner_events")
+}

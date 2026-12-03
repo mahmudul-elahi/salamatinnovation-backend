@@ -144,6 +144,40 @@ export const PERMISSIONS = [
     description: 'Add, edit, deactivate and delete payment methods',
   },
   {
+    name: 'contacts:read',
+    module: 'contacts',
+    description:
+      'View customers and suppliers, their documents, addresses and timeline',
+  },
+  {
+    name: 'contacts:write',
+    module: 'contacts',
+    description:
+      'Add and edit customers and suppliers: notes, ratings, documents, addresses, import',
+  },
+  {
+    name: 'contacts:delete',
+    module: 'contacts',
+    description: 'Delete and restore customers and suppliers',
+  },
+  {
+    name: 'partners:read',
+    module: 'contacts',
+    description:
+      'View dealers, retailers, B2B buyers, franchises and applications',
+  },
+  {
+    name: 'partners:write',
+    module: 'contacts',
+    description:
+      'Add and edit partners, change their status and tier, approve or reject applications',
+  },
+  {
+    name: 'partners:delete',
+    module: 'contacts',
+    description: 'Delete partners and applications',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

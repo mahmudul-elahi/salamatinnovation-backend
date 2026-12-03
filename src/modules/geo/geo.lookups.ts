@@ -1,0 +1,83 @@
+import {
+  BadRequestException,
+  Injectable,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { LookupRegistry } from '../lookups/lookup.registry.js';
+import type { LookupRequest } from '../lookups/lookup-kind.js';
+import { GeoService } from './geo.service.js';
+
+/** Lookups `countries`, `districts` and `areas` (Laravel `selected/countries`, `selected/districts`, `selected/{id}/districts/areas`). */
+@Injectable()
+export class GeoLookups implements OnModuleInit {
+  constructor(
+    private readonly registry: LookupRegistry,
+    private readonly geo: GeoService,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register({
+      kind: 'countries',
+      description: 'Countries, by name',
+      find: async (request) =>
+        pick(
+          await this.geo.countries(),
+          request,
+          (c) => `${c.name} ${c.code}`,
+        ).map((c) => ({ id: String(c.id), label: c.name, code: c.code })),
+    });
+    this.registry.register({
+      kind: 'districts',
+      description: 'Districts of Bangladesh, by name',
+      find: async (request) =>
+        pick(await this.geo.districts(), request, (d) => d.name).map((d) => ({
+          id: String(d.id),
+          label: d.name,
+        })),
+    });
+    this.registry.register({
+      kind: 'areas',
+      description:
+        'Delivery areas with thana and postcode; in one district with districtId',
+      filters: { districtId: 'District ID' },
+      find: async (request) => {
+        const raw = request.filters.districtId;
+        const districtId = raw === undefined ? undefined : Number(raw);
+        if (districtId !== undefined && !Number.isInteger(districtId)) {
+          throw new BadRequestException('districtId must be a whole number.');
+        }
+        const areas = (await this.geo.areas()).filter(
+          (a) => districtId === undefined || a.districtId === districtId,
+        );
+        return pick(
+          areas,
+          request,
+          (a) => `${a.name} ${a.thana ?? ''} ${a.postcode ?? ''}`,
+        ).map((a) => ({
+          id: String(a.id),
+          label:
+            a.thana && a.thana !== a.name ? `${a.name} (${a.thana})` : a.name,
+          districtId: a.districtId,
+          thana: a.thana,
+          postcode: a.postcode,
+        }));
+      },
+    });
+  }
+}
+
+/** The chosen ids, or the rows whose text contains the search, up to the limit. */
+function pick<T extends { id: number }>(
+  rows: T[],
+  { ids, search, limit }: LookupRequest,
+  text: (row: T) => string,
+): T[] {
+  if (ids) {
+    const wanted = new Set(ids.map(Number));
+    return rows.filter((row) => wanted.has(row.id));
+  }
+  const needle = search?.toLowerCase();
+  return rows
+    .filter((row) => !needle || text(row).toLowerCase().includes(needle))
+    .slice(0, limit);
+}

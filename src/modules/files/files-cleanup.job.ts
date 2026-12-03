@@ -55,6 +55,15 @@ export class FilesCleanupJob {
               AND NOT EXISTS (SELECT 1 FROM "employee_documents" d WHERE d."fileId" = f."id"))
           OR (f."purpose" = 'EXPORT'
               AND NOT EXISTS (SELECT 1 FROM "document_jobs" j WHERE j."fileId" = f."id"))
+          OR (f."purpose" = 'PARTY_IMAGE'
+              AND NOT EXISTS (SELECT 1 FROM "contacts" c
+                              WHERE c."photoFileId" = f."id" OR c."logoFileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "partners" p
+                              WHERE p."logoFileId" = f."id" OR p."ownerPhotoFileId" = f."id"))
+          OR (f."purpose" = 'PARTY_DOCUMENT'
+              AND NOT EXISTS (SELECT 1 FROM "contact_documents" d WHERE d."fileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "partners" p
+                              WHERE p."tradeLicenseFileId" = f."id" OR p."ownerNidFileId" = f."id"))
           OR (f."purpose" = 'PUBLIC_IMAGE'
               AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "settings" s WHERE s."value" = to_jsonb(f."id")))

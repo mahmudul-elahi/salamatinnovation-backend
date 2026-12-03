@@ -157,6 +157,8 @@ enum DocumentType {
   INVESTMENT
   ORDER
   WARRANTY_REQUEST
+  /// Partner codes (PT-000123).
+  PARTNER
 }
 
 /// What a file is for; decides its checks, size limit, copies and who sees it.
@@ -169,6 +171,10 @@ enum FilePurpose {
   EMPLOYEE_DOCUMENT
   /// A document the app made (report, export); see document_jobs.
   EXPORT
+  /// A contact's or partner's photo or logo; private.
+  PARTY_IMAGE
+  /// A contact's or partner's document (price list, trade licence, NID); private.
+  PARTY_DOCUMENT
 }
 
 /// What kind of content a file holds (media library filter).
@@ -205,4 +211,71 @@ enum DocumentJobStatus {
   RUNNING
   DONE
   FAILED
+}
+
+/// Where a contact was first created; sets its first role and its type.
+enum ContactOrigin {
+  ORDER_CONFIRMATION_ONLINE
+  ORDER_CONFIRMATION_OFFLINE
+  POS
+  PURCHASE
+  PEOPLE_CUSTOMER
+  PEOPLE_SUPPLIER
+  /// Signed up on a storefront (step 25).
+  STOREFRONT
+  IMPORT
+  /// Copied from Laravel (step 30).
+  MIGRATION
+}
+
+/// How the People screen labels a contact; fixed when it is created.
+enum ContactType {
+  ONLINE_CUSTOMER
+  OFFLINE_CUSTOMER
+  SUPPLIER
+}
+
+enum ContactStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ContactDocumentKind {
+  PRICE_LIST
+  AGREEMENT
+  OTHER
+}
+
+/// Laravel CustomerTypeEnum (offline_customers), plus applications from the
+/// storefront's "become a partner" form.
+enum PartnerType {
+  DEALER
+  RETAILER
+  B2B
+  FRANCHISE
+  APPLICATION
+}
+
+enum PartnerTier {
+  PLATINUM
+  GOLD
+  SILVER
+  STANDARD
+}
+
+/// ACTIVE and INACTIVE for partners; PENDING and REJECTED for applications.
+enum PartnerStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+  REJECTED
+}
+
+enum PartnerEventType {
+  CREATED
+  STATUS_CHANGED
+  TIER_CHANGED
+  TYPE_CHANGED
+  APPROVED
+  REJECTED
 }

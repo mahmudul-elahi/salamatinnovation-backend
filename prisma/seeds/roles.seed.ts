@@ -30,12 +30,16 @@ export const DEMO_ROLES = [
       // The media library, but not its locked folders.
       'files:read',
       'files:write',
+      'contacts:read',
+      'contacts:write',
+      'partners:read',
     ],
   },
   {
     name: 'Cashier',
     description: 'Operates the point of sale in their assigned branch',
-    permissions: [],
+    // Finds and adds customers at the counter.
+    permissions: ['contacts:read', 'contacts:write'],
   },
   {
     name: 'Inventory Clerk',
