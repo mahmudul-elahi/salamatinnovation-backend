@@ -113,7 +113,7 @@ Status: **Live** = uses this API · **Mock** = browser data only · **New** = ha
 | Edit Sale | only seller, address, payments | full re-diff of items | 18 |
 | Purchases | one scanned unit per line | serial lines and quantity lines | 17 |
 | Printing | browser print and 3 client-side PDFs | server PDFs (dompdf), async for heavy ones | 09 |
-| Document numbers | `PS-` sales, `PAY-` payments, `UP-` unrecorded purchases | `INV-`/`SLT-` sales, `PMT-` payments; `PP-`, `PR-`, `ST-`, `DMG-`, `CT-` match | 07, 15, 17, 18 |
+| Document numbers | `PS-` sales, `PAY-` payments, `UP-` unrecorded purchases | `PS-` sales (as the frontend), `CLT-`/`SLT-` customer/supplier payments; `PP-`, `PR-`, `ST-`, `DMG-`, `CT-` match. Built in step 07 (`document-types.ts`); `UP-` and `WR-` added | 07, 15, 17, 18 |
 | Live API gaps | none left: `GET /branches` filters by `isActive` and `type` (step 04), the audit log has `search` (step 03) | the frontend can drop its in-page filters | 03, 04 |
 
 ## Two storefronts

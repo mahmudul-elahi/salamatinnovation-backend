@@ -11,8 +11,14 @@ export const AuditEntity = {
   EmployeeStatus: 'EmployeeStatus',
   WorkShift: 'WorkShift',
   BreakTime: 'BreakTime',
-  /** A settings group; label is the group name, e.g. "security". */
+  /**
+   * A settings group; label is the group name, e.g. "security", or
+   * "GUL-01 settings" for a branch's own (entityId is then the branch).
+   */
   Setting: 'Setting',
+  /** A policy text; label "return-policy" or "tekzo: return-policy". */
+  PolicyText: 'PolicyText',
+  PaymentMethod: 'PaymentMethod',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */
   User: 'User',
   /** An HTTP request that was refused (ACCESS_DENIED); label "METHOD /path". */

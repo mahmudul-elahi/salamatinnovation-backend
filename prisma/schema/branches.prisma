@@ -6,24 +6,25 @@
 /// A shop, warehouse or online store. Branches are deactivated, never
 /// deleted, because branch-scoped records keep referencing them.
 model Branch {
-  id        String       @id @default(uuid())
+  id             String                @id @default(uuid())
   /// Short unique code shown on receipts and reports, e.g. "GUL-01".
-  code      String       @unique
+  code           String                @unique
   /// What kind of place it is; lists filter by it.
-  type      BranchType   @default(STORE)
+  type           BranchType            @default(STORE)
   /// Unique name in URLs, e.g. "tekzo": public storefront pages and the
   /// content kept per online store (SEO, policies, about page) use it.
-  slug      String       @unique
-  name      String
-  address   String?
-  phone     String?
-  email     String?
+  slug           String                @unique
+  name           String
+  address        String?
+  phone          String?
+  email          String?
   /// IANA time zone used to show local times, e.g. "Asia/Dhaka".
-  timezone  String
-  isActive  Boolean      @default(true)
-  users     UserBranch[]
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  timezone       String
+  isActive       Boolean               @default(true)
+  users          UserBranch[]
+  paymentMethods PaymentMethodBranch[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
 
   @@index([isActive])
   @@index([type, isActive])

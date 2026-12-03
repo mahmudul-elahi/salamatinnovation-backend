@@ -123,7 +123,7 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 
 - [ ] ⚠️ **The frontend's Add Sale is a subset of Laravel's checkout.** A line is one scanned serial at a sale price; the sale has tax %, shipping, one named additional charge, seller, courier and payments. It has no **trade-ins** (Laravel `exchange`), no **sold-before-purchased** lines (Laravel `product`, this plan's BACKORDER), no **care plans**, **gifts** or **coupons**, no **non-serial quantity** lines, and no **dealer/B2B price** by customer type. The API builds the full Laravel checkout; the frontend must add these screens before go-live, or the owner drops a feature explicitly.
 - [ ] Edit Sale in the frontend changes only seller, address and payments; customer, items and prices stay as sold. Laravel's update re-diffs items. ⚠️ Owner decision: keep Laravel's full edit, or lock items after the sale (simpler ledger and returns; recommended).
-- [ ] Invoice numbers: the frontend shows `PS-003268`; Laravel uses `INV-` for the sale and `SLT-` for its payments. Keep Laravel's.
+- [ ] Invoice numbers: `PS-003268` for the sale (Laravel's `Sale` model and the frontend agree) and `CLT-` for its customer payments, from `DocumentSequenceService.next(tx, 'SALE')` (step 07). Store `value` and `number` on the sale.
 
 ## Laravel tests to port (checked 2026-12-02)
 _From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._

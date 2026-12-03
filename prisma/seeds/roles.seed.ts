@@ -25,6 +25,8 @@ export const DEMO_ROLES = [
       'work_shifts:read',
       'roles:read',
       'branches:read',
+      'policies:read',
+      'payment_methods:read',
     ],
   },
   {
@@ -50,6 +52,8 @@ export const DEMO_ROLES = [
       'salaries:read',
       'branches:read',
       'branches:access_all',
+      'payment_methods:read',
+      'payment_methods:write',
     ],
   },
   {

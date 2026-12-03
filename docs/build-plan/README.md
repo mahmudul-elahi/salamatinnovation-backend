@@ -36,7 +36,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 04 | [Branches (Laravel shops, warehouses, online stores)](04-branches.md) | ✅ Done (completed 2026-12-03) | 03 |
 | 05 | [Employees and HR setup](05-employees.md) | ✅ Done (completed 2026-12-03) | 04 |
 | 06 | [User accounts, profile, employee details](06-user-accounts-employee-profile.md) | ✅ Done (completed 2026-12-03) | 05 |
-| 07 | [Settings, document numbering, payment methods, lookups](07-settings-numbering-lookups.md) | ⬜ | 04 |
+| 07 | [Settings, document numbering, payment methods, lookups](07-settings-numbering-lookups.md) | ✅ Done (completed 2026-12-03) | 04 |
 | 08 | [Files and media library](08-files-media.md) | ⬜ | 07 |
 | 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ⬜ | 08 |
 | 10 | [Notifications, realtime, email templates, languages](10-notifications-realtime-templates.md) | ⬜ | 07 |
@@ -73,7 +73,7 @@ HR steps 22–24 depend only on step 05, so a second developer can build them in
 
 ## Rules every step follows
 
-These are the conventions steps 01–06 already use:
+These are the conventions steps 01–07 already use:
 
 - **Layout:** `src/modules/<feature>/{controllers,services,dto}/`. ESM, so relative imports end in `.js`.
 - **Schema:** one file per domain in `prisma/schema/<domain>.prisma`. Enums go in `enums.prisma`. Ids are `String @id @default(uuid())`. Tables use `@@map("snake_case_plural")`. Every table has `createdAt`/`updatedAt`, and models and unusual fields have `///` doc comments.
@@ -84,6 +84,10 @@ These are the conventions steps 01–06 already use:
 - **Frontend:** before building a step, read its "Frontend screens" section and the frontend's types for those screens; where the frontend and Laravel disagree (marked ⚠️ **Conflict**), get the owner's decision first.
 - **Writes:** do the change inside `prisma.$transaction` and call `audit.record(…, tx)` in the same transaction.
 - **Lists:** `PaginationDto` plus `createPaginatedResult`, with sort fields from an allow-list.
+- **Settings:** a module's settings are a group in `src/modules/settings/definitions/` (a Zod schema with a default for every key, and `secretKeys` for credentials). Read them with `SettingsService.get(GROUP)`, passing `tx` inside a transaction.
+- **Document numbers:** `DocumentSequenceService.next(tx, DocumentType.X)`, late in the transaction that saves the document. Add new kinds to the `DocumentType` enum and `document-types.ts`.
+- **Select boxes:** register a lookup kind with `LookupRegistry` in the owning module's `onModuleInit` (see `payment-methods.lookup.ts`); the step lists which `selected/*` routes it replaces.
+- **Public images** (logos and similar): `PublicImagesService.store()` and `url()`. Private files (documents, photos) stay behind presigned links.
 - **Background work:** BullMQ queues for jobs (the processor goes in a `<name>-worker.module.ts` imported by `src/workers.module.ts`, so it runs in the worker process), `@nestjs/schedule` + `@OnOneInstance()` for scheduled jobs, and `@nestjs/event-emitter` for side effects inside the app.
 - **Retries:** routes that create records use `@IdempotentRoute()`; routes that move money or stock (payments, sales, returns, purchases, transfers) use `@IdempotentRoute({ required: true })`.
 - **Tests:** unit specs go in `test/unit/` (mirroring `src/`). Every module gets an e2e spec. Money and stock rules get table-driven unit tests that copy the Laravel results.

@@ -43,6 +43,8 @@ model User {
   documentsAdded     EmployeeDocument[]
   /// Job history entries this user recorded.
   jobHistoryRecorded EmployeeJobHistory[]
+  /// Payment methods this director owns.
+  paymentMethods     PaymentMethod[]      @relation("PaymentMethodDirector")
   /// Actions this user performed (AuditLog.actor).
   auditLogs          AuditLog[]
   createdAt          DateTime             @default(now())

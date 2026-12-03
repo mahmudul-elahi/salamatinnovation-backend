@@ -55,7 +55,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 |---|---|---|
 | `AuthorizeMiddleware`, `PermissionMiddleware`, `RouteToPermissionStringTrait`, `Helpers/*/AuthorizeHelper` | 03 | `PermissionsGuard` + `@RequirePermissions` (exists) |
 | `EnsureUserBelongsToTenant`, `Rules/UserBelongsToTenant`, `Scopes/TenantScope`, `Models/Traits/Relationship/BelongToTenant`, `TenantServiceProvider`, `Domain/*TenantFinder`, `Helpers/Global/TenantHelper` | 04 | `BranchContextGuard` + `BranchScope` (exists) |
-| `EmailConfigurationCheckMiddleware`, `Helpers/Setting/SetEmailConfig`, `Services/Setting/EmailSettingService` | 07 | mail transport reads DB SMTP settings |
+| `EmailConfigurationCheckMiddleware`, `Helpers/Setting/SetEmailConfig`, `Services/Setting/EmailSettingService` | 07 | `MailTransportService` uses the `email` settings group, else `SMTP_*`; `MailService.isConfigured()` |
 | `ReplaceCdnUrl` middleware, `Helpers/Traits/S3ToLocalPathTrait` | 08 | `FilesService.url()` |
 | `Helpers/Global/ResponseHelper`, `Exceptions/*` | 01 | interceptor + exception filter (exist) |
 | `Helpers/Global/RouteHelper` (`include_route_files`) | 01 | Nest modules |
@@ -70,7 +70,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | `Library/SslCommerz/*` | 25 | `PaymentGateway` SSLCommerz adapter |
 | `Services/Auth/RegisterService`, `Requests/Auth/RegisterRequest`, web route `register` | 10 | old SaaS sign-up; not ported unless the owners want public sign-up |
 | `Models/Landlord/Feature/Feature` (plans; table `features` doesn't exist) | — | dead code, not ported |
-| `Services/Customization/CustomizationService`, model `Customization` | 07 | settings groups `attendance`, `delivery` |
+| `Services/Customization/CustomizationService`, model `Customization` | 07, 22–24, 28 | settings groups (`SettingsService`); the attendance and delivery groups come with steps 22–24 and 28 |
 | `laravel/ai` + `agent_conversations` tables (no code uses them) | 29 | not ported; optional AI features later |
 | `ralphjsmit/laravel-seo` | 13 | `Seo` table |
 | `milon/barcode` | 13 | `bwip-js` |

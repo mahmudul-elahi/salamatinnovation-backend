@@ -63,6 +63,15 @@ export const envSchema = z
     /** Frontend base URL, for links in emails (e.g. the set-password page). */
     APP_URL: z.url().default('http://localhost:5173'),
     /**
+     * This API's public base URL, e.g. https://api.example.com, for links to
+     * public images (logos) in responses. Unset: links are relative to the
+     * API host ("/api/public/images/…").
+     */
+    PUBLIC_API_URL: z
+      .url()
+      .optional()
+      .transform((value) => value?.replace(/\/+$/, '')),
+    /**
      * The business's time zone: decides what "today" is for dated records
      * such as job history, and is the default for users who have not chosen
      * their own.

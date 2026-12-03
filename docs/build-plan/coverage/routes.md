@@ -1,7 +1,7 @@
 # Coverage: Laravel routes → steps
 
 Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in exactly one step.
-✅ = a NestJS endpoint already does this (steps 01–06). Tick the rest in the step files as they are built.
+✅ = a NestJS endpoint already does this (steps 01–07; `selected/*` rows of later steps say which step adds their lookup kind). Tick the rest in the step files as they are built.
 
 ## Step 01: Project foundation (1)
 
@@ -118,74 +118,74 @@ Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in 
 
 | | Method | Laravel URI | Laravel action | NestJS |
 |---|---|---|---|---|
-| ⬜ | GET | `/api/admin/email-settings` | `EmailSettingController@index` |  |
-| ⬜ | POST | `/api/admin/email-settings` | `EmailSettingController@update` |  |
-| ⬜ | GET | `/api/admin/hrm/support/employees` | `SupportController@employees` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/email-settings` | `EmailSettingController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/email-settings` | `EmailSettingController@update` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/payment-methods` | `PaymentMethodController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/payment-methods` | `PaymentMethodController@store` |  |
-| ⬜ | DELETE | `/api/admin/landlord/setting/payment-methods/{payment_method}` | `PaymentMethodController@destroy` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/payment-methods/{payment_method}` | `PaymentMethodController@show` |  |
-| ⬜ | PUT\|PATCH | `/api/admin/landlord/setting/payment-methods/{payment_method}` | `PaymentMethodController@update` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/policy-settings` | `WidgetController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/policy-settings/update` | `WidgetController@store` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/policy-settings/update/{id}` | `WidgetController@update` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/settings` | `SettingController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/settings` | `SettingController@update` |  |
-| ⬜ | GET | `/api/admin/landlord/setting/shop-settings/{tenant?}` | `SettingController@index` |  |
-| ⬜ | POST | `/api/admin/landlord/setting/shop-settings/{tenant?}` | `SettingController@update` |  |
-| ⬜ | GET | `/api/admin/landlord/support/exist-mail-setup` | `EmailDeliveryCheckController@isExists` |  |
-| ⬜ | POST | `/api/admin/landlord/support/send-test-mail` | `EmailDeliveryCheckController@sendTestMail` |  |
-| ⬜ | GET | `/api/admin/selected/all-specifications` | `SelectedController@allSpecifications` |  |
-| ⬜ | GET | `/api/admin/selected/all-specifications/{id}` | `SelectedController@getSpecification` |  |
-| ⬜ | GET | `/api/admin/selected/attribute-values/{attributeId}` | `SelectedController@attributeValue` |  |
-| ⬜ | GET | `/api/admin/selected/attributes` | `SelectedController@attribute` |  |
-| ⬜ | GET | `/api/admin/selected/brands` | `BrandController@index` |  |
-| ⬜ | GET | `/api/admin/selected/cares` | `SelectedController@care` |  |
-| ⬜ | GET | `/api/admin/selected/categories` | `SelectedController@category` |  |
-| ⬜ | GET | `/api/admin/selected/category-directors/{category}` | `SelectedController@categoryDirectors` |  |
-| ⬜ | GET | `/api/admin/selected/colors` | `SelectedController@color` |  |
-| ⬜ | GET | `/api/admin/selected/contacts` | `SelectedController@contact` |  |
-| ⬜ | GET | `/api/admin/selected/countries` | `SelectedController@country` |  |
-| ⬜ | GET | `/api/admin/selected/customer-levels` | `SelectedController@customerLevel` |  |
-| ⬜ | GET | `/api/admin/selected/customers` | `CustomerController@customerList` |  |
-| ⬜ | GET | `/api/admin/selected/directors` | `SelectedController@director` |  |
-| ⬜ | GET | `/api/admin/selected/districts` | `SelectedController@district` |  |
-| ⬜ | GET | `/api/admin/selected/ecommerces` | `SelectedController@ecommerce` |  |
-| ⬜ | GET | `/api/admin/selected/employees` | `SelectedController@employee` |  |
-| ⬜ | GET | `/api/admin/selected/expense-categories` | `ExpenseCategoryController@index` |  |
-| ⬜ | GET | `/api/admin/selected/income-categories` | `SelectedController@incomeCategory` |  |
-| ⬜ | GET | `/api/admin/selected/investment-categories` | `SelectedController@investmentCategory` |  |
-| ⬜ | GET | `/api/admin/selected/ledger-contacts/{contact}` | `SelectedController@ledgerContact` |  |
-| ⬜ | GET | `/api/admin/selected/nested-categories` | `SelectedController@nestedCategories` |  |
-| ⬜ | GET | `/api/admin/selected/order-confirmation-options` | `OrderConfirmationOptionController@index` |  |
-| ⬜ | GET | `/api/admin/selected/payment-methods` | `PaymentMethodController@index` |  |
-| ⬜ | GET | `/api/admin/selected/pre-owned-products` | `SelectedController@preOwnedProducts` |  |
-| ⬜ | GET | `/api/admin/selected/product-lists` | `SelectedController@productList` |  |
-| ⬜ | GET | `/api/admin/selected/product/variant-serial/{variantId}` | `SelectedController@productVariantSerial` |  |
-| ⬜ | GET | `/api/admin/selected/products` | `SelectedController@product` |  |
-| ⬜ | GET | `/api/admin/selected/products-variant` | `SelectedController@productVariant` |  |
-| ⬜ | GET | `/api/admin/selected/products/variant/attributes/{id}` | `SelectedController@productAttribute` |  |
-| ⬜ | GET | `/api/admin/selected/purchase-return-search-product` | `SelectedController@purchaseReturnSearchProduct` |  |
-| ⬜ | GET | `/api/admin/selected/purchase-search-product` | `SelectedController@purchaseSearchProduct` |  |
-| ⬜ | GET | `/api/admin/selected/sale-return-search-product` | `SelectedController@saleReturnSearchProduct` |  |
-| ⬜ | GET | `/api/admin/selected/sale-search-product` | `SelectedController@saleSearchProduct` |  |
-| ⬜ | GET | `/api/admin/selected/search-product` | `SelectedController@searchProduct` |  |
-| ⬜ | GET | `/api/admin/selected/search-product-serial` | `SelectedController@searchProductSerial` |  |
-| ⬜ | GET | `/api/admin/selected/sellers` | `SelectedController@seller` |  |
-| ⬜ | GET | `/api/admin/selected/shops` | `SelectedController@shop` |  |
-| ⬜ | GET | `/api/admin/selected/specifications` | `SelectedController@parentSpecification` |  |
-| ⬜ | GET | `/api/admin/selected/stock-transfer-search-serial` | `SelectedController@stockTransferSearchSerial` |  |
-| ⬜ | GET | `/api/admin/selected/suppliers` | `SupplierController@supplierList` |  |
-| ⬜ | GET | `/api/admin/selected/telesale-customers` | `SelectedController@telesaleCustomer` |  |
-| ⬜ | GET | `/api/admin/selected/telesale-results` | `TelesaleResultController@index` |  |
-| ⬜ | GET | `/api/admin/selected/warehouses` | `SelectedController@warehouse` |  |
-| ⬜ | GET | `/api/admin/selected/withdrawal/category-directors/{category}` | `SelectedController@withdrawalCategoryDirector` |  |
-| ⬜ | GET | `/api/admin/selected/{id}/districts/areas` | `SelectedController@area` |  |
-| ⬜ | GET | `/api/admin/selected/{id}/products/variants` | `SelectedController@productSku` |  |
-| ⬜ | GET | `/api/admin/settings` | `SettingController@index` |  |
-| ⬜ | GET | `/api/app/public/settings` | `SettingController@index` |  |
+| ✅ | GET | `/api/admin/email-settings` | `EmailSettingController@index` | GET /api/settings/email |
+| ✅ | POST | `/api/admin/email-settings` | `EmailSettingController@update` | PATCH /api/settings/email |
+| ✅ | GET | `/api/admin/hrm/support/employees` | `SupportController@employees` | GET /api/lookups/employees (or sellers) |
+| ✅ | GET | `/api/admin/landlord/setting/email-settings` | `EmailSettingController@index` | GET /api/settings/email |
+| ✅ | POST | `/api/admin/landlord/setting/email-settings` | `EmailSettingController@update` | PATCH /api/settings/email |
+| ✅ | GET | `/api/admin/landlord/setting/payment-methods` | `PaymentMethodController@index` | GET /api/payment-methods |
+| ✅ | POST | `/api/admin/landlord/setting/payment-methods` | `PaymentMethodController@store` | POST /api/payment-methods (logo: PUT /api/payment-methods/:id/logo) |
+| ✅ | DELETE | `/api/admin/landlord/setting/payment-methods/{payment_method}` | `PaymentMethodController@destroy` | DELETE /api/payment-methods/:id |
+| ✅ | GET | `/api/admin/landlord/setting/payment-methods/{payment_method}` | `PaymentMethodController@show` | GET /api/payment-methods/:id |
+| ✅ | PUT\|PATCH | `/api/admin/landlord/setting/payment-methods/{payment_method}` | `PaymentMethodController@update` | PATCH /api/payment-methods/:id |
+| ✅ | GET | `/api/admin/landlord/setting/policy-settings` | `WidgetController@index` | GET /api/policies |
+| ✅ | POST | `/api/admin/landlord/setting/policy-settings/update` | `WidgetController@store` | PUT /api/policies/:key |
+| ✅ | POST | `/api/admin/landlord/setting/policy-settings/update/{id}` | `WidgetController@update` | PUT /api/policies/:key |
+| ✅ | GET | `/api/admin/landlord/setting/settings` | `SettingController@index` | GET /api/settings/company |
+| ✅ | POST | `/api/admin/landlord/setting/settings` | `SettingController@update` | PATCH /api/settings/company + PUT /api/settings/company/images/:key |
+| ✅ | GET | `/api/admin/landlord/setting/shop-settings/{tenant?}` | `SettingController@index` | GET /api/branches/:id/settings |
+| ✅ | POST | `/api/admin/landlord/setting/shop-settings/{tenant?}` | `SettingController@update` | PATCH /api/branches/:id/settings + PUT …/settings/images/:key |
+| ✅ | GET | `/api/admin/landlord/support/exist-mail-setup` | `EmailDeliveryCheckController@isExists` | GET /api/settings/email/status |
+| ✅ | POST | `/api/admin/landlord/support/send-test-mail` | `EmailDeliveryCheckController@sendTestMail` | POST /api/settings/email/test |
+| ✅ | GET | `/api/admin/selected/all-specifications` | `SelectedController@allSpecifications` | moved: lookup kind added in step 13 |
+| ✅ | GET | `/api/admin/selected/all-specifications/{id}` | `SelectedController@getSpecification` | moved: lookup kind added in step 13 |
+| ✅ | GET | `/api/admin/selected/attribute-values/{attributeId}` | `SelectedController@attributeValue` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/attributes` | `SelectedController@attribute` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/brands` | `BrandController@index` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/cares` | `SelectedController@care` | moved: lookup kind added in step 13 |
+| ✅ | GET | `/api/admin/selected/categories` | `SelectedController@category` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/category-directors/{category}` | `SelectedController@categoryDirectors` | moved: lookup kind added in step 16 |
+| ✅ | GET | `/api/admin/selected/colors` | `SelectedController@color` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/contacts` | `SelectedController@contact` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/countries` | `SelectedController@country` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/customer-levels` | `SelectedController@customerLevel` | moved: lookup kind added in step 26 |
+| ✅ | GET | `/api/admin/selected/customers` | `CustomerController@customerList` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/directors` | `SelectedController@director` | GET /api/lookups/directors |
+| ✅ | GET | `/api/admin/selected/districts` | `SelectedController@district` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/ecommerces` | `SelectedController@ecommerce` | GET /api/lookups/online-stores |
+| ✅ | GET | `/api/admin/selected/employees` | `SelectedController@employee` | GET /api/lookups/employees |
+| ✅ | GET | `/api/admin/selected/expense-categories` | `ExpenseCategoryController@index` | moved: lookup kind added in step 16 |
+| ✅ | GET | `/api/admin/selected/income-categories` | `SelectedController@incomeCategory` | moved: lookup kind added in step 16 |
+| ✅ | GET | `/api/admin/selected/investment-categories` | `SelectedController@investmentCategory` | moved: lookup kind added in step 16 |
+| ✅ | GET | `/api/admin/selected/ledger-contacts/{contact}` | `SelectedController@ledgerContact` | moved: lookup kind added in step 15 |
+| ✅ | GET | `/api/admin/selected/nested-categories` | `SelectedController@nestedCategories` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/order-confirmation-options` | `OrderConfirmationOptionController@index` | moved: lookup kind added in step 25 |
+| ✅ | GET | `/api/admin/selected/payment-methods` | `PaymentMethodController@index` | GET /api/lookups/payment-methods |
+| ✅ | GET | `/api/admin/selected/pre-owned-products` | `SelectedController@preOwnedProducts` | moved: lookup kind added in step 26 |
+| ✅ | GET | `/api/admin/selected/product-lists` | `SelectedController@productList` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/product/variant-serial/{variantId}` | `SelectedController@productVariantSerial` | moved: lookup kind added in step 14 |
+| ✅ | GET | `/api/admin/selected/products` | `SelectedController@product` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/products-variant` | `SelectedController@productVariant` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/products/variant/attributes/{id}` | `SelectedController@productAttribute` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/selected/purchase-return-search-product` | `SelectedController@purchaseReturnSearchProduct` | moved: lookup kind added in step 17 |
+| ✅ | GET | `/api/admin/selected/purchase-search-product` | `SelectedController@purchaseSearchProduct` | moved: lookup kind added in step 17 |
+| ✅ | GET | `/api/admin/selected/sale-return-search-product` | `SelectedController@saleReturnSearchProduct` | moved: lookup kind added in step 19 |
+| ✅ | GET | `/api/admin/selected/sale-search-product` | `SelectedController@saleSearchProduct` | moved: lookup kind added in step 18 |
+| ✅ | GET | `/api/admin/selected/search-product` | `SelectedController@searchProduct` | moved: lookup kind added in step 18 |
+| ✅ | GET | `/api/admin/selected/search-product-serial` | `SelectedController@searchProductSerial` | moved: lookup kind added in step 14 |
+| ✅ | GET | `/api/admin/selected/sellers` | `SelectedController@seller` | GET /api/lookups/sellers |
+| ✅ | GET | `/api/admin/selected/shops` | `SelectedController@shop` | GET /api/lookups/stores |
+| ✅ | GET | `/api/admin/selected/specifications` | `SelectedController@parentSpecification` | moved: lookup kind added in step 13 |
+| ✅ | GET | `/api/admin/selected/stock-transfer-search-serial` | `SelectedController@stockTransferSearchSerial` | moved: lookup kind added in step 14 |
+| ✅ | GET | `/api/admin/selected/suppliers` | `SupplierController@supplierList` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/telesale-customers` | `SelectedController@telesaleCustomer` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/telesale-results` | `TelesaleResultController@index` | moved: lookup kind added in step 28 |
+| ✅ | GET | `/api/admin/selected/warehouses` | `SelectedController@warehouse` | GET /api/lookups/warehouses |
+| ✅ | GET | `/api/admin/selected/withdrawal/category-directors/{category}` | `SelectedController@withdrawalCategoryDirector` | moved: lookup kind added in step 16 |
+| ✅ | GET | `/api/admin/selected/{id}/districts/areas` | `SelectedController@area` | moved: lookup kind added in step 11 |
+| ✅ | GET | `/api/admin/selected/{id}/products/variants` | `SelectedController@productSku` | moved: lookup kind added in step 12 |
+| ✅ | GET | `/api/admin/settings` | `SettingController@index` | GET /api/settings/company |
+| ✅ | GET | `/api/app/public/settings` | `SettingController@index` | GET /api/public/settings |
 
 ## Step 08: Files and media library (8)
 

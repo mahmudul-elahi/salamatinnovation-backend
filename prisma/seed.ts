@@ -8,6 +8,7 @@ import { seedBranches } from './seeds/branches.seed.js';
 import { seedEmployeeStatuses, seedOrgUnits } from './seeds/org-units.seed.js';
 import { seedEmployees } from './seeds/employees.seed.js';
 import { sealIdNumbers } from './seeds/seal-id-numbers.seed.js';
+import { seedCashPaymentMethod } from './seeds/payment-methods.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -31,6 +32,7 @@ async function main() {
   await syncPermissionCatalog(prisma);
   await seedSuperAdmin(prisma, { isProduction });
   const statuses = await seedEmployeeStatuses(prisma);
+  await seedCashPaymentMethod(prisma);
   // Data upkeep that production needs too.
   await sealIdNumbers(prisma);
 

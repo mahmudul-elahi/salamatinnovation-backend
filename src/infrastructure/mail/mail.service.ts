@@ -1,14 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
-import type { Env } from '../../config/env.schema.js';
 import {
   MAIL_QUEUE,
   MAIL_SEND_JOB,
   type MailJobData,
   type RenderedMail,
 } from './mail.constants.js';
+import { MailTransportService } from './mail-transport.service.js';
 
 export interface SendMailOptions {
   /**
@@ -30,25 +29,19 @@ const DAY_SECONDS = 24 * 3_600;
  */
 @Injectable()
 export class MailService {
-  private readonly configured: boolean;
-
   constructor(
     @InjectQueue(MAIL_QUEUE) private readonly queue: Queue<MailJobData>,
-    config: ConfigService<Env, true>,
-  ) {
-    // Outside production, mail without SMTP is printed to the console.
-    this.configured =
-      Boolean(config.get('SMTP_HOST', { infer: true })) ||
-      config.get('NODE_ENV', { infer: true }) !== 'production';
-  }
+    private readonly transport: MailTransportService,
+  ) {}
 
   /**
-   * Whether mail can be delivered. Flows whose whole point is an email
-   * (forgot password) check it first and say so, instead of queueing mail
-   * that will never arrive. Step 07 adds SMTP settings in the database.
+   * Whether mail can be delivered: an SMTP server in Settings › Email or in
+   * the environment (outside production, mail is printed to the console).
+   * Flows whose whole point is an email (forgot password) check it first
+   * and say so, instead of queueing mail that will never arrive.
    */
-  isConfigured(): boolean {
-    return this.configured;
+  async isConfigured(): Promise<boolean> {
+    return (await this.transport.route()) !== 'none';
   }
 
   async send(

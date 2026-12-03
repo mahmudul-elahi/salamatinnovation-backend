@@ -28,6 +28,10 @@ import { RolesModule } from './modules/roles/roles.module.js';
 import { EmployeesModule } from './modules/employees/employees.module.js';
 import { AccountsModule } from './modules/accounts/accounts.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
+import { DocumentSequencesModule } from './modules/document-sequences/document-sequences.module.js';
+import { LookupsModule } from './modules/lookups/lookups.module.js';
+import { PaymentMethodsModule } from './modules/payment-methods/payment-methods.module.js';
+import { PoliciesModule } from './modules/policies/policies.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
@@ -133,6 +137,10 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     EmployeesModule,
     AccountsModule,
     BranchesModule,
+    LookupsModule,
+    DocumentSequencesModule,
+    PaymentMethodsModule,
+    PoliciesModule,
     HealthModule,
   ],
   providers: [

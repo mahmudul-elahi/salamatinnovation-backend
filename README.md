@@ -68,8 +68,10 @@ src/
   database/               PrismaService (global)
   infrastructure/
     redis/                RedisService (ioredis), Redis-backed rate-limit storage and lock store
-    mail/                 MailService (enqueue rendered mail), BullMQ MailProcessor, SMTP transport
+    mail/                 MailService (enqueue rendered mail), BullMQ MailProcessor, SMTP transport (settings or env)
     minio/                MinioService
+    images/               image checks and resizing (sharp), public images (logos) and their upload decorator
+    crypto/               SecretBox (AES-256-GCM) for secrets stored in the database
   modules/
     auth/                 controllers, services (auth, token, password, passkey, session), JWT strategy, mail templates, jobs
     users/                UsersService: user lookups and the auth-user cache
@@ -77,6 +79,12 @@ src/
     employees/            employees (account + HR profile), personal details, addresses, contacts, documents, job history, departments, designations
     roles/                roles CRUD, permission catalog sync
     branches/             branch CRUD and per-request branch scoping (X-Branch-Id)
+    settings/             typed settings groups (company, branch, email, hr, notifications, security), public settings
+    policies/             policy texts per online store
+    payment-methods/      payment methods (cash, bank, wallets; optionally a director's)
+    document-sequences/   document numbers (PS-000123…)
+    lookups/              GET /lookups/:kind for select boxes, and the registry modules add kinds to
+    audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
 test/
@@ -169,9 +177,29 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - The same rules as for employees apply: branch scope, no escalation, never your own role, status or deletion.
 - `GET /api/auth/me` includes `kind`, `title` and `timezone` (the user's choice, or `APP_TIMEZONE` while `timezoneIsDefault` is true). The API always sends UTC; clients show dates in that time zone.
 
+## Settings, payment methods, lookups
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/settings/{company,email,hr,notifications,security}` | `settings:read` |
+| `PATCH` the same; `PUT/DELETE /api/settings/company/images/:key`; `POST /api/settings/email/test` | `settings:write` |
+| `GET/PATCH /api/branches/:id/settings`, `PUT/DELETE …/settings/images/:key` (your branches) | `settings:read` / `settings:write` |
+| `GET /api/public/settings[?storefront=slug]`, `GET /api/public/images/:name`, `GET /api/public/policies`, `GET /api/public/storefronts/:slug/policies[/:key]` | none |
+| `GET /api/policies[?storefrontId=]`, `GET /api/policies/:key` | `policies:read` |
+| `PUT/DELETE /api/policies/:key` | `policies:write` |
+| `GET /api/payment-methods[/:id]` | `payment_methods:read` |
+| `POST/PATCH/DELETE /api/payment-methods[/:id]`, `PUT/DELETE /api/payment-methods/:id/logo` | `payment_methods:write` |
+| `GET /api/lookups`, `GET /api/lookups/:kind?search=&limit=&ids=` | signed in (a kind may need more) |
+
+- **Settings groups** are Zod schemas in `src/modules/settings/definitions/`: every key has a default, PATCH changes only the keys sent and refuses unknown ones, and every change is audited. Secrets (SMTP password, API keys) are encrypted and read back as `"••••"`; send `"••••"` to keep one. Branch settings fall back to the company's where the branch set nothing.
+- **Mail** goes through the SMTP server in Settings › Email once `smtpHost` and `fromEmail` are set, else `SMTP_*` from `.env`. `POST /api/settings/email/test` sends at once and reports errors.
+- **Logos** are stored as WebP and served publicly under a new name per upload; set `PUBLIC_API_URL` for absolute links.
+- **Document numbers:** `DocumentSequenceService.next(tx, docType)` inside the transaction that saves the document. Numbers are company-wide with Laravel's prefixes (`PS-` sale, `PP-` purchase…).
+- **Lookups:** this step's kinds are `branches`, `stores`, `warehouses`, `online-stores`, `employees`, `sellers`, `directors` and `payment-methods`; `GET /api/lookups` lists them all with their filters.
+
 ## Audit log
 
-Every create, change, delete and restore in the app is recorded: roles, branches, employees (and their details and documents), accounts, departments, designations, employee statuses, work shifts and settings. So are security events:
+Every create, change, delete and restore in the app is recorded: roles, branches, employees (and their details and documents), accounts, departments, designations, employee statuses, work shifts, settings, policy texts and payment methods. So are security events:
 
 - sign-ins (`LOGIN`: method, device, session) and refused sign-ins (`LOGIN_FAILED`: wrong password, unknown email, inactive or deleted account, rejected passkey; the caller still only sees a generic message);
 - sign-outs: one session (`LOGOUT`), another device from the session list (`SESSION_REVOKED`), log out everywhere (`LOGOUT_ALL`);

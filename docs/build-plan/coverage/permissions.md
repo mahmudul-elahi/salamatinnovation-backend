@@ -75,7 +75,7 @@ The new name is a suggestion that follows `resource:action` (view → read, crea
 | Laravel permission | Laravel group | Suggested NestJS permission |
 |---|---|---|
 | `create_payment_methods` | payment_methods | `payment_methods:write` |
-| `delete_payment_methods` | payment_methods | `payment_methods:delete` |
+| `delete_payment_methods` | payment_methods | `payment_methods:write` (no separate delete permission) |
 | `update_payment_methods` | payment_methods | `payment_methods:write` |
 | `view_payment_methods` | payment_methods | `payment_methods:read` |
 | `update_policy_settings` | policy_settings | `policies:write` |

@@ -81,7 +81,7 @@ export class PasswordService {
    */
   async forgotPassword(dto: ForgotPasswordDto): Promise<OtpRequestedDto> {
     // Same answer for every email, so it reveals no accounts.
-    if (!this.mail.isConfigured()) {
+    if (!(await this.mail.isConfigured())) {
       throw new ServiceUnavailableException(
         'Email is not set up, so a reset code cannot be sent. Ask your administrator to reset your password.',
       );

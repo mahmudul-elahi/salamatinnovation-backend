@@ -86,6 +86,16 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 - [ ] ⭐ Decide a retention period for data that grows without bound and holds personal data: audit logs (proposal: 2 years, then archive), chat messages and media (step 29), webhook delivery logs (30 days, step 31), password-reset audit entries. Sessions already keep 90 days.
 
 - [ ] Import rules from step 06: Laravel `employee_contacts` keys `contact_name` / `contact_email` become an emergency contact with no relation; `emergency_*` keys another one; `residential_*` / `permanent_*` keys the PRESENT / PERMANENT addresses (country, district and area ids are dropped, their names kept); NID and TIN are sealed while importing (or by the seed afterwards).
+- [ ] Import rules from step 07:
+  - **Settings:** `settings` rows with `context = app` go to the `company` group, `tenant` rows to the `branch` group of that branch, and `mail` rows to `email` (the password sealed). Keys are renamed to camelCase (see step 07's Mapping), with these value changes:
+    - `date_format` `d-m-Y` becomes `DD-MM-YYYY`;
+    - `time_format` `h`/`H` becomes `12h`/`24h`;
+    - `number_of_decimal` becomes the number `decimals`.
+  - **Images:** media `company_logo` and the like are re-uploaded through the image routes, so they become WebP.
+  - **Policies:** `widgets` become `policy_texts` (`type` → `key`, `tenant_id` → `branchId` or `''`).
+  - **Payment methods:** `payment_methods.tenant_id` becomes the branch list.
+  - **Numbering:** set each `document_sequences.lastValue` to the highest migrated number of its kind (`PS-`, `PP-`…), so new numbers continue from there.
+  - Check for keys step 07 does not define: `SELECT DISTINCT name, context FROM settings`.
 - [ ] Import rules from step 05: a Laravel user with several direct work shifts keeps the first as `workShiftId`; `break_times.duration` (text) becomes minutes.
 
 <!-- PARITY -->

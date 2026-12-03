@@ -126,3 +126,35 @@ enum Weekday {
   FRIDAY
   SATURDAY
 }
+
+/// What a payment method is; receipts and reports group by it.
+enum PaymentMethodType {
+  CASH
+  BANK
+  MOBILE_WALLET
+  CARD
+  GATEWAY
+  OTHER
+}
+
+/// A numbered kind of document; see document-types.ts for the prefixes.
+enum DocumentType {
+  SALE
+  SALE_RETURN
+  SALE_RETURN_REFUND
+  PURCHASE
+  PURCHASE_RETURN
+  UNRECORDED_PURCHASE
+  CUSTOMER_PAYMENT
+  SUPPLIER_PAYMENT
+  CUSTOMER_ADVANCE
+  SUPPLIER_ADVANCE
+  STOCK_TRANSFER
+  DAMAGE
+  CASH_TRANSFER
+  EXPENSE
+  WITHDRAWAL
+  INVESTMENT
+  ORDER
+  WARRANTY_REQUEST
+}

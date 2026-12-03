@@ -113,13 +113,35 @@ export const PERMISSIONS = [
   {
     name: 'settings:read',
     module: 'settings',
-    description: 'View company settings (secret values are never shown)',
+    description:
+      'View company and branch settings, email included (secret values are never shown)',
   },
   {
     name: 'settings:write',
     module: 'settings',
     description:
-      'Change company settings, including security rules such as required two-step sign-in',
+      'Change company and branch settings, including email delivery and security rules such as required two-step sign-in',
+  },
+  {
+    name: 'policies:read',
+    module: 'settings',
+    description: 'View policy texts (returns, warranty, privacy, terms…)',
+  },
+  {
+    name: 'policies:write',
+    module: 'settings',
+    description: 'Write and delete policy texts, shared or per online store',
+  },
+  {
+    name: 'payment_methods:read',
+    module: 'settings',
+    description:
+      'View payment methods with their account numbers and owners (picking one at the till needs no permission)',
+  },
+  {
+    name: 'payment_methods:write',
+    module: 'settings',
+    description: 'Add, edit, deactivate and delete payment methods',
   },
   {
     name: 'audit_logs:read',

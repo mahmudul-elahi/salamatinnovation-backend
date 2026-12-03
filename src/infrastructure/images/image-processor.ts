@@ -3,7 +3,8 @@ import sharp from 'sharp';
 /** The upload is not an image we accept: wrong format, corrupt or too big. */
 export class InvalidImageError extends Error {}
 
-export type ImageFormat = 'jpeg' | 'png' | 'webp';
+/** `svg` is drawn into pixels (WebP), so no script in it survives. */
+export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'svg';
 
 export interface SquareImage {
   /** Requested edge length in pixels (smaller images are not enlarged). */
@@ -96,6 +97,67 @@ export async function squareWebp(
         };
       }),
     );
+  } catch {
+    throw new InvalidImageError('The file could not be read as an image.');
+  }
+}
+
+export interface FittedImage {
+  buffer: Buffer;
+  width: number;
+  height: number;
+  contentType: 'image/webp';
+}
+
+/**
+ * Turns an uploaded logo, icon or banner into one WebP image that fits in
+ * `maxEdge` x `maxEdge` without cropping or enlarging, keeping transparency,
+ * rotated upright and stripped of metadata. Same checks as `squareWebp`: the
+ * format is read from the file, and decompression bombs are refused.
+ */
+export async function fitWebp(
+  input: Buffer,
+  maxEdge: number,
+  {
+    formats,
+    maxInputPixels = DEFAULT_MAX_INPUT_PIXELS,
+    quality = 85,
+  }: SquareWebpOptions,
+): Promise<FittedImage> {
+  if (input.length === 0) {
+    throw new InvalidImageError('The file is empty.');
+  }
+  let metadata: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
+  try {
+    metadata = await sharp(input, { limitInputPixels: false }).metadata();
+  } catch {
+    throw new InvalidImageError('The file could not be read as an image.');
+  }
+  if (!metadata.format || !formats.includes(metadata.format as ImageFormat)) {
+    throw new InvalidImageError(
+      `The image must be ${formats.map((f) => f.toUpperCase()).join(', ')}.`,
+    );
+  }
+  if ((metadata.width ?? 0) * (metadata.height ?? 0) > maxInputPixels) {
+    throw new InvalidImageError(
+      `The image is too large: at most ${maxInputPixels / 1_000_000} megapixels.`,
+    );
+  }
+  try {
+    const { data, info } = await sharp(input, {
+      limitInputPixels: maxInputPixels,
+      failOn: 'error',
+    })
+      .rotate()
+      .resize(maxEdge, maxEdge, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality, alphaQuality: 100 })
+      .toBuffer({ resolveWithObject: true });
+    return {
+      buffer: data,
+      width: info.width,
+      height: info.height,
+      contentType: 'image/webp',
+    };
   } catch {
     throw new InvalidImageError('The file could not be read as an image.');
   }
