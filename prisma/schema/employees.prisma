@@ -43,12 +43,14 @@ model Employee {
 
 /// e.g. Sales, Accounts. Cannot be deleted while employees are in it.
 model Department {
-  id          String     @id @default(uuid())
-  name        String     @unique
+  id          String                @id @default(uuid())
+  name        String                @unique
   description String?
   employees   Employee[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  /// Shifts for its employees who have none of their own.
+  workShifts  DepartmentWorkShift[]
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
 
   @@map("departments")
 }
@@ -79,22 +81,81 @@ model EmployeeStatus {
   @@map("employee_statuses")
 }
 
-/// Work shift with its working hours, e.g. Morning 08:00-16:00. Times are
-/// wall-clock times at the employee's branch (Branch.timezone), not UTC. An
+/// Work shift: working hours, weekend days and break times. Times are
+/// wall-clock times at the employee's branch (Branch.timezone), not UTC; an
 /// end before the start means the shift ends the next day (22:00-06:00).
-/// Optional on an employee; cannot be deleted while in use.
+/// REGULAR shifts have one start and end for every working day; SCHEDULED
+/// shifts have their own hours per weekday (WorkShiftDay), and a weekday
+/// without a row has no hours. An employee works their own shift
+/// (Employee.workShiftId), else their department's shift when it has exactly
+/// one. Cannot be deleted while an employee has it as their own shift.
 model WorkShift {
-  id          String     @id @default(uuid())
-  name        String     @unique
-  /// Time of day only; the date part is unused.
-  startTime   DateTime   @db.Time(0)
-  endTime     DateTime   @db.Time(0)
+  id          String                @id @default(uuid())
+  name        String                @unique
+  type        WorkShiftType         @default(REGULAR)
+  /// REGULAR only (null for SCHEDULED). Time of day; the date part is unused.
+  startTime   DateTime?             @db.Time(0)
+  endTime     DateTime?             @db.Time(0)
+  /// Days off every week, e.g. [FRIDAY].
+  weekendDays Weekday[]             @default([])
   description String?
+  days        WorkShiftDay[]
+  breaks      WorkShiftBreak[]
+  departments DepartmentWorkShift[]
   employees   Employee[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
 
   @@map("work_shifts")
+}
+
+/// The hours of a SCHEDULED shift on one weekday.
+model WorkShiftDay {
+  workShiftId String
+  workShift   WorkShift @relation(fields: [workShiftId], references: [id], onDelete: Cascade)
+  weekday     Weekday
+  startTime   DateTime  @db.Time(0)
+  endTime     DateTime  @db.Time(0)
+
+  @@id([workShiftId, weekday])
+  @@map("work_shift_days")
+}
+
+/// A named break and how long it may last, e.g. Lunch, 30 minutes. Shifts
+/// say which breaks their staff may take.
+model BreakTime {
+  id              String           @id @default(uuid())
+  name            String           @unique
+  durationMinutes Int
+  shifts          WorkShiftBreak[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@map("break_times")
+}
+
+model WorkShiftBreak {
+  workShiftId String
+  workShift   WorkShift @relation(fields: [workShiftId], references: [id], onDelete: Cascade)
+  breakTimeId String
+  breakTime   BreakTime @relation(fields: [breakTimeId], references: [id], onDelete: Cascade)
+
+  @@id([workShiftId, breakTimeId])
+  @@index([breakTimeId])
+  @@map("work_shift_breaks")
+}
+
+/// A shift the employees of a department work when they have none of their
+/// own. A department may have several; then each employee picks.
+model DepartmentWorkShift {
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  workShiftId  String
+  workShift    WorkShift  @relation(fields: [workShiftId], references: [id], onDelete: Cascade)
+
+  @@id([departmentId, workShiftId])
+  @@index([workShiftId])
+  @@map("department_work_shifts")
 }
 
 /// Personal details (Laravel employee_profiles). One row per employee,

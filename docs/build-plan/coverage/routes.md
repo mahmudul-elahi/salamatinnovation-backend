@@ -639,11 +639,11 @@ Generated from `php artisan route:list` of salamat-pos: **846 routes**, each in 
 | ⬜ | GET | `/api/admin/hrm/attendances/{attendance}` | `AttendanceController@show` |  |
 | ⬜ | PUT\|PATCH | `/api/admin/hrm/attendances/{attendance}` | `AttendanceController@update` |  |
 | ⬜ | GET | `/api/admin/hrm/attendances/{attendance}/punch-details` | `AttendanceController@punchDetails` |  |
-| ⬜ | GET | `/api/admin/hrm/break-times` | `BreakTimeController@index` |  |
-| ⬜ | POST | `/api/admin/hrm/break-times` | `BreakTimeController@store` |  |
-| ⬜ | DELETE | `/api/admin/hrm/break-times/{break_time}` | `BreakTimeController@destroy` |  |
-| ⬜ | GET | `/api/admin/hrm/break-times/{break_time}` | `BreakTimeController@show` |  |
-| ⬜ | PUT\|PATCH | `/api/admin/hrm/break-times/{break_time}` | `BreakTimeController@update` |  |
+| ✅ | GET | `/api/admin/hrm/break-times` | `BreakTimeController@index` | GET /api/break-times (step 05) |
+| ✅ | POST | `/api/admin/hrm/break-times` | `BreakTimeController@store` | POST /api/break-times (step 05) |
+| ✅ | DELETE | `/api/admin/hrm/break-times/{break_time}` | `BreakTimeController@destroy` | DELETE /api/break-times/:id (step 05) |
+| ✅ | GET | `/api/admin/hrm/break-times/{break_time}` | `BreakTimeController@show` | GET /api/break-times/:id (step 05) |
+| ✅ | PUT\|PATCH | `/api/admin/hrm/break-times/{break_time}` | `BreakTimeController@update` | PATCH /api/break-times/:id (step 05) |
 | ⬜ | GET | `/api/admin/hrm/employees/{employee}/attendance-calendar` | `EmployeeDetailController@attendanceCalendar` |  |
 | ⬜ | GET | `/api/admin/hrm/employees/{employee}/attendance-stats` | `EmployeeDetailController@attendanceStats` |  |
 | ⬜ | GET | `/api/admin/hrm/employees/{employee}/summary` | `EmployeeDetailController@summary` |  |

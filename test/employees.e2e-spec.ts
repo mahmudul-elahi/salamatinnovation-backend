@@ -124,6 +124,9 @@ describe('Employees (e2e)', () => {
     await prisma.designation.deleteMany({
       where: { name: { startsWith: `E2E ${tag}` } },
     });
+    await prisma.breakTime.deleteMany({
+      where: { name: { startsWith: `E2E ${tag}` } },
+    });
     await prisma.workShift.deleteMany({
       where: { name: { startsWith: `E2E ${tag}` } },
     });
@@ -229,6 +232,111 @@ describe('Employees (e2e)', () => {
       expect(emptied.status).toBe(400);
     });
 
+    it('have hours per weekday, weekend days, breaks and departments', async () => {
+      const lunch = await http()
+        .post('/api/break-times')
+        .set(auth('superAdmin'))
+        .send({ name: `E2E ${tag} Lunch`, durationMinutes: 30 });
+      expect(lunch.status).toBe(201);
+      expect(data(lunch)).toMatchObject({
+        durationMinutes: 30,
+        workShiftCount: 0,
+      });
+
+      const res = await http()
+        .post('/api/work-shifts')
+        .set(auth('superAdmin'))
+        .send({
+          name: `E2E ${tag} Weekly`,
+          type: 'SCHEDULED',
+          days: [
+            { weekday: 'SATURDAY', startTime: '10:00', endTime: '20:00' },
+            { weekday: 'SUNDAY', startTime: '10:00', endTime: '18:00' },
+          ],
+          weekendDays: ['FRIDAY'],
+          breakTimeIds: [data(lunch).id],
+          departmentIds: [ids.department],
+        });
+      expect(res.status).toBe(201);
+      expect(data(res)).toMatchObject({
+        type: 'SCHEDULED',
+        startTime: null,
+        endTime: null,
+        weekendDays: ['FRIDAY'],
+        weeklyMinutes: 10 * 60 + 8 * 60,
+        breakTimes: [{ name: `E2E ${tag} Lunch`, durationMinutes: 30 }],
+        departments: [{ id: ids.department }],
+      });
+      expect(data(res).days.map((d: { weekday: string }) => d.weekday)).toEqual(
+        ['SUNDAY', 'SATURDAY'],
+      );
+
+      // Listed for its department; a REGULAR shift keeps the old shape.
+      const forDept = await http()
+        .get('/api/work-shifts')
+        .query({ departmentId: ids.department })
+        .set(auth('superAdmin'));
+      expect(
+        data(forDept).items.map((s: { name: string }) => s.name),
+      ).toContain(`E2E ${tag} Weekly`);
+
+      // Back to one set of hours: needs the times, drops the days.
+      const regular = await http()
+        .patch(`/api/work-shifts/${data(res).id}`)
+        .set(auth('superAdmin'))
+        .send({ type: 'REGULAR', startTime: '09:00', endTime: '17:00' });
+      expect(data(regular)).toMatchObject({
+        type: 'REGULAR',
+        days: [],
+        durationMinutes: 480,
+        weeklyMinutes: 6 * 480,
+      });
+
+      // Deleting the break takes it off the shift.
+      const removed = await http()
+        .delete(`/api/break-times/${data(lunch).id}`)
+        .set(auth('superAdmin'));
+      expect(removed.status).toBe(204);
+      const after = await http()
+        .get(`/api/work-shifts/${data(res).id}`)
+        .set(auth('superAdmin'));
+      expect(data(after).breakTimes).toEqual([]);
+    });
+
+    it('refuse hours that do not fit the shift type', async () => {
+      for (const body of [
+        { name: `E2E ${tag} S1`, type: 'SCHEDULED' },
+        {
+          name: `E2E ${tag} S2`,
+          type: 'SCHEDULED',
+          days: [{ weekday: 'FRIDAY', startTime: '10:00', endTime: '18:00' }],
+          weekendDays: ['FRIDAY'],
+        },
+        {
+          name: `E2E ${tag} S3`,
+          type: 'SCHEDULED',
+          days: [{ weekday: 'FUNDAY', startTime: '10:00', endTime: '18:00' }],
+        },
+        {
+          name: `E2E ${tag} S4`,
+          startTime: '09:00',
+          endTime: '17:00',
+          breakTimeIds: ['00000000-0000-4000-8000-000000000000'],
+        },
+      ]) {
+        const res = await http()
+          .post('/api/work-shifts')
+          .set(auth('superAdmin'))
+          .send(body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+      }
+      const manager = await http()
+        .post('/api/break-times')
+        .set(auth('manager'))
+        .send({ name: `E2E ${tag} Tea`, durationMinutes: 10 });
+      expect(manager.status).toBe(403);
+    });
+
     it('reject duplicate names', async () => {
       const res = await http()
         .post('/api/departments')
@@ -259,6 +367,8 @@ describe('Employees (e2e)', () => {
         email: emailFor('nadia'),
         gender: 'FEMALE',
         status: { label: 'Probation', code: 'PROBATION' },
+        // The status started with the job, on the joining date.
+        statusSince: '2026-10-01',
         workShift: null,
         joiningDate: '2026-10-01',
         salary: '21500.50',

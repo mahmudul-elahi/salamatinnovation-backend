@@ -45,7 +45,7 @@ model WorkShiftBreakType { workShiftId String  breakTypeId String  @@id([workShi
 model AttendanceBreak { id String @id @default(uuid())  dayId String  breakTypeId String?  startedAt DateTime  endedAt DateTime?  @@map("attendance_breaks") }
 model AttendanceCorrection { id String @id @default(uuid())  employeeId String  day DateTime @db.Date  sessionId String?  inAt DateTime?  outAt DateTime?  note String?  status ReviewStatus  reviewedBy String?  reviewedAt DateTime?  createdAt DateTime @default(now())  @@map("attendance_corrections") }
 ```
-- Shift rules come from the step 05 gaps (weekly schedules, department and user shifts, weekend days).
+- Shift rules are built in step 05: `hoursOn`, `weekdayIn`, `weeklyMinutes` and `resolveWorkShift` in `src/modules/employees/work-shift-time.ts` (own shift, else the department's only shift, else ask at punch-in).
 - ⭐ **IP rules enforced** when `ipValidation` is on (allow-list / deny-list checked against the request IP with `TRUST_PROXY`). ⚠️ Owner decision, because Laravel never enforced them; default off.
 - ⭐ Optional geofence (branch latitude/longitude + radius) in the same settings group.
 - ⭐ Selfies stored privately (step 08), with signed links shown only to managers.
@@ -101,11 +101,11 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [ ] `GET /api/admin/hrm/attendances/{attendance}` (AttendanceController@show)
 - [ ] `PUT|PATCH /api/admin/hrm/attendances/{attendance}` (AttendanceController@update)
 - [ ] `GET /api/admin/hrm/attendances/{attendance}/punch-details` (AttendanceController@punchDetails)
-- [ ] `GET /api/admin/hrm/break-times` (BreakTimeController@index)
-- [ ] `POST /api/admin/hrm/break-times` (BreakTimeController@store)
-- [ ] `DELETE /api/admin/hrm/break-times/{break_time}` (BreakTimeController@destroy)
-- [ ] `GET /api/admin/hrm/break-times/{break_time}` (BreakTimeController@show)
-- [ ] `PUT|PATCH /api/admin/hrm/break-times/{break_time}` (BreakTimeController@update)
+- [x] `GET /api/admin/hrm/break-times` (BreakTimeController@index) → GET /api/break-times (built in step 05)
+- [x] `POST /api/admin/hrm/break-times` (BreakTimeController@store) → POST /api/break-times (step 05)
+- [x] `DELETE /api/admin/hrm/break-times/{break_time}` (BreakTimeController@destroy) → DELETE /api/break-times/:id (step 05)
+- [x] `GET /api/admin/hrm/break-times/{break_time}` (BreakTimeController@show) → GET /api/break-times/:id (step 05)
+- [x] `PUT|PATCH /api/admin/hrm/break-times/{break_time}` (BreakTimeController@update) → PATCH /api/break-times/:id (step 05)
 - [ ] `GET /api/admin/hrm/employees/{employee}/attendance-calendar` (EmployeeDetailController@attendanceCalendar)
 - [ ] `GET /api/admin/hrm/employees/{employee}/attendance-stats` (EmployeeDetailController@attendanceStats)
 - [ ] `GET /api/admin/hrm/employees/{employee}/summary` (EmployeeDetailController@summary)
@@ -118,11 +118,11 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [ ] `attendance_details`: Hrm/AttendanceDetail
 - [ ] `attendance_requests`: Hrm/AttendanceRequest
 - [ ] `attendances`: Hrm/Attendance
-- [ ] `break_times`: Hrm/BreakTime
-- [ ] `work_shift_break_time`
-- [ ] `work_shift_department`
-- [ ] `work_shift_schedules`: Hrm/WorkShiftSchedule
-- [ ] `work_shift_user`
+- [x] `break_times`: Hrm/BreakTime → `break_times` (step 05)
+- [x] `work_shift_break_time` → `work_shift_breaks` (step 05)
+- [x] `work_shift_department` → `department_work_shifts` (step 05)
+- [x] `work_shift_schedules`: Hrm/WorkShiftSchedule → `work_shift_days` (step 05)
+- [x] `work_shift_user` → `employees.workShiftId` (one own shift; step 05)
 
 ### Permissions (24)
 
@@ -131,12 +131,12 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [ ] `attendance_stats_employees` → `attendance:read`
 - [ ] `create_attendance_requests` → `attendance:write`
 - [ ] `create_attendances` → `attendance:write`
-- [ ] `create_break_times` → `attendance:write`
-- [ ] `create_work_shifts` → `attendance:write`
+- [x] `create_break_times` → `work_shifts:write` (step 05)
+- [x] `create_work_shifts` → `work_shifts:write` (step 05)
 - [ ] `delete_attendance_requests` → `attendance:delete`
 - [ ] `delete_attendances` → `attendance:delete`
-- [ ] `delete_break_times` → `attendance:delete`
-- [ ] `delete_work_shifts` → `attendance:delete`
+- [x] `delete_break_times` → `work_shifts:write` (step 05)
+- [x] `delete_work_shifts` → `work_shifts:write` (step 05)
 - [ ] `leave_summary_employees` → `attendance:read`
 - [ ] `punch_details_attendances` → `attendance:read`
 - [ ] `report_attendances` → `attendance:read`
@@ -145,12 +145,12 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [ ] `update_attendance_requests_status` → `attendance:write`
 - [ ] `update_attendance_settings` → `attendance:write`
 - [ ] `update_attendances` → `attendance:write`
-- [ ] `update_break_times` → `attendance:write`
-- [ ] `update_work_shifts` → `attendance:write`
+- [x] `update_break_times` → `work_shifts:write` (step 05)
+- [x] `update_work_shifts` → `work_shifts:write` (step 05)
 - [ ] `view_attendance_requests` → `attendance:read`
 - [ ] `view_attendance_settings` → `attendance:read`
 - [ ] `view_attendances` → `attendance:read`
-- [ ] `view_break_times` → `attendance:read`
-- [ ] `view_work_shifts` → `attendance:read`
+- [x] `view_break_times` → `work_shifts:read` (step 05)
+- [x] `view_work_shifts` → `work_shifts:read` (step 05)
 
 </details>

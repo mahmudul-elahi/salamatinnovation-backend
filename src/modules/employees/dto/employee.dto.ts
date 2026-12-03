@@ -285,6 +285,14 @@ export class EmployeeDto {
   @ApiPropertyOptional({ type: String, nullable: true }) phone!: string | null;
   @ApiProperty({ enum: Gender, enumName: 'Gender' }) gender!: Gender;
   @ApiProperty({ type: StatusRefDto }) status!: StatusRefDto;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2026-06-01',
+    description:
+      'The day the current status started (job history); leave rules read it',
+  })
+  statusSince!: string | null;
   @ApiProperty({ example: '2026-01-15' }) joiningDate!: string;
   @ApiPropertyOptional({
     type: String,

@@ -108,3 +108,21 @@ enum BranchType {
   /// An online store (storefront website), e.g. Salamat or Tekzo.
   ONLINE
 }
+
+/// How a work shift sets its hours.
+enum WorkShiftType {
+  /// One start and end time for every working day.
+  REGULAR
+  /// Different hours per weekday.
+  SCHEDULED
+}
+
+enum Weekday {
+  SUNDAY
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+}

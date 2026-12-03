@@ -27,7 +27,19 @@ export const employeeInclude = {
   designation: { select: { id: true, name: true } },
   status: { select: { id: true, label: true, code: true } },
   workShift: {
-    select: { id: true, name: true, startTime: true, endTime: true },
+    select: {
+      id: true,
+      name: true,
+      type: true,
+      startTime: true,
+      endTime: true,
+    },
+  },
+  // The current status row: when the employee got their present status.
+  jobHistory: {
+    where: { type: 'STATUS', endDate: null },
+    select: { startDate: true },
+    take: 1,
   },
 } satisfies Prisma.EmployeeInclude;
 
@@ -74,11 +86,19 @@ export function toEmployeeDto(
     phone: row.user.phone,
     gender: row.gender,
     status: row.status,
+    statusSince: row.jobHistory[0]
+      ? row.jobHistory[0].startDate.toISOString().slice(0, 10)
+      : null,
     workShift: row.workShift && {
       id: row.workShift.id,
       name: row.workShift.name,
-      startTime: fromTimeColumn(row.workShift.startTime),
-      endTime: fromTimeColumn(row.workShift.endTime),
+      type: row.workShift.type,
+      startTime: row.workShift.startTime
+        ? fromTimeColumn(row.workShift.startTime)
+        : null,
+      endTime: row.workShift.endTime
+        ? fromTimeColumn(row.workShift.endTime)
+        : null,
     },
     joiningDate: row.joiningDate.toISOString().slice(0, 10),
     salary: showSalary && row.salary ? row.salary.toFixed(2) : null,
@@ -131,7 +151,9 @@ export function snapshotEmployee(row: EmployeeRow): EmployeeSnapshot {
     department: row.department.name,
     designation: row.designation.name,
     workShift: shift
-      ? `${shift.name} (${fromTimeColumn(shift.startTime)}-${fromTimeColumn(shift.endTime)})`
+      ? shift.startTime && shift.endTime
+        ? `${shift.name} (${fromTimeColumn(shift.startTime)}-${fromTimeColumn(shift.endTime)})`
+        : `${shift.name} (hours per weekday)`
       : null,
     joiningDate: row.joiningDate.toISOString().slice(0, 10),
     salary: row.salary ? row.salary.toFixed(2) : null,

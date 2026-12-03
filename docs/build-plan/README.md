@@ -34,7 +34,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 02 | [Authentication](02-authentication.md) | ✅ Done (completed 2026-12-02) | 01 |
 | 03 | [Roles, permissions, audit log](03-roles-permissions-audit.md) | ✅ Done (completed 2026-12-03) | 02 |
 | 04 | [Branches (Laravel shops, warehouses, online stores)](04-branches.md) | ✅ Done (completed 2026-12-03) | 03 |
-| 05 | [Employees and HR setup](05-employees.md) | ✅ Done (gaps listed) | 04 |
+| 05 | [Employees and HR setup](05-employees.md) | ✅ Done (completed 2026-12-03) | 04 |
 | 06 | [User accounts, profile, employee details](06-user-accounts-employee-profile.md) | ✅ Done (gaps listed) | 05 |
 | 07 | [Settings, document numbering, payment methods, lookups](07-settings-numbering-lookups.md) | ⬜ | 04 |
 | 08 | [Files and media library](08-files-media.md) | ⬜ | 07 |

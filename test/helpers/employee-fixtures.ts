@@ -25,9 +25,11 @@ export function makeEmployeeRow(
     designation: { id: 'des-1', name: 'Cashier' },
     department: { id: 'dep-1', name: 'Sales' },
     status: { id: 'status-probation', label: 'Probation', code: 'PROBATION' },
+    jobHistory: [{ startDate: new Date('2026-09-01T00:00:00Z') }],
     workShift: {
       id: 'shift-1',
       name: 'Morning',
+      type: 'REGULAR',
       startTime: time('08:00'),
       endTime: time('16:00'),
     },

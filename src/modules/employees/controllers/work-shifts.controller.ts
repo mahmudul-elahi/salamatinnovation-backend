@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -40,7 +41,11 @@ export class WorkShiftsController {
 
   @Get()
   @RequirePermissions('work_shifts:read')
-  @ApiOperation({ summary: 'List work shifts, earliest start first' })
+  @ApiOperation({
+    summary: 'List work shifts, earliest start first',
+    description:
+      'Shifts with hours per weekday (SCHEDULED) come after the rest. Filter with `type` or `departmentId`.',
+  })
   @ApiOkResponse({ type: WorkShiftListDto })
   list(@Query() query: WorkShiftListQueryDto) {
     return this.workShifts.list(query);
@@ -58,7 +63,15 @@ export class WorkShiftsController {
 
   @Post()
   @RequirePermissions('work_shifts:write')
-  @ApiOperation({ summary: 'Create a work shift' })
+  @ApiOperation({
+    summary: 'Create a work shift',
+    description:
+      "REGULAR (default): startTime and endTime for every working day. SCHEDULED: `days` with the hours of each working weekday. Either kind can have weekend days, break times and departments. An employee works their own shift, else their department's shift when it has exactly one.",
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Missing hours for the type, a weekday listed twice or also a weekend day, or an unknown break time or department.',
+  })
   @ApiCreatedResponse({ type: WorkShiftDto })
   @ApiConflictResponse({ description: 'The name is already in use.' })
   create(@Body() dto: CreateWorkShiftDto) {
@@ -68,7 +81,7 @@ export class WorkShiftsController {
   @Patch(':id')
   @RequirePermissions('work_shifts:write')
   @ApiOperation({
-    summary: 'Change the name, times or description of a work shift',
+    summary: 'Change a work shift',
   })
   @ApiParam({ name: 'id', description: 'Work shift ID' })
   @ApiOkResponse({ type: WorkShiftDto })

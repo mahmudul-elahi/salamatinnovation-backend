@@ -10,6 +10,7 @@ export const AuditEntity = {
   Designation: 'Designation',
   EmployeeStatus: 'EmployeeStatus',
   WorkShift: 'WorkShift',
+  BreakTime: 'BreakTime',
   /** A settings group; label is the group name, e.g. "security". */
   Setting: 'Setting',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

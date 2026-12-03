@@ -6,6 +6,8 @@ import { DepartmentsController } from './controllers/departments.controller.js';
 import { DesignationsController } from './controllers/designations.controller.js';
 import { EmployeeStatusesController } from './controllers/employee-statuses.controller.js';
 import { WorkShiftsController } from './controllers/work-shifts.controller.js';
+import { BreakTimesController } from './controllers/break-times.controller.js';
+import { BreakTimesService } from './services/break-times.service.js';
 import { EmployeeStatusesService } from './services/employee-statuses.service.js';
 import { WorkShiftsService } from './services/work-shifts.service.js';
 import { EmployeesController } from './controllers/employees.controller.js';
@@ -33,6 +35,7 @@ import { JobHistoryService } from './services/job-history.service.js';
     DesignationsController,
     EmployeeStatusesController,
     WorkShiftsController,
+    BreakTimesController,
   ],
   providers: [
     EmployeesService,
@@ -42,6 +45,7 @@ import { JobHistoryService } from './services/job-history.service.js';
     DesignationsService,
     EmployeeStatusesService,
     WorkShiftsService,
+    BreakTimesService,
   ],
 })
 export class EmployeesModule {}
