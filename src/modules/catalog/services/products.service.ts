@@ -284,6 +284,9 @@ export class ProductsService {
 
     await this.unique(() =>
       this.prisma.$transaction(async (tx) => {
+        if (dto.tracking && dto.tracking !== current.tracking) {
+          await this.checkTrackingChange(tx, current);
+        }
         await tx.product.update({
           where: { id },
           data: { ...productData(dto), name: dto.name, slug: dto.slug },
@@ -751,6 +754,28 @@ export class ProductsService {
    * SKUs are unique whatever their case (search and lookups match them case
    * aside). `ownIds`: this product's variants, which may swap SKUs.
    */
+  /**
+   * Serial tracking is fixed once stock was counted one way: units would
+   * lose (or need) their serial numbers.
+   */
+  private async checkTrackingChange(
+    tx: Prisma.TransactionClient,
+    product: DetailRow,
+  ): Promise<void> {
+    const variantIds = product.variants.map((v) => v.id);
+    const moved = await tx.stockMovement.count({
+      where: { variantId: { in: variantIds } },
+    });
+    const units = moved
+      ? 0
+      : await tx.serialUnit.count({ where: { variantId: { in: variantIds } } });
+    if (moved || units) {
+      throw new ConflictException(
+        'Tracking cannot change: this product already has stock history or serial numbers.',
+      );
+    }
+  }
+
   private async checkSkusFree(
     skus: readonly string[],
     ownIds: readonly string[],

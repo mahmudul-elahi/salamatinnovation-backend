@@ -103,6 +103,11 @@ model SaleItem {
 | `GET /api/sales/held`, `POST /api/sales/:id/post` | `sales:write` | ⭐ new |
 | Lookups `pos-variants?search=` (barcode/SKU/name with branch stock and price for the customer type), `pos-serials?search=`, `sellers` | signed in | `selected/sale-search-product`, `search-product`, `search-product-serial`, `sellers`, `products-variant`, `{id}/products/variants` |
 
+### From step 14 (inventory)
+- Post sales and returns with `InventoryLedger.post()` in the sale's transaction: `SALE` (out; serial units by id) and `SALE_RETURN` (in; the unit must be `SOLD`; `unitCost` null keeps its own cost). The ledger returns each line's cost for profit. Call `announce()` after commit.
+- `sale_product_temps` (serials sold before they were bought) was left for this step; with `allowNegativeStock` off the ledger refuses such a sale, so it needs its own parked-serial table.
+- Add sale numbers to `StockService.sourceNumbers()`.
+
 ## Tests
 - **Unit:** `SaleCalculator` table tests copied from Laravel cases (percent/fixed line discount, coupon split, care plan, trade-in with a negative total, shipping, extra charge, multiple payments).
 - **E2e:**

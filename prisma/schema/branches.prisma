@@ -28,6 +28,15 @@ model Branch {
 
   suppliers ContactBranch[]
 
+  stockLevels      StockLevel[]
+  stockMovements   StockMovement[]
+  serialUnits      SerialUnit[]
+  serialEventsFrom SerialEvent[]     @relation("SerialEventFrom")
+  serialEventsTo   SerialEvent[]     @relation("SerialEventTo")
+  transfersOut     StockTransfer[]   @relation("StockTransferFrom")
+  transfersIn      StockTransfer[]   @relation("StockTransferTo")
+  stockAdjustments StockAdjustment[]
+
   @@index([isActive])
   @@index([type, isActive])
   @@map("branches")

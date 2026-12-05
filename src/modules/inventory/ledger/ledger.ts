@@ -1,0 +1,677 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  Prisma,
+  TrackingMode,
+  SerialEventType,
+  SerialStatus,
+  StockReason,
+} from '@prisma/client';
+import { Decimal } from 'decimal.js';
+import { isUniqueViolation } from '../../catalog/prisma-errors.js';
+import {
+  issueFrom,
+  type LevelState,
+  receiveInto,
+  roundCost,
+} from './costing.js';
+import {
+  IN_REASONS,
+  ISSUE_EVENT,
+  NEW_UNIT_REASONS,
+  OUT_REASONS,
+  RECEIPT_EVENT,
+  RECEIVABLE,
+  STATUS_AFTER_ISSUE,
+  STATUS_WORDS,
+} from './serials.js';
+
+type Tx = Prisma.TransactionClient;
+
+/** The document behind a stock change. */
+export interface LedgerSource {
+  /** e.g. "STOCK_TRANSFER", "STOCK_ADJUSTMENT", later "PURCHASE", "SALE". */
+  type: string;
+  id: string;
+  /** Who did it (null for system jobs). */
+  userId: string | null;
+  /** Kept on each serial event, e.g. { number: "ST-000012" }. */
+  details?: Record<string, Prisma.InputJsonValue | null>;
+}
+
+/** Units coming into a branch. */
+export interface StockIn {
+  kind: 'in';
+  branchId: string;
+  variantId: string;
+  reason: StockReason;
+  quantity: number;
+  /**
+   * What each unit cost. Null: a serial unit's own cost when it has one,
+   * else the branch's average.
+   */
+  unitCost: Decimal | null;
+  /** Serial products: one serial number per unit (normalized). */
+  serials?: readonly string[];
+  sourceLineId?: string;
+}
+
+/** Units leaving a branch. */
+export interface StockOut {
+  kind: 'out';
+  branchId: string;
+  variantId: string;
+  reason: StockReason;
+  quantity: number;
+  /** Serial products: the units, one per unit of quantity. */
+  serialUnitIds?: readonly string[];
+  sourceLineId?: string;
+}
+
+/** Units sent from one branch to another, at their cost. */
+export interface StockMove {
+  kind: 'move';
+  fromBranchId: string;
+  toBranchId: string;
+  variantId: string;
+  quantity: number;
+  serialUnitIds?: readonly string[];
+  sourceLineId?: string;
+}
+
+export type StockEntry = StockIn | StockOut | StockMove;
+
+export interface PostOptions {
+  /** The inventory setting: sell or move stock a branch does not hold. */
+  allowNegativeStock: boolean;
+}
+
+export interface PostResult {
+  /**
+   * Per entry, in the order given: what its units cost together (coming
+   * in: the cost added; going out or moved: the cost taken out).
+   */
+  costs: Decimal[];
+  /** Branch ID to the variants whose stock changed there. */
+  touched: Map<string, Set<string>>;
+}
+
+interface UnitRow {
+  id: string;
+  serial: string;
+  variantId: string;
+  branchId: string | null;
+  status: SerialStatus;
+  unitCost: Decimal | null;
+}
+
+interface VariantRow {
+  id: string;
+  sku: string;
+  tracking: TrackingMode;
+}
+
+const key = (branchId: string, variantId: string) => `${branchId}|${variantId}`;
+
+const toDecimal = (value: { toString(): string }) =>
+  new Decimal(value.toString());
+
+/** Entries coming in first, so a document that adds and takes out nets. */
+const ORDER: Record<StockEntry['kind'], number> = { in: 0, move: 1, out: 2 };
+
+/**
+ * Posts stock changes in the caller's transaction: checks every unit and
+ * count, writes the movements and serial history, and keeps each branch's
+ * level and average cost.
+ *
+ * Locks, always in this order so two postings never wait on each other:
+ * the serial units named (by serial number), then the levels touched (by
+ * branch and variant). A unit no longer where it should be, or a count
+ * that would go below 0, is a 409 naming the serial number or SKU; a
+ * malformed entry is a 400.
+ */
+export async function postStock(
+  tx: Tx,
+  source: LedgerSource,
+  entries: readonly StockEntry[],
+  options: PostOptions,
+): Promise<PostResult> {
+  const variants = await loadVariants(tx, entries);
+  checkEntries(entries, variants);
+
+  const units = await lockUnits(tx, entries);
+  const levels = await lockLevels(tx, entries);
+  const branches = await branchCodes(tx, entries);
+  const where = (branchId: string | null) =>
+    branchId ? (branches.get(branchId) ?? branchId) : 'no branch';
+
+  // Units received for the first time, made at once in serial order.
+  const fresh = await createNewUnits(tx, entries, units);
+
+  const movements: Prisma.StockMovementCreateManyInput[] = [];
+  const events: Prisma.SerialEventCreateManyInput[] = [];
+  const unitUpdates = new Map<string, Prisma.SerialUnitUpdateInput>();
+  const dirty = new Set<string>();
+  const touched = new Map<string, Set<string>>();
+  const costs: Decimal[] = entries.map(() => new Decimal(0));
+
+  const details = (extra: Record<string, Prisma.InputJsonValue | null> = {}) =>
+    ({ ...source.details, ...extra }) as Prisma.InputJsonObject;
+
+  const change = (
+    branchId: string,
+    variantId: string,
+    next: LevelState,
+    reason: StockReason,
+    sourceLineId: string | undefined,
+    serialUnitId: string | null,
+  ) => {
+    const id = key(branchId, variantId);
+    const before = levels.get(id)!;
+    levels.set(id, next);
+    dirty.add(id);
+    const set = touched.get(branchId) ?? new Set<string>();
+    set.add(variantId);
+    touched.set(branchId, set);
+    movements.push({
+      branchId,
+      variantId,
+      quantity: next.quantity - before.quantity,
+      value: next.value.minus(before.value).toFixed(4),
+      balance: next.quantity,
+      reason,
+      sourceType: source.type,
+      sourceId: source.id,
+      sourceLineId: sourceLineId ?? null,
+      serialUnitId,
+      createdById: source.userId,
+    });
+  };
+
+  const sku = (variantId: string) => variants.get(variantId)!.sku;
+
+  /** The unit, checked to be in stock at the branch. */
+  const unitInStock = (unitId: string, variantId: string, branchId: string) => {
+    const unit = units.byId.get(unitId);
+    if (!unit) {
+      throw new BadRequestException(`Serial unit ${unitId} not found.`);
+    }
+    if (unit.variantId !== variantId) {
+      throw new BadRequestException(
+        `Serial ${unit.serial} is not a unit of ${sku(variantId)}.`,
+      );
+    }
+    if (unit.status !== SerialStatus.IN_STOCK || unit.branchId !== branchId) {
+      const state =
+        unit.status === SerialStatus.IN_STOCK
+          ? `in stock at ${where(unit.branchId)}`
+          : STATUS_WORDS[unit.status];
+      throw new ConflictException(
+        `Serial ${unit.serial} is not in stock at ${where(branchId)}: it is ${state}.`,
+      );
+    }
+    return unit;
+  };
+
+  const checkCount = (
+    branchId: string,
+    variantId: string,
+    quantity: number,
+  ) => {
+    const level = levels.get(key(branchId, variantId))!;
+    if (!options.allowNegativeStock && level.quantity < quantity) {
+      throw new ConflictException(
+        `Only ${Math.max(level.quantity, 0)} of ${sku(variantId)} in stock at ${where(branchId)}; ${quantity} needed.`,
+      );
+    }
+  };
+
+  const order = entries
+    .map((entry, index) => ({ entry, index }))
+    .sort(
+      (a, b) => ORDER[a.entry.kind] - ORDER[b.entry.kind] || a.index - b.index,
+    );
+
+  for (const { entry, index } of order) {
+    if (entry.kind === 'in') {
+      const id = key(entry.branchId, entry.variantId);
+      if (!entry.serials?.length) {
+        const level = levels.get(id)!;
+        const unitCost = entry.unitCost ?? level.avgCost;
+        const total = roundCost(unitCost.times(entry.quantity));
+        change(
+          entry.branchId,
+          entry.variantId,
+          receiveInto(level, entry.quantity, total),
+          entry.reason,
+          entry.sourceLineId,
+          null,
+        );
+        costs[index] = total;
+        continue;
+      }
+      for (const serial of entry.serials) {
+        const level = levels.get(id)!;
+        const isNew = fresh.has(serial);
+        const unit = units.bySerial.get(serial)!;
+        if (!isNew) {
+          if (unit.variantId !== entry.variantId) {
+            throw new ConflictException(
+              `Serial ${serial} is a unit of ${variants.get(unit.variantId)?.sku ?? 'another variant'}, not ${sku(entry.variantId)}.`,
+            );
+          }
+          const allowed = RECEIVABLE[entry.reason] ?? [];
+          if (!allowed.includes(unit.status)) {
+            const state =
+              unit.status === SerialStatus.IN_STOCK
+                ? `in stock at ${where(unit.branchId)}`
+                : STATUS_WORDS[unit.status];
+            throw new ConflictException(
+              `Serial ${serial} cannot be received: it is ${state}.`,
+            );
+          }
+        }
+        const unitCost = roundCost(
+          entry.unitCost ?? unit.unitCost ?? level.avgCost,
+        );
+        change(
+          entry.branchId,
+          entry.variantId,
+          receiveInto(level, 1, unitCost),
+          entry.reason,
+          entry.sourceLineId,
+          unit.id,
+        );
+        costs[index] = costs[index].plus(unitCost);
+        unit.status = SerialStatus.IN_STOCK;
+        unit.branchId = entry.branchId;
+        unit.unitCost = unitCost;
+        unitUpdates.set(unit.id, {
+          status: SerialStatus.IN_STOCK,
+          branch: { connect: { id: entry.branchId } },
+          unitCost: unitCost.toFixed(4),
+        });
+        events.push({
+          serialUnitId: unit.id,
+          type: RECEIPT_EVENT[entry.reason]!,
+          toBranchId: entry.branchId,
+          sourceType: source.type,
+          sourceId: source.id,
+          details: details(),
+          createdById: source.userId,
+        });
+      }
+      continue;
+    }
+
+    if (entry.kind === 'out') {
+      const id = key(entry.branchId, entry.variantId);
+      if (!entry.serialUnitIds?.length) {
+        checkCount(entry.branchId, entry.variantId, entry.quantity);
+        const issued = issueFrom(levels.get(id)!, entry.quantity);
+        change(
+          entry.branchId,
+          entry.variantId,
+          issued.level,
+          entry.reason,
+          entry.sourceLineId,
+          null,
+        );
+        costs[index] = issued.cost;
+        continue;
+      }
+      for (const unitId of entry.serialUnitIds) {
+        const unit = unitInStock(unitId, entry.variantId, entry.branchId);
+        const issued = issueFrom(levels.get(id)!, 1, unit.unitCost);
+        change(
+          entry.branchId,
+          entry.variantId,
+          issued.level,
+          entry.reason,
+          entry.sourceLineId,
+          unit.id,
+        );
+        costs[index] = costs[index].plus(issued.cost);
+        const status = STATUS_AFTER_ISSUE[entry.reason]!;
+        unit.status = status;
+        unitUpdates.set(unit.id, {
+          ...unitUpdates.get(unit.id),
+          status,
+          ...(unit.unitCost === null && { unitCost: issued.cost.toFixed(4) }),
+        });
+        events.push({
+          serialUnitId: unit.id,
+          type: ISSUE_EVENT[entry.reason]!,
+          fromBranchId: entry.branchId,
+          sourceType: source.type,
+          sourceId: source.id,
+          details: details(),
+          createdById: source.userId,
+        });
+      }
+      continue;
+    }
+
+    // A move: out of one branch and into the other at the same cost.
+    const fromId = key(entry.fromBranchId, entry.variantId);
+    const toId = key(entry.toBranchId, entry.variantId);
+    const move = (
+      quantity: number,
+      knownCost: Decimal | null,
+      unitId: string | null,
+    ) => {
+      const issued = issueFrom(levels.get(fromId)!, quantity, knownCost);
+      change(
+        entry.fromBranchId,
+        entry.variantId,
+        issued.level,
+        StockReason.TRANSFER_OUT,
+        entry.sourceLineId,
+        unitId,
+      );
+      change(
+        entry.toBranchId,
+        entry.variantId,
+        receiveInto(levels.get(toId)!, quantity, issued.cost),
+        StockReason.TRANSFER_IN,
+        entry.sourceLineId,
+        unitId,
+      );
+      costs[index] = costs[index].plus(issued.cost);
+      return issued.cost;
+    };
+    if (!entry.serialUnitIds?.length) {
+      checkCount(entry.fromBranchId, entry.variantId, entry.quantity);
+      move(entry.quantity, null, null);
+      continue;
+    }
+    for (const unitId of entry.serialUnitIds) {
+      const unit = unitInStock(unitId, entry.variantId, entry.fromBranchId);
+      const cost = move(1, unit.unitCost, unit.id);
+      unit.branchId = entry.toBranchId;
+      unitUpdates.set(unit.id, {
+        ...unitUpdates.get(unit.id),
+        branch: { connect: { id: entry.toBranchId } },
+        ...(unit.unitCost === null && { unitCost: cost.toFixed(4) }),
+      });
+      events.push({
+        serialUnitId: unit.id,
+        type: SerialEventType.TRANSFERRED,
+        fromBranchId: entry.fromBranchId,
+        toBranchId: entry.toBranchId,
+        sourceType: source.type,
+        sourceId: source.id,
+        details: details(),
+        createdById: source.userId,
+      });
+    }
+  }
+
+  for (const [unitId, data] of unitUpdates) {
+    await tx.serialUnit.update({ where: { id: unitId }, data });
+  }
+  for (const id of [...dirty].sort()) {
+    const [branchId, variantId] = id.split('|');
+    const level = levels.get(id)!;
+    await tx.stockLevel.update({
+      where: { branchId_variantId: { branchId, variantId } },
+      data: {
+        quantity: level.quantity,
+        value: level.value.toFixed(4),
+        avgCost: level.avgCost.toFixed(4),
+      },
+    });
+  }
+  if (movements.length) await tx.stockMovement.createMany({ data: movements });
+  if (events.length) await tx.serialEvent.createMany({ data: events });
+  return { costs, touched };
+}
+
+async function loadVariants(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<Map<string, VariantRow>> {
+  const ids = [...new Set(entries.map((e) => e.variantId))];
+  const rows = await tx.productVariant.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, sku: true, product: { select: { tracking: true } } },
+  });
+  const map = new Map(
+    rows.map((row) => [
+      row.id,
+      { id: row.id, sku: row.sku, tracking: row.product.tracking },
+    ]),
+  );
+  const missing = ids.find((id) => !map.has(id));
+  if (missing) throw new BadRequestException(`Variant ${missing} not found.`);
+  return map;
+}
+
+/** Shapes the database cannot check: counts, reasons, serials. */
+function checkEntries(
+  entries: readonly StockEntry[],
+  variants: Map<string, VariantRow>,
+): void {
+  const seenUnits = new Set<string>();
+  const seenSerials = new Set<string>();
+  for (const entry of entries) {
+    const variant = variants.get(entry.variantId)!;
+    if (!Number.isInteger(entry.quantity) || entry.quantity <= 0) {
+      throw new BadRequestException(
+        `${variant.sku}: a quantity is a whole number above 0.`,
+      );
+    }
+    if (entry.kind === 'in') {
+      if (
+        !IN_REASONS.has(entry.reason) ||
+        entry.reason === StockReason.TRANSFER_IN
+      ) {
+        throw new BadRequestException(
+          `${entry.reason} does not bring stock in.`,
+        );
+      }
+      if (entry.unitCost?.isNegative()) {
+        throw new BadRequestException(
+          `${variant.sku}: a cost is never below 0.`,
+        );
+      }
+    } else if (entry.kind === 'out') {
+      if (
+        !OUT_REASONS.has(entry.reason) ||
+        entry.reason === StockReason.TRANSFER_OUT
+      ) {
+        throw new BadRequestException(
+          `${entry.reason} does not take stock out.`,
+        );
+      }
+    } else if (entry.fromBranchId === entry.toBranchId) {
+      throw new BadRequestException(
+        'Stock cannot move to the branch it is in.',
+      );
+    }
+    const serials = entry.kind === 'in' ? entry.serials : entry.serialUnitIds;
+    if (variant.tracking === TrackingMode.SERIAL) {
+      if (serials?.length !== entry.quantity) {
+        throw new BadRequestException(
+          `${variant.sku} is tracked by serial number: give one serial per unit.`,
+        );
+      }
+    } else if (serials?.length) {
+      throw new BadRequestException(
+        `${variant.sku} is not tracked by serial number.`,
+      );
+    }
+    for (const value of serials ?? []) {
+      const seen = entry.kind === 'in' ? seenSerials : seenUnits;
+      if (seen.has(value)) {
+        throw new BadRequestException(`Serial ${value} is listed twice.`);
+      }
+      seen.add(value);
+    }
+  }
+}
+
+/** Locks every unit named, in serial order, and reads it fresh. */
+async function lockUnits(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<{ byId: Map<string, UnitRow>; bySerial: Map<string, UnitRow> }> {
+  const ids: string[] = [];
+  const serials: string[] = [];
+  for (const entry of entries) {
+    if (entry.kind === 'in') serials.push(...(entry.serials ?? []));
+    else ids.push(...(entry.serialUnitIds ?? []));
+  }
+  const byId = new Map<string, UnitRow>();
+  const bySerial = new Map<string, UnitRow>();
+  if (ids.length === 0 && serials.length === 0) return { byId, bySerial };
+  await tx.$queryRaw`
+    SELECT "id" FROM "serial_units"
+    WHERE "id" = ANY(${ids}::text[]) OR "serial" = ANY(${serials}::text[])
+    ORDER BY "serial"
+    FOR UPDATE`;
+  const rows = await tx.serialUnit.findMany({
+    where: { OR: [{ id: { in: ids } }, { serial: { in: serials } }] },
+    select: {
+      id: true,
+      serial: true,
+      variantId: true,
+      branchId: true,
+      status: true,
+      unitCost: true,
+    },
+  });
+  for (const row of rows) {
+    const unit: UnitRow = {
+      ...row,
+      unitCost: row.unitCost === null ? null : toDecimal(row.unitCost),
+    };
+    byId.set(unit.id, unit);
+    bySerial.set(unit.serial, unit);
+  }
+  return { byId, bySerial };
+}
+
+/** Makes the level rows that are missing, then locks them all in order. */
+async function lockLevels(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<Map<string, LevelState>> {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind === 'move') {
+      keys.add(key(entry.fromBranchId, entry.variantId));
+      keys.add(key(entry.toBranchId, entry.variantId));
+    } else {
+      keys.add(key(entry.branchId, entry.variantId));
+    }
+  }
+  const sorted = [...keys].sort();
+  const branchIds = sorted.map((k) => k.split('|')[0]);
+  const variantIds = sorted.map((k) => k.split('|')[1]);
+  await tx.$executeRaw`
+    INSERT INTO "stock_levels" ("branchId", "variantId", "updatedAt")
+    SELECT b, v, now() FROM UNNEST(${branchIds}::text[], ${variantIds}::text[]) AS t(b, v)
+    ON CONFLICT DO NOTHING`;
+  const rows = await tx.$queryRaw<
+    {
+      branchId: string;
+      variantId: string;
+      quantity: number;
+      value: string;
+      avgCost: string;
+    }[]
+  >`
+    SELECT "branchId", "variantId", "quantity", "value"::text AS "value", "avgCost"::text AS "avgCost"
+    FROM "stock_levels"
+    WHERE ("branchId", "variantId") IN (
+      SELECT b, v FROM UNNEST(${branchIds}::text[], ${variantIds}::text[]) AS t(b, v)
+    )
+    ORDER BY "branchId", "variantId"
+    FOR UPDATE`;
+  return new Map(
+    rows.map((row) => [
+      key(row.branchId, row.variantId),
+      {
+        quantity: Number(row.quantity),
+        value: new Decimal(row.value),
+        avgCost: new Decimal(row.avgCost),
+      },
+    ]),
+  );
+}
+
+async function branchCodes(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<Map<string, string>> {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind === 'move') {
+      ids.add(entry.fromBranchId);
+      ids.add(entry.toBranchId);
+    } else {
+      ids.add(entry.branchId);
+    }
+  }
+  const rows = await tx.branch.findMany({
+    where: { id: { in: [...ids] } },
+    select: { id: true, code: true },
+  });
+  return new Map(rows.map((row) => [row.id, row.code]));
+}
+
+/**
+ * Creates the units received for the first time (status IN_STOCK; the
+ * posting sets their cost), in serial order, and adds them to `units`.
+ * Returns their serials.
+ */
+async function createNewUnits(
+  tx: Tx,
+  entries: readonly StockEntry[],
+  units: { byId: Map<string, UnitRow>; bySerial: Map<string, UnitRow> },
+): Promise<Set<string>> {
+  const fresh: { serial: string; variantId: string; branchId: string }[] = [];
+  for (const entry of entries) {
+    if (entry.kind !== 'in') continue;
+    for (const serial of entry.serials ?? []) {
+      if (units.bySerial.has(serial)) continue;
+      if (!NEW_UNIT_REASONS.has(entry.reason)) {
+        throw new ConflictException(
+          `Serial ${serial} is not known, so it cannot come back as a ${entry.reason === StockReason.SALE_RETURN ? 'sale return' : 'receipt'}.`,
+        );
+      }
+      fresh.push({
+        serial,
+        variantId: entry.variantId,
+        branchId: entry.branchId,
+      });
+    }
+  }
+  if (fresh.length === 0) return new Set();
+  fresh.sort((a, b) =>
+    a.serial < b.serial ? -1 : a.serial > b.serial ? 1 : 0,
+  );
+  try {
+    const created = await tx.serialUnit.createManyAndReturn({
+      data: fresh.map((unit) => ({ ...unit, status: SerialStatus.IN_STOCK })),
+      select: { id: true, serial: true, variantId: true, branchId: true },
+    });
+    for (const row of created) {
+      const unit: UnitRow = {
+        ...row,
+        status: SerialStatus.IN_STOCK,
+        unitCost: null,
+      };
+      units.byId.set(unit.id, unit);
+      units.bySerial.set(unit.serial, unit);
+    }
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new ConflictException(
+        'A serial number on this document was just recorded by another one; check the serial numbers and try again.',
+      );
+    }
+    throw err;
+  }
+  return new Set(fresh.map((unit) => unit.serial));
+}

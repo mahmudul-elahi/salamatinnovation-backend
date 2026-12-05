@@ -1,9 +1,30 @@
 # Step 14: Inventory and serials/IMEI
 
-**Status:** ⬜ · **Depends on:** 12
+**Status:** ✅ Done (completed 2026-12-05; `sale_product_temps` moves to step 18, the money figures of `purchase-stocks` to step 20) · **Depends on:** 12
 
 ## Goal
 Know how many of each variant each branch holds, where every serial/IMEI unit is, and why every number changed. Also covers stock transfers between branches and damaged stock.
+
+## What exists
+- **Module** `src/modules/inventory/` (`prisma/schema/inventory.prisma`, migrations `20261205060625_inventory_serials` and `20261205070000_inventory_sequence`), importing `CatalogModule`: `StockLevel`, `StockMovement`, `SerialUnit`, `SerialEvent`, `StockTransfer` (+ items), `StockAdjustment` (+ items). Enums `StockReason`, `SerialStatus`, `SerialEventType`, `ApprovalStatus`, `AdjustmentType`; document type `STOCK_ADJUSTMENT` (`ADJ-`).
+- **Ledger** `ledger/`: `costing.ts` (weighted average, pure), `serials.ts` (serial number rules, what each reason may receive and what it leaves a unit as), `ledger.ts` (`postStock`: checks, locks, movements, levels, serial events), `generate.ts` (labels before the goods), `verify.ts` (the check), and `InventoryLedger` (reads the settings, announces `inventory.stock.changed`). Steps 17-19 post purchases, sales and returns through it.
+- **API:** stock (list, summary, calculation, movements, verify), serials (list, history, every unit's events, MRP, generate, delete, labels), transfers and adjustments (draft, approve, cancel, delete), `GET/PATCH /settings/inventory`; document kind `barcodes.serials`; lookups `serials`, `transfer-serials`, `stock-branches`, `stock-variants`.
+- **Catalog:** a `VariantUsageCheck` ("has stock history", "has serial numbers", "is on a stock transfer or adjustment"), and `PATCH /products/:id` refuses a tracking change once the product has stock history or serial numbers (409).
+- **Permissions:** `inventory:read|write|costs|admin`, `stock_transfers:read|write|approve|cancel|delete`, `stock_adjustments:read|write|approve|cancel|delete`, `barcodes:delete`. Audit entities `StockTransfer`, `StockAdjustment`, `SerialUnit`.
+- **Seed** (not in production; once, when no stock exists): opening stock at WH-01 and GUL-01 (made-up IMEIs for the phones, chargers by quantity), an approved transfer to DHN-01, a draft to GUL-01, three serial labels printed ahead. Demo roles: Store Manager runs stock, transfers and adjustments (no costs); Inventory Clerk drafts them; Accountant reads them with costs; Cashier reads stock.
+- **Tests:** unit (`test/unit/modules/inventory/ledger/`: average cost maths with 500 random changes, serial rules, entry checks) and e2e (`test/inventory.e2e-spec.ts`, 31 tests).
+
+## Decisions
+- ⚠️ **Owner decision: transfers are one step, like Laravel** (asked 2026-12-05): approving moves every unit and count at once and records who handed over and who received. No "in transit" stage.
+- **Counts are whole units** (`Int`), not `Decimal(15,4)`: every product is counted in pieces, and serial products are one unit per serial.
+- **Movements carry value, not unit cost:** `value` is the change of the branch's stock value, so the sum of movements is the level's value as well as its count, and `/stock/verify` checks both. The cost of an issue (for profit) is returned by the ledger to the caller.
+- **Cost:** weighted average per branch; a serial unit leaves at its own cost (it knows what it was bought for), everything else at the average; the last units out take whatever value is left (no rounding remainder); a receipt into negative stock values what is left at the new cost.
+- **Negative stock is a company setting** (`inventory` group), not a branch one: the ledger is the same everywhere, and serial units can never go negative.
+- **Drafts are checked when made (400) and again under lock when approved (409 naming the serial number or SKU)**; a status problem (approving twice, cancelling an approved one) is a 400.
+- **Adjustments cover damage and more:** `DAMAGE` (Laravel damage products, numbered `DMG-`), `LOSS`, `FOUND`, `COUNT_CORRECTION` (signed per line) and `OPENING` (numbered `ADJ-`). Laravel's `payment_method_id` on damages is dropped: no money moved there; write-offs reach the accounts in step 19.
+- **A unit's place changes only through documents;** its MRP is edited on its own (`PATCH /serials/:serial`), logged in its history and the audit log. Printing with an MRP sets it first, as Laravel did.
+- **Serial labels are server PDFs** like variant labels (owner decision of step 13), plus JSON for printing in the browser; every print is a `PRINTED` event.
+- **Moved on:** `sale_product_temps` (serials sold before they were bought) to step 18; the deposits, expenses and profit columns of Laravel `purchase-stocks` to step 20 (reports).
 
 ## Laravel code to read
 - `stocks` (`tenant_id, product_id, product_variant_id, quantity`): one mutable row per shop and variant, changed with `increment`/`decrement` in sale, purchase, return, transfer and damage code
@@ -93,14 +114,14 @@ Step 13 built variant barcodes and labels; the routes that work on serials come 
 
 ## Tests
 - Unit: average cost maths; serial count rules.
-- E2e: approving a transfer moves serials and counts; approving twice → 400; a serial sold meanwhile → 400 with its number; two parallel issues of the last unit → one 409; `stock/verify` shows no difference after 200 random operations.
+- E2e: approving a transfer moves serials and counts; approving twice → 400; a serial sold meanwhile → 409 with its number (400 while drafting); two parallel issues of the last unit → one 409; `stock/verify` shows no difference after 200 random operations.
 
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] **New** `pos/barcodes/barcode-history`: one row per event of a unit (`Generated`, `Printed`, `Received` with supplier and cost, `Transferred` from/to with **handed over by** and **received by** employees, `Sold` with customer and price), filterable by date, type, location, product, and a merged journey per unit.
-- [ ] **New** Editing a unit's MRP or location is logged field by field (old value, new value, who, when).
-- [ ] `inventory/operations/{stock-transfers,damage-products}`: draft → approve/cancel as planned; references `ST-000353`, `DMG-000002`.
+- [x] **New** `pos/barcodes/barcode-history`: one row per event of a unit (`Generated`, `Printed`, `Received` with supplier and cost, `Transferred` from/to with **handed over by** and **received by** employees, `Sold` with customer and price), filterable by date, type, location, product, and a merged journey per unit. → `GET /api/serials/events` (filters type, branch, product, variant, dates, serial) and `GET /api/serials/:serial` (the journey); supplier and customer details come with purchases and sales (steps 17, 18).
+- [x] **New** Editing a unit's MRP or location is logged field by field (old value, new value, who, when). → MRP: `MRP_CHANGED` event `{ mrp: { from, to } }` and an audit entry; location changes only through transfers and adjustments, each an event.
+- [x] `inventory/operations/{stock-transfers,damage-products}`: draft → approve/cancel as planned; references `ST-000353`, `DMG-000002`. → `/api/stock-transfers`, `/api/stock-adjustments?type=DAMAGE`.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -109,46 +130,46 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (15)
 
-- [ ] `GET /api/admin/landlord/damage-products` (DamageProductController@index)
-- [ ] `POST /api/admin/landlord/damage-products` (DamageProductController@store)
-- [ ] `DELETE /api/admin/landlord/damage-products/{damageProduct}` (DamageProductController@destroy)
-- [ ] `GET /api/admin/landlord/damage-products/{damageProduct}` (DamageProductController@show)
-- [ ] `POST /api/admin/landlord/damage-products/{damageProduct}/approve` (DamageProductController@approve)
-- [ ] `POST /api/admin/landlord/damage-products/{damageProduct}/cancel` (DamageProductController@cancel)
-- [ ] `GET /api/admin/landlord/product-serial-history` (ProductBarcodeController@productSerialHistory)
-- [ ] `GET /api/admin/landlord/stock-transfers` (StockTransferController@index)
-- [ ] `POST /api/admin/landlord/stock-transfers` (StockTransferController@store)
-- [ ] `DELETE /api/admin/landlord/stock-transfers/{stockTransfer}` (StockTransferController@destroy)
-- [ ] `GET /api/admin/landlord/stock-transfers/{stockTransfer}` (StockTransferController@show)
-- [ ] `POST /api/admin/landlord/stock-transfers/{stockTransfer}/approve` (StockTransferController@approve)
-- [ ] `POST /api/admin/landlord/stock-transfers/{stockTransfer}/cancel` (StockTransferController@cancel)
-- [ ] `GET /api/admin/pos/product-stock-calculations` (PurchasesStockController@stockCalculation)
-- [ ] `GET /api/admin/pos/purchase-stocks` (PurchasesStockController@purchaseStock)
+- [x] `GET /api/admin/landlord/damage-products` (DamageProductController@index) → `GET /api/stock-adjustments?type=DAMAGE`
+- [x] `POST /api/admin/landlord/damage-products` (DamageProductController@store) → `POST /api/stock-adjustments` with `type: DAMAGE`
+- [x] `DELETE /api/admin/landlord/damage-products/{damageProduct}` (DamageProductController@destroy) → `DELETE /api/stock-adjustments/:id` (drafts)
+- [x] `GET /api/admin/landlord/damage-products/{damageProduct}` (DamageProductController@show) → `GET /api/stock-adjustments/:id`
+- [x] `POST /api/admin/landlord/damage-products/{damageProduct}/approve` (DamageProductController@approve) → `POST /api/stock-adjustments/:id/approve`
+- [x] `POST /api/admin/landlord/damage-products/{damageProduct}/cancel` (DamageProductController@cancel) → `POST /api/stock-adjustments/:id/cancel`
+- [x] `GET /api/admin/landlord/product-serial-history` (ProductBarcodeController@productSerialHistory) → `GET /api/serials/events`, `GET /api/serials/:serial`
+- [x] `GET /api/admin/landlord/stock-transfers` (StockTransferController@index) → `GET /api/stock-transfers`
+- [x] `POST /api/admin/landlord/stock-transfers` (StockTransferController@store) → `POST /api/stock-transfers`
+- [x] `DELETE /api/admin/landlord/stock-transfers/{stockTransfer}` (StockTransferController@destroy) → `DELETE /api/stock-transfers/:id` (drafts)
+- [x] `GET /api/admin/landlord/stock-transfers/{stockTransfer}` (StockTransferController@show) → `GET /api/stock-transfers/:id`
+- [x] `POST /api/admin/landlord/stock-transfers/{stockTransfer}/approve` (StockTransferController@approve) → `POST /api/stock-transfers/:id/approve` (with `handedOverById`, `receivedById`)
+- [x] `POST /api/admin/landlord/stock-transfers/{stockTransfer}/cancel` (StockTransferController@cancel) → `POST /api/stock-transfers/:id/cancel`
+- [x] `GET /api/admin/pos/product-stock-calculations` (PurchasesStockController@stockCalculation) → `GET /api/stock/calculation`
+- [x] `GET /api/admin/pos/purchase-stocks` (PurchasesStockController@purchaseStock) → `GET /api/stock`, `GET /api/stock/summary` (deposits, expenses and profit: step 20)
 
 ### Tables (8)
 
-- [ ] `damage_product_items`: Pos/DamageProduct/DamageProductItem
-- [ ] `damage_products`: Pos/DamageProduct/DamageProduct
-- [ ] `product_serials`: Pos/Product/ProductSerial
-- [ ] `sale_product_temps`: Pos/Sale/SaleProductTemp
-- [ ] `stock_transfer_items`: Pos/StockTransfer/StockTransferItem
-- [ ] `stock_transfers`: Pos/StockTransfer/StockTransfer
-- [ ] `stocks`: Pos/Stock/Stock
-- [ ] `tenant_product_serials`: Pos/Product/TenantProductSerial
+- [x] `damage_product_items`: Pos/DamageProduct/DamageProductItem → `stock_adjustment_items`
+- [x] `damage_products`: Pos/DamageProduct/DamageProduct → `stock_adjustments` (`type = DAMAGE`)
+- [x] `product_serials`: Pos/Product/ProductSerial → `serial_units` (+ `serial_events`)
+- [x] `sale_product_temps`: Pos/Sale/SaleProductTemp → moved to step 18 (serials sold before they were bought)
+- [x] `stock_transfer_items`: Pos/StockTransfer/StockTransferItem → `stock_transfer_items` (a unit or a quantity)
+- [x] `stock_transfers`: Pos/StockTransfer/StockTransfer → `stock_transfers`
+- [x] `stocks`: Pos/Stock/Stock → `stock_levels` (+ `stock_movements`)
+- [x] `tenant_product_serials`: Pos/Product/TenantProductSerial → `serial_units.branchId` and `status`
 
 ### Permissions (10)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `approve_damage_products` → `stock_adjustments:approve`
-- [ ] `approve_stock_transfers` → `stock_transfers:approve`
-- [ ] `cancel_damage_products` → `stock_adjustments:cancel`
-- [ ] `cancel_stock_transfers` → `stock_transfers:cancel`
-- [ ] `create_damage_products` → `stock_adjustments:write`
-- [ ] `create_stock_transfers` → `stock_transfers:write`
-- [ ] `delete_damage_products` → `stock_adjustments:delete`
-- [ ] `delete_stock_transfers` → `stock_transfers:delete`
-- [ ] `view_damage_products` → `stock_adjustments:read`
-- [ ] `view_stock_transfers` → `stock_transfers:read`
+- [x] `approve_damage_products` → `stock_adjustments:approve`
+- [x] `approve_stock_transfers` → `stock_transfers:approve`
+- [x] `cancel_damage_products` → `stock_adjustments:cancel`
+- [x] `cancel_stock_transfers` → `stock_transfers:cancel`
+- [x] `create_damage_products` → `stock_adjustments:write`
+- [x] `create_stock_transfers` → `stock_transfers:write`
+- [x] `delete_damage_products` → `stock_adjustments:delete`
+- [x] `delete_stock_transfers` → `stock_transfers:delete`
+- [x] `view_damage_products` → `stock_adjustments:read`
+- [x] `view_stock_transfers` → `stock_transfers:read`
 
 </details>

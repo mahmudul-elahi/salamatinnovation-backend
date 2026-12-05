@@ -43,6 +43,12 @@ export const AuditEntity = {
   CarePlan: 'CarePlan',
   /** The gifts of a product; label = the product name. */
   GiftRule: 'GiftRule',
+  /** A transfer between branches; label = its number, "ST-000012". */
+  StockTransfer: 'StockTransfer',
+  /** A stock adjustment; label = its number, "DMG-000003" or "ADJ-000007". */
+  StockAdjustment: 'StockAdjustment',
+  /** A serial unit (MRP changes, deleted labels); label = the serial number. */
+  SerialUnit: 'SerialUnit',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

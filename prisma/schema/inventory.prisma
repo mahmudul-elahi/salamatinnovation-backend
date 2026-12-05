@@ -1,0 +1,227 @@
+// Inventory (step 14): stock per branch and variant, the movements behind
+// every change, serial/IMEI units and their history, transfers between
+// branches and stock adjustments (damage, loss, opening stock…).
+// The ledger (src/modules/inventory/ledger) is the only code that writes
+// stock_levels and stock_movements, creates serial units and changes where
+// a unit is or what state it is in.
+
+/// How many of a variant a branch holds and what they cost: the running
+/// total of its movements (POST /stock/verify checks it).
+model StockLevel {
+  branchId  String
+  branch    Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  /// May go below 0 only when the inventory setting allowNegativeStock is on.
+  quantity  Int            @default(0)
+  /// What the units in stock cost together (weighted average costing).
+  value     Decimal        @default(0) @db.Decimal(15, 4)
+  /// value / quantity; the last one known while the quantity is 0 or less.
+  avgCost   Decimal        @default(0) @db.Decimal(15, 4)
+  updatedAt DateTime       @updatedAt
+
+  @@id([branchId, variantId])
+  @@index([variantId])
+  @@map("stock_levels")
+}
+
+/// One change of a branch's stock of a variant. Never updated or deleted.
+model StockMovement {
+  id           String         @id @default(uuid())
+  /// Order of writing (rows of one transaction share createdAt).
+  seq          BigInt         @unique @default(autoincrement())
+  branchId     String
+  branch       Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  variantId    String
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  /// + in, - out.
+  quantity     Int
+  /// Cost of the units moved (+ in, - out), so the sum is the stock value.
+  value        Decimal        @db.Decimal(15, 4)
+  /// The branch's quantity after this movement.
+  balance      Int
+  reason       StockReason
+  /// What caused it: STOCK_TRANSFER, STOCK_ADJUSTMENT, later PURCHASE, SALE…
+  sourceType   String         @db.VarChar(40)
+  sourceId     String
+  sourceLineId String?
+  /// The unit moved, for serial-tracked products.
+  serialUnitId String?
+  serialUnit   SerialUnit?    @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  createdById  String?
+  createdBy    User?          @relation("StockMovementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+
+  @@index([branchId, variantId, createdAt])
+  @@index([variantId, createdAt])
+  @@index([sourceType, sourceId])
+  @@index([serialUnitId])
+  @@map("stock_movements")
+}
+
+/// One physical unit with a serial number or IMEI (Laravel product_serials
+/// and tenant_product_serials in one row): where it is and in what state.
+model SerialUnit {
+  id              String                @id @default(uuid())
+  /// Trimmed and upper-case.
+  serial          String                @unique @db.VarChar(100)
+  variantId       String
+  variant         ProductVariant        @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  /// Where it is now; for GENERATED units, the branch that made the label.
+  branchId        String?
+  branch          Branch?               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  status          SerialStatus
+  /// What it was bought for (purchase, opening stock).
+  unitCost        Decimal?              @db.Decimal(15, 4)
+  /// Its own MRP, printed on its label (Laravel max_retail_price).
+  mrp             Decimal?              @db.Decimal(15, 4)
+  generatedById   String?
+  generatedBy     User?                 @relation("SerialGeneratedBy", fields: [generatedById], references: [id], onDelete: SetNull)
+  printCount      Int                   @default(0)
+  lastPrintedAt   DateTime?
+  events          SerialEvent[]
+  movements       StockMovement[]
+  transferItems   StockTransferItem[]
+  adjustmentItems StockAdjustmentItem[]
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@index([variantId, branchId, status])
+  @@index([status, createdAt])
+  @@index([branchId, status])
+  @@map("serial_units")
+}
+
+/// Something that happened to a unit; its history, oldest first.
+model SerialEvent {
+  id           String          @id @default(uuid())
+  /// Order of writing (rows of one transaction share createdAt).
+  seq          BigInt          @unique @default(autoincrement())
+  serialUnitId String
+  serialUnit   SerialUnit      @relation(fields: [serialUnitId], references: [id], onDelete: Cascade)
+  type         SerialEventType
+  fromBranchId String?
+  fromBranch   Branch?         @relation("SerialEventFrom", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranchId   String?
+  toBranch     Branch?         @relation("SerialEventTo", fields: [toBranchId], references: [id], onDelete: Restrict)
+  sourceType   String?         @db.VarChar(40)
+  sourceId     String?
+  /// e.g. { "number": "ST-000012", "handedOverBy": "…", "mrp": { "from": …, "to": … } }
+  details      Json            @default("{}")
+  createdById  String?
+  createdBy    User?           @relation("SerialEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+
+  @@index([serialUnitId, createdAt])
+  @@index([type, createdAt])
+  @@index([sourceType, sourceId])
+  @@map("serial_events")
+}
+
+/// Stock sent from one branch to another (Laravel stock_transfers). A
+/// draft holds nothing; approving moves everything at once.
+model StockTransfer {
+  id             String              @id @default(uuid())
+  /// "ST-000012".
+  number         String              @unique @db.VarChar(30)
+  numberValue    Int
+  fromBranchId   String
+  fromBranch     Branch              @relation("StockTransferFrom", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranchId     String
+  toBranch       Branch              @relation("StockTransferTo", fields: [toBranchId], references: [id], onDelete: Restrict)
+  date           DateTime            @db.Date
+  status         ApprovalStatus      @default(DRAFT)
+  note           String?
+  /// Who gave the goods and who took them (recorded on approval).
+  handedOverById String?
+  handedOverBy   User?               @relation("StockTransferHandedOverBy", fields: [handedOverById], references: [id], onDelete: SetNull)
+  receivedById   String?
+  receivedBy     User?               @relation("StockTransferReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+  items          StockTransferItem[]
+  createdById    String?
+  createdBy      User?               @relation("StockTransferCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById   String?
+  approvedBy     User?               @relation("StockTransferApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt     DateTime?
+  cancelledById  String?
+  cancelledBy    User?               @relation("StockTransferCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelledAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([fromBranchId, status, date])
+  @@index([toBranchId, status, date])
+  @@index([status, createdAt])
+  @@map("stock_transfers")
+}
+
+/// A unit (serial products) or a quantity (others) on a transfer.
+model StockTransferItem {
+  id           String         @id @default(uuid())
+  transferId   String
+  transfer     StockTransfer  @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  variantId    String
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  serialUnitId String?
+  serialUnit   SerialUnit?    @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  quantity     Int
+  sortOrder    Int            @default(0)
+
+  @@index([transferId, sortOrder])
+  @@index([variantId])
+  @@index([serialUnitId])
+  @@map("stock_transfer_items")
+}
+
+/// Stock taken out or put in outside buying and selling: damage (Laravel
+/// damage_products), loss, found goods, count corrections, opening stock.
+model StockAdjustment {
+  id            String                @id @default(uuid())
+  /// "DMG-000003" for damage, "ADJ-000007" for the rest.
+  number        String                @unique @db.VarChar(30)
+  numberValue   Int
+  branchId      String
+  branch        Branch                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  type          AdjustmentType
+  date          DateTime              @db.Date
+  status        ApprovalStatus        @default(DRAFT)
+  note          String?
+  items         StockAdjustmentItem[]
+  createdById   String?
+  createdBy     User?                 @relation("StockAdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById  String?
+  approvedBy    User?                 @relation("StockAdjustmentApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+  cancelledById String?
+  cancelledBy   User?                 @relation("StockAdjustmentCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelledAt   DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([branchId, type, status, date])
+  @@index([status, createdAt])
+  @@map("stock_adjustments")
+}
+
+/// A line of an adjustment. quantity is + in or - out. Units going out are
+/// picked (serialUnitId); units coming in are named by `serial`.
+model StockAdjustmentItem {
+  id           String          @id @default(uuid())
+  adjustmentId String
+  adjustment   StockAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  variantId    String
+  variant      ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  serialUnitId String?
+  serialUnit   SerialUnit?     @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  /// A unit coming in (FOUND, OPENING) by its serial number.
+  serial       String?         @db.VarChar(100)
+  quantity     Int
+  /// Cost of each unit coming in.
+  unitCost     Decimal?        @db.Decimal(15, 4)
+  sortOrder    Int             @default(0)
+
+  @@index([adjustmentId, sortOrder])
+  @@index([variantId])
+  @@index([serialUnitId])
+  @@map("stock_adjustment_items")
+}

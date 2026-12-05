@@ -72,6 +72,11 @@ model PurchaseReturnItem { id String @id @default(uuid())  returnId String  purc
 | `/api/purchase-returns` same set + `/:id/payments`, `/:id/invoice`, `GET /api/purchase-returns/payments`, `DELETE /api/purchase-returns/:id/payments` | `purchase_returns:*` | `pos/purchase-returns*`, `purchase-return-payment`, `purchase-return-invoice-data`, `purchase-return-transactions*` |
 | Lookups `purchase-variants?search=` (with last cost), `purchase-return-items?supplierId=&search=` | signed in | `selected/purchase-search-product`, `selected/purchase-return-search-product` |
 
+### From step 14 (inventory)
+- Post receipts with `InventoryLedger.post(tx, { type: 'PURCHASE', id, userId, details: { number } }, entries)` inside the purchase's transaction, then `announce()` after commit. Reason `PURCHASE` (in, with `unitCost`) and `PURCHASE_RETURN` (out, serial units by id).
+- A serial on a purchase may be new, a `GENERATED` label (printed ahead with `POST /serials/generate`) or a unit `RETURNED_TO_SUPPLIER`; the ledger refuses anything else with a 409 naming it.
+- Add the purchase numbers to `StockService.sourceNumbers()` so movements show them.
+
 ## Tests
 - E2e: purchase with serials → in stock and payable up; buying a serial that is in stock elsewhere → 409; buying a back-ordered serial into the wrong shop → 400 naming the shop; into the right shop → the earlier sale's profit is recalculated; updating after one serial is sold → 409; return → stock and payable down.
 

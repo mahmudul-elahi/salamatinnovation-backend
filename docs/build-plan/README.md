@@ -43,7 +43,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 11 | [Contacts and partners](11-contacts-partners.md) | ✅ Done (completed 2026-12-03) | 07, 08 |
 | 12 | [Catalog: categories, brands, attributes, products, variants, prices](12-catalog-products-prices.md) | ✅ Done (completed 2026-12-05) | 08 |
 | 13 | [Product content: specs, SEO, care, gifts, barcodes](13-product-content.md) | ✅ Done (completed 2026-12-05) | 12, 09 |
-| 14 | [Inventory and serials/IMEI](14-inventory-serials.md) | ⬜ | 12 |
+| 14 | [Inventory and serials/IMEI](14-inventory-serials.md) | ✅ Done (completed 2026-12-05) | 12 |
 | 15 | [Accounting core: ledger, transactions, payments](15-accounting-core.md) | ⬜ | 07, 11 |
 | 16 | [Income, expense, investment, directors, cash transfers](16-income-expense-directors.md) | ⬜ | 15 |
 | 17 | [Purchases and purchase returns](17-purchases.md) | ⬜ | 14, 15 |

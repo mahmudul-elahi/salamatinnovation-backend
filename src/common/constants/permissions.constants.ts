@@ -318,7 +318,85 @@ export const PERMISSIONS = [
   {
     name: 'barcodes:write',
     module: 'catalog',
-    description: 'Give variants without a barcode a new EAN-13 barcode',
+    description:
+      'Give variants without a barcode a new EAN-13 barcode, and make serial labels before the goods arrive',
+  },
+  {
+    name: 'barcodes:delete',
+    module: 'catalog',
+    description: 'Delete serial labels that were never received',
+  },
+  {
+    name: 'inventory:read',
+    module: 'inventory',
+    description:
+      'See stock counts, stock movements and serial numbers with their history',
+  },
+  {
+    name: 'inventory:write',
+    module: 'inventory',
+    description: "Change a serial unit's MRP",
+  },
+  {
+    name: 'inventory:costs',
+    module: 'inventory',
+    description: 'See what stock cost (average costs, stock value)',
+  },
+  {
+    name: 'inventory:admin',
+    module: 'inventory',
+    description: 'Check the stock counts against their history',
+  },
+  {
+    name: 'stock_transfers:read',
+    module: 'inventory',
+    description: 'View stock transfers between branches',
+  },
+  {
+    name: 'stock_transfers:write',
+    module: 'inventory',
+    description: 'Create stock transfer drafts',
+  },
+  {
+    name: 'stock_transfers:approve',
+    module: 'inventory',
+    description: 'Approve stock transfers (moves the stock)',
+  },
+  {
+    name: 'stock_transfers:cancel',
+    module: 'inventory',
+    description: 'Cancel stock transfer drafts',
+  },
+  {
+    name: 'stock_transfers:delete',
+    module: 'inventory',
+    description: 'Delete stock transfer drafts',
+  },
+  {
+    name: 'stock_adjustments:read',
+    module: 'inventory',
+    description:
+      'View stock adjustments: damage, loss, found goods, count corrections, opening stock',
+  },
+  {
+    name: 'stock_adjustments:write',
+    module: 'inventory',
+    description: 'Create stock adjustment drafts',
+  },
+  {
+    name: 'stock_adjustments:approve',
+    module: 'inventory',
+    description: 'Approve stock adjustments (changes the stock)',
+  },
+  {
+    name: 'stock_adjustments:cancel',
+    module: 'inventory',
+    description: 'Cancel stock adjustment drafts',
+  },
+  {
+    name: 'stock_adjustments:delete',
+    module: 'inventory',
+    description: 'Delete stock adjustment drafts',
   },
   {
     name: 'email_templates:read',

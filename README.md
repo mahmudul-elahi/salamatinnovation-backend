@@ -97,6 +97,7 @@ src/
     partners/             dealers, retailers, B2B, franchises, applications, status history, metrics
     catalog/              categories (tree), brands, attributes, products with variants and prices, the selling-price rule
     product-content/      specifications (and scraping them), SEO and long descriptions, gallery, care plans, gifts, barcode labels
+    inventory/            stock per branch and variant (ledger with weighted average cost), serial/IMEI units and their history, transfers, adjustments, serial labels
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -315,8 +316,32 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Gallery:** images (public WebP, 1600px) per colour (a value of one of the product's attributes) or for every colour; each colour, and the images for every colour, always have exactly one primary image. Videos are links, optionally per colour. A colour with images or videos can't be removed from its attribute.
 - **Care plans** are priced as a percentage of the item (Laravel `cares.value`, 1 to 100); `PUT /products/:id/care-plans` sets the ones a product offers. Sales use them in step 18.
 - **Gifts:** one set-up per product: products (any variant) or particular variants, with quantities; on or off. A gifted variant can't be deleted from its product (a `VariantUsageCheck`). Pre-owned items get gifts in step 26.
-- **Barcodes:** `POST /barcodes/variants` gives variants without a barcode an in-store EAN-13 (prefix 200, GS1's range for internal numbers). Labels print the product, variant, MRP and the barcode (EAN-13 when the code is one, else Code 128 of the barcode or SKU): `label-60x40` puts one label per 60 x 40 mm page for thermal label printers (Laravel's layout), `a4-3x8` fills A4 sheets of 24. Serial labels come with the serials (step 14) and reuse `barcodes/label-sheet.ts`.
+- **Barcodes:** `POST /barcodes/variants` gives variants without a barcode an in-store EAN-13 (prefix 200, GS1's range for internal numbers). Labels print the product, variant, MRP and the barcode (EAN-13 when the code is one, else Code 128 of the barcode or SKU): `label-60x40` puts one label per 60 x 40 mm page for thermal label printers (Laravel's layout), `a4-3x8` fills A4 sheets of 24. Serial labels are in Inventory below and reuse `barcodes/label-sheet.ts`.
 - **Lookups:** `spec-groups`, `spec-items` (`groupId=`), `care-plans` (`productId=`).
+
+## Inventory: stock, serial numbers, transfers, adjustments
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/stock[?branchId=&search=&productId=&categoryId=&brandId=&lowStock=&inStock=]`, `GET /api/stock/summary`, `GET /api/stock/calculation[?from=&to=]`, `GET /api/stock/movements[?variantId=&serialUnitId=&reason=&sourceType=&sourceId=&from=&to=]` | `inventory:read` (costs need `inventory:costs`) |
+| `POST /api/stock/verify` | `inventory:admin` |
+| `GET /api/serials[?status=&variantId=&branchId=&search=]`, `GET /api/serials/events`, `GET /api/serials/:idOrSerial` (with its history) | `inventory:read` |
+| `PATCH /api/serials/:idOrSerial` (its MRP) | `inventory:write` |
+| `POST /api/serials/generate`; `DELETE /api/serials/:idOrSerial` | `barcodes:write` / `barcodes:delete` |
+| `POST /api/serials/labels` (label data), `POST /api/serials/labels/pdf` (up to 100 at once); document `barcodes.serials` (up to 500) | `barcodes:read` |
+| `GET /api/stock-transfers`, `GET /:id`; `POST`; `POST /:id/approve`; `POST /:id/cancel`; `DELETE /:id` | `stock_transfers:read` / `:write` / `:approve` / `:cancel` / `:delete` |
+| `GET /api/stock-adjustments[?type=]`, `GET /:id`; `POST`; `POST /:id/approve`; `POST /:id/cancel`; `DELETE /:id` | `stock_adjustments:read` / `:write` / `:approve` / `:cancel` / `:delete` |
+| `GET /api/settings/inventory`, `PATCH` | `settings:read` / `settings:write` |
+
+- **The ledger** (`src/modules/inventory/ledger/`) is the only code that changes stock: `InventoryLedger.post(tx, source, entries)` inside the document's transaction (units in, out, or moved between branches), then `announce()` after commit (`inventory.stock.changed`). Every change is a `StockMovement` (+ in, - out, the balance after it, the document behind it); `StockLevel` is their running total per branch and variant. `POST /stock/verify` checks both, and that every serial product counts its units in stock; it should always find nothing.
+- **Locks:** a posting locks the serial units it names (by serial number), then the levels it touches (by branch and variant), always in that order, so parallel postings queue instead of deadlocking. Two approvals that want the last unit: one succeeds, the other gets a 409 naming the serial number or SKU.
+- **Cost:** weighted average per branch. Units in add their cost; units out leave at the average (the last ones take whatever value is left) or, for a serial unit, at its own cost; transfers carry the cost to the other branch. Costs and stock values are only shown with `inventory:costs`.
+- **Negative stock** is refused unless `allowNegativeStock` (`/settings/inventory`) is on; serial units must always be in stock. `lowStockThreshold` marks low counts.
+- **Serial units** (`SerialUnit`, Laravel `product_serials` + `tenant_product_serials`) are `GENERATED` (label printed, not received), `IN_STOCK` at a branch, `SOLD`, `RETURNED_TO_SUPPLIER`, `DAMAGED` or `LOST`. Serial numbers are stored trimmed and upper-case. Every change is a `SerialEvent`: generated, printed, MRP changed (old and new), received, transferred (with who handed over and who received), damaged, lost, and later sold and returned. A unit's place changes only through stock documents.
+- **Serial labels:** `POST /serials/generate` records labels before the goods arrive (typed numbers or random 12-digit ones); a purchase or opening stock then receives them. Labels show product, variant, warranty in months, MRP, the serial as Code 128 and a QR code to `https://www.salamatinnovation.com/product/verify?serial_number=…`; each print is recorded.
+- **Transfers** (`ST-000001`) and **adjustments** (`DMG-000001` for damage, `ADJ-000001` for loss, found goods, count corrections and opening stock) are drafts until approved; approval moves everything at once, under lock. Drafts can be cancelled or deleted; approved ones are history. Lines are serial units or, for products without serial numbers, quantities. Drafts are checked against the stock when made, and again on approval.
+- **Catalog:** a variant with stock history or serial numbers can't be deleted, and a product's tracking (serial or not) can't change once it has any.
+- **Lookups:** `serials` (`branchId=&variantId=&status=`), `transfer-serials` (`fromBranchId=`), `stock-branches` (every active branch), `stock-variants` (`branchId=&inStock=&tracking=`, with the count).
 
 ## Documents: PDF, Excel, barcodes
 
@@ -327,7 +352,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `GET /api/documents`, `GET /api/documents/:id`, `GET /api/documents/:id/download`, `DELETE /api/documents/:id` | the requester only (others get 404) |
 
 - **Background documents:** `POST /api/documents` queues a job on the `documents` queue and returns it as `QUEUED`. Poll `GET /api/documents/:id` for `status` and `progress`; when `DONE`, download through `/download` or the signed `url`. Files are kept 24 hours, and a person may have 5 jobs waiting at once (429 beyond that). The requester gets live `document.updated` events on the realtime socket, and a notification when it is ready or failed.
-- **Kinds so far:** `employees.list` (pdf, xlsx, csv; the filters of `GET /api/employees`; salaries only with `salaries:read`).
+- **Kinds so far:** `employees.list` (pdf, xlsx, csv; the filters of `GET /api/employees`; salaries only with `salaries:read`), `barcodes.labels` (variant labels, pdf) and `barcodes.serials` (serial labels with a QR code, pdf; records the print).
 - **Adding a kind:** implement `DocumentKind` and register it in `onModuleInit`; see `docs/build-plan/09-documents-pdf-excel-barcode.md`.
 - **PDFs** are made on the server with pdfmake. Bangla text gets Noto Sans Bengali automatically. The letterhead comes from company or branch settings. Sizes: A4, A4 landscape, 80 mm receipt.
 - **Spreadsheets:** .xlsx is streamed. CSV is UTF-8 with a BOM, and cells that look like formulas are defused. Imports check headings (422 `MISSING_COLUMNS`) and return a .xlsx of failed rows with reasons.

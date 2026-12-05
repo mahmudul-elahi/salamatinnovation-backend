@@ -48,6 +48,10 @@ Every report and statement screen of the Laravel app, with the same filters and 
 | `GET /api/reports/:key?…filters&page=` | the report's permission (see [permissions](coverage/permissions.md): `reports`, `report_downloads`, `closing_statements` groups) | every `*-reports` / `*-statements` GET |
 | `POST /api/reports/:key/export` `{ format: pdf\|xlsx, params }` → document job | the report's export permission | every `*-pdf`, `*-pdf-status`, `*-pdf-cleanup` |
 
+### From step 14 (inventory)
+- The money columns of Laravel `purchase-stocks` (deposits, expenses, profit) belong here; `GET /api/stock` and `/stock/summary` give counts, cost value and MRP value.
+- Costs: `stock_movements.value` is the change of stock value (sum = `stock_levels.value`); the cost of goods sold is what `InventoryLedger.post()` returns per line, to be stored on sale lines in step 18.
+
 ## Tests
 - Unit: each report's query on a small fixture set, with expected totals.
 - Parity: for one real migrated month (step 30), sales, purchases, stock, expense, deposit and withdrawal reports match Laravel's totals per shop.

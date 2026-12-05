@@ -12,6 +12,7 @@ import { seedCashPaymentMethod } from './seeds/payment-methods.seed.js';
 import { seedGeo } from './seeds/geo.seed.js';
 import { seedCatalog } from './seeds/catalog.seed.js';
 import { seedProductContent } from './seeds/product-content.seed.js';
+import { seedInventory } from './seeds/inventory.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -53,6 +54,7 @@ async function main() {
     await seedEmployees(prisma, roles, branches, orgUnits);
     await seedCatalog(prisma);
     await seedProductContent(prisma);
+    await seedInventory(prisma);
   }
 
   console.log('[SEED] Database seeding completed successfully.');

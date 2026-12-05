@@ -173,26 +173,31 @@ model ProductAttribute {
 }
 
 model ProductVariant {
-  id         String                  @id @default(uuid())
-  productId  String
-  product    Product                 @relation(fields: [productId], references: [id], onDelete: Cascade)
-  sku        String                  @unique @db.VarChar(100)
-  barcode    String?                 @unique @db.VarChar(100)
+  id              String                  @id @default(uuid())
+  productId       String
+  product         Product                 @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku             String                  @unique @db.VarChar(100)
+  barcode         String?                 @unique @db.VarChar(100)
   /// From its attribute values, e.g. "8GB / 128GB / Black"; empty for a
   /// product without options.
-  name       String                  @db.VarChar(255)
+  name            String                  @db.VarChar(255)
   /// Its attribute value IDs, sorted and joined with "|": one variant per
   /// combination (Laravel signature_hash).
-  signature  String                  @db.VarChar(1000)
+  signature       String                  @db.VarChar(1000)
   /// Taken as a pre-booking only (Laravel is_prebook).
-  isPreorder Boolean                 @default(false)
-  isActive   Boolean                 @default(true)
-  sortOrder  Int                     @default(0)
-  values     VariantAttributeValue[]
-  price      VariantPrice?
-  giftItems  GiftRuleItem[]
-  createdAt  DateTime                @default(now())
-  updatedAt  DateTime                @updatedAt
+  isPreorder      Boolean                 @default(false)
+  isActive        Boolean                 @default(true)
+  sortOrder       Int                     @default(0)
+  values          VariantAttributeValue[]
+  price           VariantPrice?
+  giftItems       GiftRuleItem[]
+  stockLevels     StockLevel[]
+  stockMovements  StockMovement[]
+  serialUnits     SerialUnit[]
+  transferItems   StockTransferItem[]
+  adjustmentItems StockAdjustmentItem[]
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
 
   @@unique([productId, signature])
   @@index([productId, sortOrder])

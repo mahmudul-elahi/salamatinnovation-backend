@@ -151,6 +151,8 @@ enum DocumentType {
   SUPPLIER_ADVANCE
   STOCK_TRANSFER
   DAMAGE
+  /// Stock adjustments other than damage (ADJ-000123).
+  STOCK_ADJUSTMENT
   CASH_TRANSFER
   EXPENSE
   WITHDRAWAL
@@ -308,4 +310,68 @@ enum SeoEntityType {
   PRODUCT
   CATEGORY
   BRAND
+}
+
+/// Why a branch's stock changed.
+enum StockReason {
+  OPENING
+  PURCHASE
+  PURCHASE_RETURN
+  SALE
+  SALE_RETURN
+  TRANSFER_IN
+  TRANSFER_OUT
+  DAMAGE
+  LOSS
+  FOUND
+  COUNT_CORRECTION
+}
+
+/// Where a serial unit stands.
+enum SerialStatus {
+  /// Label made before the goods arrived; not stock yet.
+  GENERATED
+  IN_STOCK
+  SOLD
+  RETURNED_TO_SUPPLIER
+  DAMAGED
+  LOST
+}
+
+/// A step in a serial unit's history.
+enum SerialEventType {
+  GENERATED
+  PRINTED
+  MRP_CHANGED
+  OPENING
+  PURCHASED
+  FOUND
+  TRANSFERRED
+  DAMAGED
+  LOST
+  COUNT_CORRECTION
+  SOLD
+  SALE_RETURNED
+  PURCHASE_RETURNED
+}
+
+/// Draft → approved (it took effect) or cancelled.
+enum ApprovalStatus {
+  DRAFT
+  APPROVED
+  CANCELLED
+}
+
+/// What a stock adjustment records.
+enum AdjustmentType {
+  /// Damaged goods taken out (Laravel damage products).
+  DAMAGE
+  /// Missing goods taken out.
+  LOSS
+  /// Goods found, put in.
+  FOUND
+  /// A stock count's difference, in or out.
+  COUNT_CORRECTION
+  /// Stock held before the system started, put in with its cost.
+  OPENING
 }

@@ -36,6 +36,7 @@ import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { COMPANY_SETTINGS } from './definitions/company.settings.js';
 import { EMAIL_SETTINGS } from './definitions/email.settings.js';
 import { HR_SETTINGS } from './definitions/hr.settings.js';
+import { INVENTORY_SETTINGS } from './definitions/inventory.settings.js';
 import { NOTIFICATION_SETTINGS } from './definitions/notifications.settings.js';
 import { SECURITY_SETTINGS } from './definitions/security.settings.js';
 import {
@@ -252,6 +253,26 @@ export class SettingsController {
       }
     }
     return this.admin.update(HR_SETTINGS, patch, actor.id);
+  }
+
+  // Inventory
+
+  @Get('inventory')
+  @RequirePermissions('settings:read')
+  @ApiOperation({ summary: 'Stock rules: negative stock, low stock' })
+  @ApiOkResponse({ schema: settingsApiSchema(INVENTORY_SETTINGS, 'view') })
+  getInventory() {
+    return this.admin.view(INVENTORY_SETTINGS);
+  }
+
+  @Patch('inventory')
+  @RequirePermissions('settings:write')
+  @ApiOperation({ summary: 'Change the stock rules', description: PATCH_NOTE })
+  @ApiBody({ schema: settingsApiSchema(INVENTORY_SETTINGS, 'patch') })
+  @ApiOkResponse({ schema: settingsApiSchema(INVENTORY_SETTINGS, 'view') })
+  @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
+  updateInventory(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
+    return this.admin.update(INVENTORY_SETTINGS, objectBody(body), actor.id);
   }
 
   // Notifications

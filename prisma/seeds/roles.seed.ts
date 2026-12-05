@@ -47,6 +47,20 @@ export const DEMO_ROLES = [
       'gifts:read',
       'barcodes:read',
       'barcodes:write',
+      'barcodes:delete',
+      // Runs the branch's stock; what it cost is the owners' (inventory:costs).
+      'inventory:read',
+      'inventory:write',
+      'stock_transfers:read',
+      'stock_transfers:write',
+      'stock_transfers:approve',
+      'stock_transfers:cancel',
+      'stock_transfers:delete',
+      'stock_adjustments:read',
+      'stock_adjustments:write',
+      'stock_adjustments:approve',
+      'stock_adjustments:cancel',
+      'stock_adjustments:delete',
     ],
   },
   {
@@ -60,14 +74,26 @@ export const DEMO_ROLES = [
       'products:read',
       'care_plans:read',
       'gifts:read',
+      'inventory:read',
     ],
   },
   {
     name: 'Inventory Clerk',
     description:
       'Receives, counts and transfers stock in their assigned branch',
-    // Labels what comes in.
-    permissions: ['products:read', 'barcodes:read', 'barcodes:write'],
+    // Labels what comes in, drafts transfers and adjustments; a manager
+    // approves them.
+    permissions: [
+      'products:read',
+      'barcodes:read',
+      'barcodes:write',
+      'barcodes:delete',
+      'inventory:read',
+      'stock_transfers:read',
+      'stock_transfers:write',
+      'stock_adjustments:read',
+      'stock_adjustments:write',
+    ],
   },
   {
     name: 'Accountant',
@@ -83,6 +109,10 @@ export const DEMO_ROLES = [
       'branches:access_all',
       'payment_methods:read',
       'payment_methods:write',
+      'inventory:read',
+      'inventory:costs',
+      'stock_transfers:read',
+      'stock_adjustments:read',
     ],
   },
   {

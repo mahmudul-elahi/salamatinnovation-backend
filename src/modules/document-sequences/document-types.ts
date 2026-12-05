@@ -23,6 +23,7 @@ export const DOCUMENT_FORMATS: Record<DocumentType, DocumentFormat> = {
   CUSTOMER_ADVANCE: { prefix: 'ADV-' },
   SUPPLIER_ADVANCE: { prefix: 'SADV-' },
   STOCK_TRANSFER: { prefix: 'ST-' },
+  STOCK_ADJUSTMENT: { prefix: 'ADJ-' },
   DAMAGE: { prefix: 'DMG-' },
   CASH_TRANSFER: { prefix: 'CT-' },
   EXPENSE: { prefix: 'EXP-' },
