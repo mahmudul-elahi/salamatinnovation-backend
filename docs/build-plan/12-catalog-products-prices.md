@@ -1,9 +1,30 @@
 # Step 12: Catalog: categories, brands, attributes, products, variants, prices
 
-**Status:** ⬜ · **Depends on:** 08
+**Status:** ✅ Done (completed 2026-12-05; images per colour, videos, specifications and SEO rows move to step 13, the serial check to step 14, offers to step 26) · **Depends on:** 08
 
 ## Goal
 The catalog the POS sells and the storefront shows: nested categories, brands, attributes (colour, storage, RAM…), products with variants, and the four Laravel price types per variant.
+
+## What exists
+- **Module** `src/modules/catalog/` (`prisma/schema/catalog.prisma`, migration `20261205044640_catalog_products_prices`): categories (tree), brands, attributes and values, products, product attributes, variants, variant values, variant prices.
+- **Selling price** `pricing/selling-price.ts` (pure, unit-tested with Laravel's cases) and `PricingService` (`forVariants`, `forVariant`, `useOfferSource` for step 26).
+- **Variant delete guard** `VariantUsageRegistry`: modules that point at variants register a check (step 14 serials, step 18 sales); the foreign keys refuse a delete anyway.
+- **Events** `catalog.product.changed`, `catalog.category.changed`, `catalog.brand.changed` (IDs only) for the storefront refresh and search documents (step 27; Laravel `revalidate()`).
+- **Images:** category and brand logos and banners and the product thumbnail are public WebP files; the nightly file cleanup knows these columns.
+- **Seed:** demo categories, brands, attributes and four products with variants, prices and EAN-13 barcodes (not in production). Demo roles: Store Manager gets catalog read and `products:write` (no prices, no publishing); Cashier and Inventory Clerk get `products:read`.
+
+## Decisions
+- ⚠️ **Owner decision: Laravel's price model** (asked 2026-12-05). The API keeps MRP, retail, dealer and B2B prices plus a percent or fixed discount; the frontend adds dealer and B2B price fields.
+- **The selling price is based on the MRP**, as Laravel's code does (`VariantSellingPriceService` uses `max_retail_price`), not the retail price this plan first said. The frontend's "selling price" is therefore MRP less the discount: `salePrice` on `PUT /products/:id/variants` sets the fixed discount to MRP minus it, as Laravel's variant screen did. `retailPrice` is stored and shown but no rule uses it yet.
+- **Customer types:** `price` in pricing answers is what a customer type pays: dealers and B2B buyers pay the dealer or B2B price where the variant has one, else the selling price. Laravel stored these prices but never picked them at the till; this is the rule the plan described.
+- **Changing a price needs `prices:write`** on top of `products:write`; sending the same value back is not a change. A new product needs it too (its variants need an MRP). Showing a product online or taking it off needs `products:publish`.
+- **A variant is its combination of values** (Laravel `signature_hash`): on edit, rows match existing variants by their values, so a variant keeps its ID, SKU, prices and history when other options change. Variants left out are **deleted**, or refused with the reason while they have history (Laravel `ensureVariantsDeletable`); Laravel's edit deactivated them instead, which the variants screen still does (`isActive: false`).
+- **No stock on products or variants.** Laravel's `stock` columns were storefront caches; stock comes from step 14 only.
+- **Products are soft-deleted** and can be restored; categories, brands and attributes are deleted only while unused (deleted products count), otherwise hidden with `isActive: false`.
+- **Laravel `colors`** is replaced by colour attributes: `isColor` attributes whose values carry `colorHex` (lookup `colors`).
+- **Lookups:** Laravel `selected/product-lists` is the same list as `selected/products`, so both are `products`; `selected/products-variant` and `selected/products/variant/attributes/{product}` are `variants?productId=` (each variant with its MRP and selling price).
+- **`posOnly`** (new in the frontend) is a product flag; a POS-only product can never be online.
+- **Not in this step:** gallery images per colour, videos, specifications and SEO rows (step 13); serial checks on variant delete (step 14 registers with `VariantUsageRegistry`); offers in the selling price (step 26 calls `useOfferSource`); the storefront refresh (step 27 listens to the catalog events); legacy `tax_id` and `sub_category_id` (step 30 checks the data).
 
 ## Laravel code to read
 - `Pos/Category/CategoryController.php` (CRUD, `update-order` with nested `sub_categories`, `PATCH status`), `Pos/Brand/BrandController.php` (same + `selected/brands`), `Pos/Attribute/AttributeController.php`
@@ -25,7 +46,7 @@ The catalog the POS sells and the storefront shows: nested categories, brands, a
 4. **Flags**, each with its own endpoint and permission: status, warranty (days/text/official/service), e-commerce (shown online), Chinese, unofficial, refurbished.
 5. **Variants screen:** `variant-show/{product}` and `variant-update` (bulk edit of SKUs, prices and pre-book flag).
 6. **Variant delete guard:** a variant with serials (or other history) can't be deleted (`ensureVariantsDeletable`).
-7. **Selling price** (`VariantSellingPriceService`): an active offer with a discount wins over the variant's own discount; a percent discount wins over a fixed one; the base is the retail price.
+7. **Selling price** (`VariantSellingPriceService`): an active offer with a discount wins over the variant's own discount; a percent discount wins over a fixed one; the base is the MRP (`max_retail_price`).
 8. **Points and booking:** `purchase_point` (loyalty points per unit, step 26) and `booking_amount` (pre-booking deposit, step 25) live on the product.
 
 ## NestJS design
@@ -122,18 +143,18 @@ model VariantPrice {
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] **New** `ecommerce/products/pos-products`: `posOnly` products are sold only at the counter, never shown on the storefront, and need no images.
-- [ ] Product fields the frontend edits: status `Coming Soon` / `Arrival`, pre-book per variant (`isPrebook`, never with `inStock`), booking money, videos, warranty days with a warranty text from the library (`warranty-care-text`), a care plan.
-- [ ] Price ranges for the storefront filter are in step 32.
+- [x] **New** `ecommerce/products/pos-products`: `posOnly` products are sold only at the counter, never shown on the storefront, and need no images. → `posOnly` on the product (`GET /products?posOnly=true`).
+- [x] Product fields the frontend edits: status `Coming Soon` / `Arrival`, pre-book per variant (`isPrebook`, never with `inStock`), booking money, videos, warranty days with a warranty text from the library (`warranty-care-text`), a care plan. → `displayFlags` COMING_SOON / NEW_ARRIVAL, variant `isPreorder`, `bookingAmount`, `warrantyDays` / `warrantyText`; `inStock` comes from stock (step 14); videos and care plans are step 13.
+- [x] Price ranges for the storefront filter are in step 32. (The product list returns `sellingPrice.min/max`.)
 
-- [ ] ⚠️ **Conflict.** The frontend's variant has only **MRP** and **selling price** (plus SKU, in stock, pre-book); its discount is worked out as MRP − selling price, and it removed the discount %/fixed inputs. Laravel, the storefront and this plan have **retail, dealer, B2B and MRP prices plus a percent or fixed discount**, and dealer/B2B customers pay their own price. Decide before building: recommended, keep the Laravel model in the API (the storefront depends on it) and have the frontend add dealer and B2B prices; the frontend's "selling price" maps to the retail price with no variant discount.
-- [ ] Variant rows: one per combination of option values (`128GB / Gold`); rows that already exist keep their SKU, prices and stock flag when options change; a colour attribute (named Color/Colour) carries an image per value; a variant priced above its MRP is refused.
+- [x] ⚠️ **Conflict.** The frontend's variant has only **MRP** and **selling price** (plus SKU, in stock, pre-book); its discount is worked out as MRP − selling price, and it removed the discount %/fixed inputs. Laravel, the storefront and this plan have **retail, dealer, B2B and MRP prices plus a percent or fixed discount**, and dealer/B2B customers pay their own price. Decide before building: recommended, keep the Laravel model in the API (the storefront depends on it) and have the frontend add dealer and B2B prices; the frontend's "selling price" maps to the retail price with no variant discount. → Decided: Laravel's model; the selling price is MRP less the discount (see Decisions), so the frontend's selling price maps to `salePrice`.
+- [x] Variant rows: one per combination of option values (`128GB / Gold`); rows that already exist keep their SKU, prices and stock flag when options change; a colour attribute (named Color/Colour) carries an image per value; a variant priced above its MRP is refused. → Rows match by values; colour attributes are `isColor` (images per value in step 13); prices above the MRP are 400.
 
 ## Laravel tests to port (checked 2026-12-02)
 _From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
 
-- [ ] Selling price (`tests/Feature/Services/Pos/Product/VariantSellingPriceServiceTest.php`): applies the variant's fixed discount; a percent discount wins over a fixed one; an active offer wins over the variant's own discount; an expired offer is ignored; no discount → the regular price.
-- [ ] Brands (`tests/Feature/Http/Controllers/Pos/Brand/BrandControllerTest.php`): Android and iOS app links are saved on create and on update.
+- [x] Selling price (`tests/Feature/Services/Pos/Product/VariantSellingPriceServiceTest.php`): applies the variant's fixed discount; a percent discount wins over a fixed one; an active offer wins over the variant's own discount; an expired offer is ignored; no discount → the regular price. → `test/unit/modules/catalog/pricing/selling-price.spec.ts`
+- [x] Brands (`tests/Feature/Http/Controllers/Pos/Brand/BrandControllerTest.php`): Android and iOS app links are saved on create and on update. → `test/catalog.e2e-spec.ts`
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -142,79 +163,79 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (32)
 
-- [ ] `GET /api/admin/landlord/attributes` (AttributeController@index)
-- [ ] `POST /api/admin/landlord/attributes` (AttributeController@store)
-- [ ] `DELETE /api/admin/landlord/attributes/{attribute}` (AttributeController@destroy)
-- [ ] `GET /api/admin/landlord/attributes/{attribute}` (AttributeController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/attributes/{attribute}` (AttributeController@update)
-- [ ] `GET /api/admin/landlord/brands` (BrandController@index)
-- [ ] `POST /api/admin/landlord/brands` (BrandController@store)
-- [ ] `POST /api/admin/landlord/brands/update-order` (BrandController@updateOrder)
-- [ ] `DELETE /api/admin/landlord/brands/{brand}` (BrandController@destroy)
-- [ ] `GET /api/admin/landlord/brands/{brand}` (BrandController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/brands/{brand}` (BrandController@update)
-- [ ] `PATCH /api/admin/landlord/brands/{brand}/status` (BrandController@toggleStatus)
-- [ ] `GET /api/admin/landlord/categories` (CategoryController@index)
-- [ ] `POST /api/admin/landlord/categories` (CategoryController@store)
-- [ ] `POST /api/admin/landlord/categories/update-order` (CategoryController@updateOrder)
-- [ ] `DELETE /api/admin/landlord/categories/{category}` (CategoryController@destroy)
-- [ ] `GET /api/admin/landlord/categories/{category}` (CategoryController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/categories/{category}` (CategoryController@update)
-- [ ] `PATCH /api/admin/landlord/categories/{category}/status` (CategoryController@toggleStatus)
-- [ ] `POST /api/admin/landlord/product-chinese/{product}` (ProductController@toggleChinese)
-- [ ] `POST /api/admin/landlord/product-ecommerce/{product}` (ProductController@toggleEcommerce)
-- [ ] `POST /api/admin/landlord/product-refurbished/{product}` (ProductController@toggleRefurbished)
-- [ ] `POST /api/admin/landlord/product-status/{product}` (ProductController@status)
-- [ ] `POST /api/admin/landlord/product-unofficial/{product}` (ProductController@toggleUnofficial)
-- [ ] `POST /api/admin/landlord/product-warranty/{product}` (ProductController@toggleOfficialWarranty)
-- [ ] `GET /api/admin/landlord/products` (ProductController@index)
-- [ ] `POST /api/admin/landlord/products` (ProductController@store)
-- [ ] `GET /api/admin/landlord/products/variant-show/{product}` (ProductController@showVariant)
-- [ ] `POST /api/admin/landlord/products/variant-update` (ProductController@updateVariant)
-- [ ] `DELETE /api/admin/landlord/products/{product}` (ProductController@destroy)
-- [ ] `GET /api/admin/landlord/products/{product}` (ProductController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/products/{product}` (ProductController@update)
+- [x] `GET /api/admin/landlord/attributes` (AttributeController@index) → GET /api/attributes
+- [x] `POST /api/admin/landlord/attributes` (AttributeController@store) → POST /api/attributes
+- [x] `DELETE /api/admin/landlord/attributes/{attribute}` (AttributeController@destroy) → DELETE /api/attributes/:id
+- [x] `GET /api/admin/landlord/attributes/{attribute}` (AttributeController@show) → GET /api/attributes/:id
+- [x] `PUT|PATCH /api/admin/landlord/attributes/{attribute}` (AttributeController@update) → PATCH /api/attributes/:id
+- [x] `GET /api/admin/landlord/brands` (BrandController@index) → GET /api/brands
+- [x] `POST /api/admin/landlord/brands` (BrandController@store) → POST /api/brands
+- [x] `POST /api/admin/landlord/brands/update-order` (BrandController@updateOrder) → PUT /api/brands/order
+- [x] `DELETE /api/admin/landlord/brands/{brand}` (BrandController@destroy) → DELETE /api/brands/:id
+- [x] `GET /api/admin/landlord/brands/{brand}` (BrandController@show) → GET /api/brands/:id
+- [x] `PUT|PATCH /api/admin/landlord/brands/{brand}` (BrandController@update) → PATCH /api/brands/:id
+- [x] `PATCH /api/admin/landlord/brands/{brand}/status` (BrandController@toggleStatus) → PATCH /api/brands/:id/status
+- [x] `GET /api/admin/landlord/categories` (CategoryController@index) → GET /api/categories
+- [x] `POST /api/admin/landlord/categories` (CategoryController@store) → POST /api/categories
+- [x] `POST /api/admin/landlord/categories/update-order` (CategoryController@updateOrder) → PUT /api/categories/order
+- [x] `DELETE /api/admin/landlord/categories/{category}` (CategoryController@destroy) → DELETE /api/categories/:id
+- [x] `GET /api/admin/landlord/categories/{category}` (CategoryController@show) → GET /api/categories/:id
+- [x] `PUT|PATCH /api/admin/landlord/categories/{category}` (CategoryController@update) → PATCH /api/categories/:id
+- [x] `PATCH /api/admin/landlord/categories/{category}/status` (CategoryController@toggleStatus) → PATCH /api/categories/:id/status
+- [x] `POST /api/admin/landlord/product-chinese/{product}` (ProductController@toggleChinese) → PATCH /api/products/:id/flags { isChinese }
+- [x] `POST /api/admin/landlord/product-ecommerce/{product}` (ProductController@toggleEcommerce) → PATCH /api/products/:id/flags { isOnline } (products:publish)
+- [x] `POST /api/admin/landlord/product-refurbished/{product}` (ProductController@toggleRefurbished) → PATCH /api/products/:id/flags { isRefurbished }
+- [x] `POST /api/admin/landlord/product-status/{product}` (ProductController@status) → PATCH /api/products/:id/flags { status, displayFlags }
+- [x] `POST /api/admin/landlord/product-unofficial/{product}` (ProductController@toggleUnofficial) → PATCH /api/products/:id/flags { isUnofficial }
+- [x] `POST /api/admin/landlord/product-warranty/{product}` (ProductController@toggleOfficialWarranty) → PATCH /api/products/:id/flags { hasOfficialWarranty }
+- [x] `GET /api/admin/landlord/products` (ProductController@index) → GET /api/products
+- [x] `POST /api/admin/landlord/products` (ProductController@store) → POST /api/products
+- [x] `GET /api/admin/landlord/products/variant-show/{product}` (ProductController@showVariant) → GET /api/products/:id/variants
+- [x] `POST /api/admin/landlord/products/variant-update` (ProductController@updateVariant) → PUT /api/products/:id/variants
+- [x] `DELETE /api/admin/landlord/products/{product}` (ProductController@destroy) → DELETE /api/products/:id
+- [x] `GET /api/admin/landlord/products/{product}` (ProductController@show) → GET /api/products/:id
+- [x] `PUT|PATCH /api/admin/landlord/products/{product}` (ProductController@update) → PATCH /api/products/:id
 
 ### Tables (11)
 
-- [ ] `attribute_values` (legacy (no migration)): Pos/Product/AttributeValue, Attribute/AttributeValue
-- [ ] `attributes` (legacy (no migration)): Pos/Product/Attribute, Attribute/Attribute
-- [ ] `brands`: Landlord/Brand/Brand
-- [ ] `categories`: Landlord/Category/Category
-- [ ] `colors` (legacy (no migration))
-- [ ] `product_attributes` (legacy (no migration)): Pos/Product/ProductAttribute
-- [ ] `product_variants`: Pos/Product/ProductVariant
-- [ ] `products`: Pos/Product/Product
-- [ ] `variant_attribute_values` (legacy (no migration))
-- [ ] `variant_inventories` (legacy (no migration)): Pos/Product/VariantInventory
-- [ ] `variant_prices` (legacy (no migration)): Pos/Product/VariantPrice
+- [x] `attribute_values` (legacy (no migration)): Pos/Product/AttributeValue, Attribute/AttributeValue → attribute_values
+- [x] `attributes` (legacy (no migration)): Pos/Product/Attribute, Attribute/Attribute → attributes
+- [x] `brands`: Landlord/Brand/Brand → brands
+- [x] `categories`: Landlord/Category/Category → categories
+- [x] `colors` (legacy (no migration)) → replaced by colour attributes (`isColor`, `attribute_values.colorHex`)
+- [x] `product_attributes` (legacy (no migration)): Pos/Product/ProductAttribute → product_attributes
+- [x] `product_variants`: Pos/Product/ProductVariant → product_variants
+- [x] `products`: Pos/Product/Product → products
+- [x] `variant_attribute_values` (legacy (no migration)) → variant_attribute_values
+- [x] `variant_inventories` (legacy (no migration)): Pos/Product/VariantInventory → dropped: storefront stock cache; stock comes from step 14
+- [x] `variant_prices` (legacy (no migration)): Pos/Product/VariantPrice → variant_prices
 
 ### Permissions (23)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_attributes` → `attributes:write`
-- [ ] `create_brands` → `brands:write`
-- [ ] `create_categories` → `categories:write`
-- [ ] `create_products` → `products:write`
-- [ ] `delete_attributes` → `attributes:delete`
-- [ ] `delete_brands` → `brands:delete`
-- [ ] `delete_categories` → `categories:delete`
-- [ ] `delete_products` → `products:delete`
-- [ ] `update_attributes` → `attributes:write`
-- [ ] `update_brands` → `brands:write`
-- [ ] `update_categories` → `categories:write`
-- [ ] `update_product_chinese` → `products:write`
-- [ ] `update_product_ecommerce` → `products:write`
-- [ ] `update_product_refurbished` → `products:write`
-- [ ] `update_product_status` → `products:write`
-- [ ] `update_product_unofficial` → `products:write`
-- [ ] `update_product_warranty` → `products:write`
-- [ ] `update_products` → `products:write`
-- [ ] `update_products_variant` → `products:write`
-- [ ] `view_attributes` → `attributes:read`
-- [ ] `view_brands` → `brands:read`
-- [ ] `view_categories` → `categories:read`
-- [ ] `view_products` → `products:read`
+- [x] `create_attributes` → `attributes:write`
+- [x] `create_brands` → `brands:write`
+- [x] `create_categories` → `categories:write`
+- [x] `create_products` → `products:write`
+- [x] `delete_attributes` → `attributes:delete`
+- [x] `delete_brands` → `brands:delete`
+- [x] `delete_categories` → `categories:delete`
+- [x] `delete_products` → `products:delete`
+- [x] `update_attributes` → `attributes:write`
+- [x] `update_brands` → `brands:write`
+- [x] `update_categories` → `categories:write`
+- [x] `update_product_chinese` → `products:write`
+- [x] `update_product_ecommerce` → `products:write`
+- [x] `update_product_refurbished` → `products:write`
+- [x] `update_product_status` → `products:write`
+- [x] `update_product_unofficial` → `products:write`
+- [x] `update_product_warranty` → `products:write`
+- [x] `update_products` → `products:write`
+- [x] `update_products_variant` → `products:write`
+- [x] `view_attributes` → `attributes:read`
+- [x] `view_brands` → `brands:read`
+- [x] `view_categories` → `categories:read`
+- [x] `view_products` → `products:read`
 
 </details>

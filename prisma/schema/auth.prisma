@@ -53,6 +53,7 @@ model User {
   contactsCreated    Contact[]            @relation("ContactCreatedBy")
   contactDocuments   ContactDocument[]
   partnersCreated    Partner[]            @relation("PartnerCreatedBy")
+  productsCreated    Product[]            @relation("ProductCreatedBy")
   partnerEvents      PartnerEvent[]
   /// Actions this user performed (AuditLog.actor).
   auditLogs          AuditLog[]

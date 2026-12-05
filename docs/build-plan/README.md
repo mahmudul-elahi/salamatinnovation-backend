@@ -41,7 +41,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 09 | [Documents: PDF, Excel, barcodes, background exports](09-documents-pdf-excel-barcode.md) | ✅ Done (completed 2026-12-03) | 08 |
 | 10 | [Notifications, realtime, email templates, languages](10-notifications-realtime-templates.md) | ✅ Done (completed 2026-12-03) | 07 |
 | 11 | [Contacts and partners](11-contacts-partners.md) | ✅ Done (completed 2026-12-03) | 07, 08 |
-| 12 | [Catalog: categories, brands, attributes, products, variants, prices](12-catalog-products-prices.md) | ⬜ | 08 |
+| 12 | [Catalog: categories, brands, attributes, products, variants, prices](12-catalog-products-prices.md) | ✅ Done (completed 2026-12-05) | 08 |
 | 13 | [Product content: specs, SEO, care, gifts, barcodes](13-product-content.md) | ⬜ | 12, 09 |
 | 14 | [Inventory and serials/IMEI](14-inventory-serials.md) | ⬜ | 12 |
 | 15 | [Accounting core: ledger, transactions, payments](15-accounting-core.md) | ⬜ | 07, 11 |

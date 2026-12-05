@@ -1,0 +1,218 @@
+// Catalog (step 12): categories, brands, attributes, products, variants and
+// their prices. Images, videos, specifications and SEO rows come in step 13;
+// stock and serials in step 14.
+
+/// A product category; nested to any depth (parentId). sortOrder orders
+/// siblings (drag and drop).
+model Category {
+  id                  String     @id @default(uuid())
+  parentId            String?
+  parent              Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children            Category[] @relation("CategoryTree")
+  name                String     @db.VarChar(255)
+  slug                String     @unique @db.VarChar(255)
+  /// SEO title, description and tags (Laravel title, description, tags).
+  title               String?    @db.VarChar(255)
+  description         String?
+  tags                String[]
+  logoFileId          String?    @unique
+  logo                File?      @relation("CategoryLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  secondaryLogoFileId String?    @unique
+  secondaryLogo       File?      @relation("CategorySecondaryLogo", fields: [secondaryLogoFileId], references: [id], onDelete: SetNull)
+  bannerFileId        String?    @unique
+  banner              File?      @relation("CategoryBanner", fields: [bannerFileId], references: [id], onDelete: SetNull)
+  infoBannerFileId    String?    @unique
+  infoBanner          File?      @relation("CategoryInfoBanner", fields: [infoBannerFileId], references: [id], onDelete: SetNull)
+  sortOrder           Int        @default(0)
+  isActive            Boolean    @default(true)
+  products            Product[]
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  @@index([parentId, sortOrder])
+  @@map("categories")
+}
+
+model Brand {
+  id                  String    @id @default(uuid())
+  name                String    @unique @db.VarChar(255)
+  slug                String    @unique @db.VarChar(255)
+  tagline             String?   @db.VarChar(255)
+  /// SEO title, description and tags.
+  title               String?   @db.VarChar(255)
+  description         String?
+  tags                String[]
+  androidAppUrl       String?   @db.VarChar(255)
+  iosAppUrl           String?   @db.VarChar(255)
+  logoFileId          String?   @unique
+  logo                File?     @relation("BrandLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  secondaryLogoFileId String?   @unique
+  secondaryLogo       File?     @relation("BrandSecondaryLogo", fields: [secondaryLogoFileId], references: [id], onDelete: SetNull)
+  infoBannerFileId    String?   @unique
+  infoBanner          File?     @relation("BrandInfoBanner", fields: [infoBannerFileId], references: [id], onDelete: SetNull)
+  shopBannerFileId    String?   @unique
+  shopBanner          File?     @relation("BrandShopBanner", fields: [shopBannerFileId], references: [id], onDelete: SetNull)
+  sortOrder           Int       @default(0)
+  isActive            Boolean   @default(true)
+  products            Product[]
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([sortOrder])
+  @@map("brands")
+}
+
+/// What variants differ by: Colour, Storage, RAM… A colour attribute's
+/// values carry a hex code, and the storefront shows images per colour.
+model Attribute {
+  id        String             @id @default(uuid())
+  name      String             @unique @db.VarChar(100)
+  isColor   Boolean            @default(false)
+  isActive  Boolean            @default(true)
+  values    AttributeValue[]
+  products  ProductAttribute[]
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@map("attributes")
+}
+
+model AttributeValue {
+  id          String                  @id @default(uuid())
+  attributeId String
+  attribute   Attribute               @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  value       String                  @db.VarChar(100)
+  /// "#1C1C1E"; colour attributes only (Laravel colors table).
+  colorHex    String?                 @db.VarChar(7)
+  sortOrder   Int                     @default(0)
+  variants    VariantAttributeValue[]
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+
+  @@unique([attributeId, value])
+  @@map("attribute_values")
+}
+
+model Product {
+  id                  String               @id @default(uuid())
+  name                String               @db.VarChar(255)
+  slug                String               @unique @db.VarChar(255)
+  /// Laravel product_code.
+  code                String?              @unique @db.VarChar(100)
+  sku                 String?              @db.VarChar(100)
+  categoryId          String
+  category            Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brandId             String?
+  brand               Brand?               @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  headline            String?              @db.VarChar(255)
+  shortDescription    String?
+  description         String?
+  tags                String[]
+  weight              String?              @db.VarChar(100)
+  dimensions          String?              @db.VarChar(100)
+  materials           String?              @db.VarChar(255)
+  otherInfo           String?
+  /// NONE, or SERIAL: every unit has a serial/IMEI (step 14).
+  tracking            TrackingMode         @default(NONE)
+  status              ProductStatus        @default(ACTIVE)
+  /// Storefront placements (Laravel a_status 5-8).
+  displayFlags        ProductDisplayFlag[]
+  /// Shown on the storefronts (Laravel is_ecommerce).
+  isOnline            Boolean              @default(false)
+  /// Sold only at the counter: never online, needs no images.
+  posOnly             Boolean              @default(false)
+  isChinese           Boolean              @default(false)
+  isUnofficial        Boolean              @default(false)
+  isRefurbished       Boolean              @default(false)
+  hasOfficialWarranty Boolean              @default(false)
+  warrantyDays        Int?
+  warrantyText        String?
+  serviceWarranty     String?              @db.VarChar(190)
+  /// Loyalty points per unit sold (step 26).
+  purchasePoint       Int                  @default(0)
+  /// Pre-booking deposit (step 25).
+  bookingAmount       Decimal?             @db.Decimal(15, 4)
+  thumbnailFileId     String?              @unique
+  thumbnail           File?                @relation("ProductThumbnail", fields: [thumbnailFileId], references: [id], onDelete: SetNull)
+  /// Laravel numbering.
+  sortNumber          Int?
+  attributes          ProductAttribute[]
+  variants            ProductVariant[]
+  createdById         String?
+  createdBy           User?                @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt           DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([status, isOnline])
+  @@index([deletedAt, createdAt])
+  @@map("products")
+}
+
+/// The attributes a product's variants differ by, in display order.
+model ProductAttribute {
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeId String
+  attribute   Attribute @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+  sortOrder   Int       @default(0)
+
+  @@id([productId, attributeId])
+  @@index([attributeId])
+  @@map("product_attributes")
+}
+
+model ProductVariant {
+  id         String                  @id @default(uuid())
+  productId  String
+  product    Product                 @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku        String                  @unique @db.VarChar(100)
+  barcode    String?                 @unique @db.VarChar(100)
+  /// From its attribute values, e.g. "8GB / 128GB / Black"; empty for a
+  /// product without options.
+  name       String                  @db.VarChar(255)
+  /// Its attribute value IDs, sorted and joined with "|": one variant per
+  /// combination (Laravel signature_hash).
+  signature  String                  @db.VarChar(1000)
+  /// Taken as a pre-booking only (Laravel is_prebook).
+  isPreorder Boolean                 @default(false)
+  isActive   Boolean                 @default(true)
+  sortOrder  Int                     @default(0)
+  values     VariantAttributeValue[]
+  price      VariantPrice?
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+
+  @@unique([productId, signature])
+  @@index([productId, sortOrder])
+  @@map("product_variants")
+}
+
+model VariantAttributeValue {
+  variantId        String
+  variant          ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  attributeValueId String
+  attributeValue   AttributeValue @relation(fields: [attributeValueId], references: [id], onDelete: Restrict)
+
+  @@id([variantId, attributeValueId])
+  @@index([attributeValueId])
+  @@map("variant_attribute_values")
+}
+
+/// The four Laravel prices and the variant's own discount. The selling
+/// price is worked out by PricingService; every change is in the audit log.
+model VariantPrice {
+  variantId       String         @id
+  variant         ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  maxRetailPrice  Decimal        @db.Decimal(15, 4)
+  retailPrice     Decimal?       @db.Decimal(15, 4)
+  dealerPrice     Decimal?       @db.Decimal(15, 4)
+  b2bPrice        Decimal?       @db.Decimal(15, 4)
+  discountPercent Decimal?       @db.Decimal(7, 4)
+  discountFixed   Decimal?       @db.Decimal(15, 4)
+  updatedAt       DateTime       @updatedAt
+
+  @@map("variant_prices")
+}

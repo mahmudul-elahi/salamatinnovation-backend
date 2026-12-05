@@ -10,6 +10,7 @@ import { seedEmployees } from './seeds/employees.seed.js';
 import { sealIdNumbers } from './seeds/seal-id-numbers.seed.js';
 import { seedCashPaymentMethod } from './seeds/payment-methods.seed.js';
 import { seedGeo } from './seeds/geo.seed.js';
+import { seedCatalog } from './seeds/catalog.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -27,7 +28,7 @@ async function main() {
   console.log('[SEED] Starting database seeding...');
 
   // Order respects foreign keys: permissions -> super admin -> roles ->
-  // branches -> departments/designations -> employees. The permission catalog and the super admin are needed
+  // branches -> departments/designations -> employees -> catalog. The permission catalog and the super admin are needed
   // everywhere, production included (the app also syncs permissions on boot).
   console.log('[SEED] Syncing the permission catalog...');
   await syncPermissionCatalog(prisma);
@@ -49,6 +50,7 @@ async function main() {
     const branches = await seedBranches(prisma);
     const orgUnits = await seedOrgUnits(prisma, statuses);
     await seedEmployees(prisma, roles, branches, orgUnits);
+    await seedCatalog(prisma);
   }
 
   console.log('[SEED] Database seeding completed successfully.');

@@ -26,6 +26,15 @@ export const AuditEntity = {
   Contact: 'Contact',
   /** A dealer, retailer, B2B buyer, franchise or application; label "PT-000123 Name". */
   Partner: 'Partner',
+  /** A product category; label = its name. */
+  Category: 'Category',
+  Brand: 'Brand',
+  /** An attribute with its values; label = its name. */
+  Attribute: 'Attribute',
+  /** A product; label = its name. */
+  Product: 'Product',
+  /** A variant with its prices; label "SKU Product name Variant name". */
+  ProductVariant: 'ProductVariant',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

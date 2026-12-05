@@ -178,6 +178,79 @@ export const PERMISSIONS = [
     description: 'Delete partners and applications',
   },
   {
+    name: 'categories:read',
+    module: 'catalog',
+    description: 'View product categories (picking one needs no permission)',
+  },
+  {
+    name: 'categories:write',
+    module: 'catalog',
+    description: 'Add and edit categories, their images, order and visibility',
+  },
+  {
+    name: 'categories:delete',
+    module: 'catalog',
+    description: 'Delete categories that hold no products or sub-categories',
+  },
+  {
+    name: 'brands:read',
+    module: 'catalog',
+    description: 'View brands (picking one needs no permission)',
+  },
+  {
+    name: 'brands:write',
+    module: 'catalog',
+    description: 'Add and edit brands, their images, order and visibility',
+  },
+  {
+    name: 'brands:delete',
+    module: 'catalog',
+    description: 'Delete brands that no product uses',
+  },
+  {
+    name: 'attributes:read',
+    module: 'catalog',
+    description: 'View attributes (colour, storage, RAM…) and their values',
+  },
+  {
+    name: 'attributes:write',
+    module: 'catalog',
+    description: 'Add and edit attributes and their values',
+  },
+  {
+    name: 'attributes:delete',
+    module: 'catalog',
+    description: 'Delete attributes that no product uses',
+  },
+  {
+    name: 'products:read',
+    module: 'catalog',
+    description: 'View products, their variants and prices',
+  },
+  {
+    name: 'products:write',
+    module: 'catalog',
+    description:
+      'Add and edit products and variants, their status and badges (prices need prices:write, showing online needs products:publish)',
+  },
+  {
+    name: 'products:delete',
+    module: 'catalog',
+    description: 'Delete products',
+  },
+  {
+    name: 'products:publish',
+    module: 'catalog',
+    description:
+      'Show products on the online stores or take them off (also needs products:write)',
+  },
+  {
+    name: 'prices:write',
+    module: 'catalog',
+    description:
+      'Set variant prices and discounts: MRP, retail, dealer, B2B (also needs products:write)',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

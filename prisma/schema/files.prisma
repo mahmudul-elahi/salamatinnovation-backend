@@ -55,17 +55,26 @@ model File {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  employeePhotos      Employee[]         @relation("EmployeePhoto")
-  employeeDocuments   EmployeeDocument[]
-  documentJob         DocumentJob?
-  paymentMethodLogos  PaymentMethod[]    @relation("PaymentMethodLogo")
-  contactPhoto        Contact?           @relation("ContactPhoto")
-  contactLogo         Contact?           @relation("ContactLogo")
-  contactDocument     ContactDocument?
-  partnerLogo         Partner?           @relation("PartnerLogo")
-  partnerOwnerPhoto   Partner?           @relation("PartnerOwnerPhoto")
-  partnerTradeLicense Partner?           @relation("PartnerTradeLicense")
-  partnerOwnerNid     Partner?           @relation("PartnerOwnerNid")
+  employeePhotos        Employee[]         @relation("EmployeePhoto")
+  employeeDocuments     EmployeeDocument[]
+  documentJob           DocumentJob?
+  paymentMethodLogos    PaymentMethod[]    @relation("PaymentMethodLogo")
+  contactPhoto          Contact?           @relation("ContactPhoto")
+  contactLogo           Contact?           @relation("ContactLogo")
+  contactDocument       ContactDocument?
+  partnerLogo           Partner?           @relation("PartnerLogo")
+  partnerOwnerPhoto     Partner?           @relation("PartnerOwnerPhoto")
+  partnerTradeLicense   Partner?           @relation("PartnerTradeLicense")
+  partnerOwnerNid       Partner?           @relation("PartnerOwnerNid")
+  categoryLogo          Category?          @relation("CategoryLogo")
+  categorySecondaryLogo Category?          @relation("CategorySecondaryLogo")
+  categoryBanner        Category?          @relation("CategoryBanner")
+  categoryInfoBanner    Category?          @relation("CategoryInfoBanner")
+  brandLogo             Brand?             @relation("BrandLogo")
+  brandSecondaryLogo    Brand?             @relation("BrandSecondaryLogo")
+  brandInfoBanner       Brand?             @relation("BrandInfoBanner")
+  brandShopBanner       Brand?             @relation("BrandShopBanner")
+  productThumbnail      Product?           @relation("ProductThumbnail")
 
   @@index([folderId])
   @@index([purpose, status, createdAt])

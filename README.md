@@ -95,6 +95,7 @@ src/
     geo/                  countries, districts, areas (in memory), id checks, one-line addresses
     contacts/             customers and suppliers (one per phone), documents, saved addresses, timeline, import/export
     partners/             dealers, retailers, B2B, franchises, applications, status history, metrics
+    catalog/              categories (tree), brands, attributes, products with variants and prices, the selling-price rule
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -267,6 +268,30 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Import:** columns Name and Phone (required), Business Name, Secondary Phone, Email, Customer and Supplier (yes/no), Address, Note; up to 5,000 rows. Only new phone numbers are added; the rest come back in `failures` and as a spreadsheet at `failureReportUrl`. **Export:** document kind `contacts.list` (xlsx, csv, pdf) through `POST /api/documents`.
 - **Lookups:** `contacts`, `customers`, `suppliers` (`branchId=`), `partners` (`type=`), `countries`, `districts`, `areas`, for any signed-in user.
 - **Partners** get a code (`PT-000123`). An `APPLICATION` starts `PENDING`; approve it into a dealer, retailer, B2B buyer or franchise (optionally with a tier), or reject it with a reason. Every status, tier and type change is in the partner's `history`. The owner's NID is stored encrypted and shown in full only to `partners:write` holders.
+
+## Catalog: categories, brands, attributes, products, prices
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/categories[?parentId=\|root&isActive=&search=]`, `GET /api/categories/tree`, `GET /api/categories/:id` | `categories:read` |
+| `POST /api/categories`, `PATCH /api/categories/:id[/status]`, `PUT /api/categories/order`, `PUT/DELETE /api/categories/:id/images/{logo,secondary-logo,banner,info-banner}` | `categories:write` |
+| `DELETE /api/categories/:id` | `categories:delete` |
+| `GET /api/brands[?isActive=&search=]`, `GET /api/brands/:id` | `brands:read` |
+| `POST /api/brands`, `PATCH /api/brands/:id[/status]`, `PUT /api/brands/order`, `PUT/DELETE /api/brands/:id/images/{logo,secondary-logo,info-banner,shop-banner}` | `brands:write` |
+| `DELETE /api/brands/:id` | `brands:delete` |
+| `GET /api/attributes[?isColor=&isActive=&search=]`, `GET /api/attributes/:id`; `POST`, `PATCH`, `DELETE` | `attributes:read` / `:write` / `:delete` |
+| `GET /api/products[?search=&categoryId=&brandId=&status=&flag=&isOnline=&posOnly=&tracking=&deleted=]`, `GET /api/products/:id[/variants]`, `GET /api/pricing/variants/:id[?customerType=RETAIL\|DEALER\|B2B]` | `products:read` |
+| `POST /api/products`, `PATCH /api/products/:id`, `PATCH /api/products/:id/flags`, `PUT /api/products/:id/variants`, `PUT/DELETE /api/products/:id/thumbnail` | `products:write` (+ `prices:write` for prices, `products:publish` for `isOnline`) |
+| `DELETE /api/products/:id`, `POST /api/products/:id/restore` | `products:delete` |
+
+- **Categories** nest to any depth. `PUT /categories/order` takes the drag-and-drop tree: each listed category gets the parent it is under and its place among its siblings. A category can't be put under itself or below it, and can't be deleted while it has sub-categories or products (hide it with `isActive: false`). `categoryId` filters include the categories below.
+- **Attributes** (Colour, Storage, RAM…) carry their values; `values` on edit replaces the list (matched by ID, else by text), renaming a value renames the variants that have it, and a value in use can't be removed. Colour attributes (`isColor`, default for a name like Color/Colour) give their values a `colorHex`.
+- **Products** are created with every variant and price in one request. Each variant has one value of each of the product's attributes (`attributeIds`, in display order); its combination is its identity, so on edit a row with the same values is the same variant and keeps its ID, history and any price you leave out. Variants left out are deleted, refused (409) while they have history: other modules register a `VariantUsageCheck` with `VariantUsageRegistry` (serials in step 14, sales in step 18). Deleting a product is a soft delete; it goes offline and can be restored.
+- **Prices** are Laravel's: MRP (`maxRetailPrice`, required), retail, dealer and B2B prices, and a percent or fixed discount; none may exceed the MRP. **Selling price** (`pricing/selling-price.ts`, Laravel `VariantSellingPriceService`): the MRP less a running offer's discount, else the variant's percent discount (when above 0), else its fixed discount; never below 0, rounded half up to 2 decimals. `price` in pricing answers is what a customer type pays: dealers and B2B buyers pay their own price where the variant has one. Offers plug in with `PricingService.useOfferSource()` (step 26). Every price change is a `ProductVariant` entry in the audit log, so the price on any date can be traced. `salePrice` on `PUT /products/:id/variants` sets the fixed discount to MRP minus it, as Laravel's variant screen did.
+- **Flags:** `status` (INACTIVE, ACTIVE, PENDING, REJECTED, APPROVED), `displayFlags` (SLIDER, NEW_ARRIVAL, COMING_SOON, FEATURED: Laravel statuses 5-8), `isOnline` (needs `products:publish`), `posOnly` (never online), `isChinese`, `isUnofficial`, `isRefurbished`, `hasOfficialWarranty`. `tracking: SERIAL` marks products sold by serial/IMEI (step 14).
+- **Images:** category and brand logos and banners, and the product thumbnail, are public WebP files (`PublicImagesService`). Gallery images per colour, videos, specifications and SEO rows come in step 13.
+- **Events:** `catalog.product.changed`, `catalog.category.changed`, `catalog.brand.changed` (IDs only) after each change, for the storefront pages and search documents (step 27).
+- **Lookups:** `categories` (`parentId=`, `brandId=`), `nested-categories`, `brands`, `attributes`, `attribute-values` (`attributeId=`), `colors`, `products` (`categoryId=`, `brandId=`), `variants` (`productId=`; with MRP and selling price, for POS lines), for any signed-in user.
 
 ## Documents: PDF, Excel, barcodes
 

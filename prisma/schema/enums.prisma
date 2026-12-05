@@ -279,3 +279,26 @@ enum PartnerEventType {
   APPROVED
   REJECTED
 }
+
+/// Laravel ProductStatusEnum 0-4; its placements 5-8 are ProductDisplayFlag.
+enum ProductStatus {
+  INACTIVE
+  ACTIVE
+  PENDING
+  REJECTED
+  APPROVED
+}
+
+/// Storefront placements (Laravel a_status Slider, Arrival, Coming, Featured).
+enum ProductDisplayFlag {
+  SLIDER
+  NEW_ARRIVAL
+  COMING_SOON
+  FEATURED
+}
+
+/// How units of a product are counted: by quantity, or one serial/IMEI each.
+enum TrackingMode {
+  NONE
+  SERIAL
+}

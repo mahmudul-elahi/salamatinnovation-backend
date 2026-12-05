@@ -33,19 +33,26 @@ export const DEMO_ROLES = [
       'contacts:read',
       'contacts:write',
       'partners:read',
+      // Keeps product details up to date; prices and the online stores are
+      // the owners' (prices:write, products:publish).
+      'categories:read',
+      'brands:read',
+      'attributes:read',
+      'products:read',
+      'products:write',
     ],
   },
   {
     name: 'Cashier',
     description: 'Operates the point of sale in their assigned branch',
-    // Finds and adds customers at the counter.
-    permissions: ['contacts:read', 'contacts:write'],
+    // Finds and adds customers at the counter, looks products up.
+    permissions: ['contacts:read', 'contacts:write', 'products:read'],
   },
   {
     name: 'Inventory Clerk',
     description:
       'Receives, counts and transfers stock in their assigned branch',
-    permissions: [],
+    permissions: ['products:read'],
   },
   {
     name: 'Accountant',
