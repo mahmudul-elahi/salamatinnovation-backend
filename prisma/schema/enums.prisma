@@ -302,3 +302,10 @@ enum TrackingMode {
   NONE
   SERIAL
 }
+
+/// What an SeoMeta row describes. Step 32 adds PAGE.
+enum SeoEntityType {
+  PRODUCT
+  CATEGORY
+  BRAND
+}

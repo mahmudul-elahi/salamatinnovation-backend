@@ -44,6 +44,7 @@ import { GeoModule } from './modules/geo/geo.module.js';
 import { ContactsModule } from './modules/contacts/contacts.module.js';
 import { PartnersModule } from './modules/partners/partners.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { ProductContentModule } from './modules/product-content/product-content.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
@@ -165,6 +166,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     ContactsModule,
     PartnersModule,
     CatalogModule,
+    ProductContentModule,
     HealthModule,
   ],
   providers: [

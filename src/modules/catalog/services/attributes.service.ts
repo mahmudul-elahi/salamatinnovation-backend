@@ -25,7 +25,9 @@ import { refreshVariantNames } from '../variant-names.js';
 const include = {
   values: {
     orderBy: [{ sortOrder: 'asc' }, { value: 'asc' }],
-    include: { _count: { select: { variants: true } } },
+    include: {
+      _count: { select: { variants: true, images: true, videos: true } },
+    },
   },
   _count: { select: { products: true } },
 } satisfies Prisma.AttributeInclude;
@@ -179,7 +181,7 @@ export class AttributesService {
     } catch (err) {
       if (isInUse(err)) {
         throw new ConflictException(
-          'Variants use values of this attribute; hide it instead (isActive: false).',
+          'Variants or product images use values of this attribute; hide it instead (isActive: false).',
         );
       }
       throw err;
@@ -193,22 +195,33 @@ export class AttributesService {
   ): Promise<void> {
     const byId = new Map(current.values.map((v) => [v.id, v]));
     const byText = new Map(current.values.map((v) => [v.value, v]));
+    // Values named by ID are taken first; a row without an ID only matches,
+    // by its text, a value no other row took.
     const kept = new Set<string>();
-    const matched = inputs.map((input) => {
-      const existing = input.id ? byId.get(input.id) : byText.get(input.value);
-      if (input.id && !existing) {
+    for (const input of inputs) {
+      if (!input.id) continue;
+      if (!byId.has(input.id)) {
         throw new BadRequestException(
           `Value ${input.id} is not a value of this attribute.`,
         );
       }
+      kept.add(input.id);
+    }
+    const matched = inputs.map((input) => {
+      if (input.id) return { input, existing: byId.get(input.id) };
+      const candidate = byText.get(input.value);
+      const existing =
+        candidate && !kept.has(candidate.id) ? candidate : undefined;
       if (existing) kept.add(existing.id);
       return { input, existing };
     });
     const removed = current.values.filter((v) => !kept.has(v.id));
-    const used = removed.filter((v) => v._count.variants > 0);
+    const used = removed.filter(
+      (v) => v._count.variants + v._count.images + v._count.videos > 0,
+    );
     if (used.length > 0) {
       throw new ConflictException(
-        `Variants use ${used.map((v) => `"${v.value}"`).join(', ')}; keep these values.`,
+        `Variants or product images use ${used.map((v) => `"${v.value}"`).join(', ')}; keep these values.`,
       );
     }
     if (removed.length > 0) {

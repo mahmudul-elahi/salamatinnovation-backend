@@ -35,6 +35,14 @@ export const AuditEntity = {
   Product: 'Product',
   /** A variant with its prices; label "SKU Product name Variant name". */
   ProductVariant: 'ProductVariant',
+  /** A specification group or item; label = its name ("Display / Size"). */
+  SpecGroup: 'SpecGroup',
+  /** Meta tags of a record; label "PRODUCT Galaxy S24" or "tekzo: …". */
+  SeoMeta: 'SeoMeta',
+  /** A care plan; label = its name. */
+  CarePlan: 'CarePlan',
+  /** The gifts of a product; label = the product name. */
+  GiftRule: 'GiftRule',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

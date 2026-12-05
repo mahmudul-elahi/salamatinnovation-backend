@@ -85,6 +85,12 @@ model StockAdjustmentItem { id String @id @default(uuid())  adjustmentId String 
 | `POST /api/stock/verify` (levels vs sum of movements; report differences) | `inventory:admin` | `stock:recalculate` |
 | Lookups `serials?variantId=&branchId=&status=IN_STOCK&search=`, `transfer-serials?fromBranchId=`, `warehouses` | signed in | `search-product-serial`, `stock-transfer-search-serial`, `product/variant-serial/{variantId}`, `warehouses` |
 
+### Moved here from step 13 (serial barcodes)
+Step 13 built variant barcodes and labels; the routes that work on serials come here:
+- `barcode-generates` (list generated serials), `product-barcode-generate` for serials (pre-generate `GENERATED` serials, automatically or typed in), `product-barcodes` and `DELETE product/barcodes/{barcode}` (list and delete unreceived generated serials), `product-print-barcodes` and `barcode-generated-pdf` (print them, recording `Printed` with who and when).
+- Document kind `barcodes.serials`: reuse `src/modules/product-content/barcodes/label-sheet.ts` (`labelSheet()` with `qrImage` per label: the QR links to `https://www.salamatinnovation.com/product/verify?serial_number=…`, as Laravel's serial label did) and the `label-60x40` / `a4-3x8` layouts. The caption is the serial number; Laravel's serial label also showed the warranty in months.
+- Permissions: `barcodes:read` to print, `barcodes:write` to generate, add `barcodes:delete`; `view_product_serial_history` → the unit history above.
+
 ## Tests
 - Unit: average cost maths; serial count rules.
 - E2e: approving a transfer moves serials and counts; approving twice → 400; a serial sold meanwhile → 400 with its number; two parallel issues of the last unit → one 409; `stock/verify` shows no difference after 200 random operations.

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { AuditAction, Prisma } from '@prisma/client';
+import { AuditAction, Prisma, SeoEntityType } from '@prisma/client';
 import { toOrderBy } from '../../../common/pagination/order-by.js';
 import {
   createPaginatedResult,
@@ -221,6 +221,10 @@ export class BrandsService {
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.brand.delete({ where: { id } });
+        // Its meta tags (SEO rows point at it by ID only).
+        await tx.seoMeta.deleteMany({
+          where: { entityType: SeoEntityType.BRAND, entityId: id },
+        });
         await this.audit.record(
           {
             entityType: AuditEntity.Brand,

@@ -204,6 +204,10 @@ export class ProductsService {
     const prices = plan.variants.map((v) =>
       mergePrices(null, v.input, `Variant ${v.sortOrder}`),
     );
+    await this.checkSkusFree(
+      plan.variants.map((v) => v.input.sku),
+      [],
+    );
     const slug = dto.slug ?? (await this.freeSlug(dto.name));
 
     const id = await this.unique(() =>
@@ -271,6 +275,12 @@ export class ProductsService {
       : dto.attributeIds
         ? this.reorderOnly(current, dto.attributeIds)
         : null;
+    if (dto.variants && plan) {
+      await this.checkSkusFree(
+        plan.variants.map((v) => v.input.sku),
+        current.variants.map((v) => v.id),
+      );
+    }
 
     await this.unique(() =>
       this.prisma.$transaction(async (tx) => {
@@ -346,9 +356,38 @@ export class ProductsService {
       }
       return { item, variant, before, after };
     });
+    // The SKUs after the change: no two alike (case aside), and none taken
+    // by another product.
+    const finalSkus = new Map<string, string>();
+    for (const variant of product.variants) {
+      const sku =
+        planned.find((p) => p.variant.id === variant.id)?.item.sku ??
+        variant.sku;
+      const other = finalSkus.get(sku.toLowerCase());
+      if (other) {
+        throw new BadRequestException(
+          `Two variants would have the SKU ${sku} (${other} and ${variant.name || variant.sku}).`,
+        );
+      }
+      finalSkus.set(sku.toLowerCase(), variant.name || variant.sku);
+    }
+    const renamed = planned.filter(
+      (p) => p.item.sku !== undefined && p.item.sku !== p.variant.sku,
+    );
+    await this.checkSkusFree(
+      renamed.map((p) => p.item.sku!),
+      product.variants.map((v) => v.id),
+    );
 
     await this.unique(() =>
       this.prisma.$transaction(async (tx) => {
+        // Free the changing SKUs first, so two variants can swap them.
+        for (const { variant } of renamed) {
+          await tx.productVariant.update({
+            where: { id: variant.id },
+            data: { sku: `~${variant.id}` },
+          });
+        }
         for (const { item, variant, before, after } of planned) {
           await tx.productVariant.update({
             where: { id: variant.id },
@@ -704,6 +743,31 @@ export class ProductsService {
     if (isOnline && posOnly) {
       throw new BadRequestException(
         'A POS-only product cannot be shown online.',
+      );
+    }
+  }
+
+  /**
+   * SKUs are unique whatever their case (search and lookups match them case
+   * aside). `ownIds`: this product's variants, which may swap SKUs.
+   */
+  private async checkSkusFree(
+    skus: readonly string[],
+    ownIds: readonly string[],
+  ): Promise<void> {
+    if (skus.length === 0) return;
+    const taken = await this.prisma.productVariant.findFirst({
+      where: {
+        id: { notIn: [...ownIds] },
+        OR: skus.map((sku) => ({
+          sku: { equals: sku, mode: 'insensitive' as const },
+        })),
+      },
+      select: { sku: true, product: { select: { name: true } } },
+    });
+    if (taken) {
+      throw new ConflictException(
+        `The SKU ${taken.sku} belongs to ${taken.product.name}.`,
       );
     }
   }

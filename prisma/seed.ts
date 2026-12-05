@@ -11,6 +11,7 @@ import { sealIdNumbers } from './seeds/seal-id-numbers.seed.js';
 import { seedCashPaymentMethod } from './seeds/payment-methods.seed.js';
 import { seedGeo } from './seeds/geo.seed.js';
 import { seedCatalog } from './seeds/catalog.seed.js';
+import { seedProductContent } from './seeds/product-content.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -51,6 +52,7 @@ async function main() {
     const orgUnits = await seedOrgUnits(prisma, statuses);
     await seedEmployees(prisma, roles, branches, orgUnits);
     await seedCatalog(prisma);
+    await seedProductContent(prisma);
   }
 
   console.log('[SEED] Database seeding completed successfully.');

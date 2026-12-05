@@ -747,6 +747,77 @@ describe('Catalog: categories, brands, attributes, products, prices (e2e)', () =
     });
   });
 
+  describe('edge cases', () => {
+    it('refuses a SKU that only differs in case from another product', async () => {
+      const product = data(
+        await http().get(`/api/products/${ids.product}`).set(as('admin')),
+      );
+      const res = await http()
+        .post('/api/products')
+        .set(as('admin'))
+        .send({
+          name: `${tag} Case copy`,
+          categoryId: ids.android,
+          variants: [
+            {
+              sku: (product.variants[0] as Variant).sku.toLowerCase(),
+              attributeValueIds: [],
+              maxRetailPrice: '10',
+            },
+          ],
+        });
+      expect(res.status).toBe(409);
+    });
+
+    it('lets two variants swap SKUs, but not share one', async () => {
+      const product = data(
+        await http().get(`/api/products/${ids.product}`).set(as('admin')),
+      );
+      const [a, b] = product.variants as Variant[];
+      const swap = await http()
+        .put(`/api/products/${ids.product}/variants`)
+        .set(as('admin'))
+        .send({
+          items: [
+            { id: a!.id, sku: b!.sku },
+            { id: b!.id, sku: a!.sku },
+          ],
+        });
+      expect(swap.status).toBe(200);
+      const after = data(swap).items as Variant[];
+      expect(after.find((v) => v.id === a!.id)!.sku).toBe(b!.sku);
+      expect(after.find((v) => v.id === b!.id)!.sku).toBe(a!.sku);
+
+      const share = await http()
+        .put(`/api/products/${ids.product}/variants`)
+        .set(as('admin'))
+        .send({ items: [{ id: a!.id, sku: a!.sku.toLowerCase() }] });
+      expect(share.status).toBe(400);
+    });
+
+    it('keeps a value renamed by ID even when a new row reuses its old text', async () => {
+      const res = await http()
+        .patch(`/api/attributes/${ids.color}`)
+        .set(as('admin'))
+        .send({
+          values: [
+            { id: ids.values.Black, value: 'Onyx Black' },
+            { id: ids.values.Blue, value: 'Navy' },
+            { value: 'Blue' },
+          ],
+        });
+      expect(res.status).toBe(200);
+      const values = data(res).values as { id: string; value: string }[];
+      expect(values.map((v) => v.value)).toEqual([
+        'Onyx Black',
+        'Navy',
+        'Blue',
+      ]);
+      expect(values[1]!.id).toBe(ids.values.Blue);
+      expect(values[2]!.id).not.toBe(ids.values.Blue);
+    });
+  });
+
   describe('deleting', () => {
     it('hides a product until it is restored', async () => {
       const gone = await http()

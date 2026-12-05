@@ -96,6 +96,7 @@ src/
     contacts/             customers and suppliers (one per phone), documents, saved addresses, timeline, import/export
     partners/             dealers, retailers, B2B, franchises, applications, status history, metrics
     catalog/              categories (tree), brands, attributes, products with variants and prices, the selling-price rule
+    product-content/      specifications (and scraping them), SEO and long descriptions, gallery, care plans, gifts, barcode labels
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -289,9 +290,33 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Products** are created with every variant and price in one request. Each variant has one value of each of the product's attributes (`attributeIds`, in display order); its combination is its identity, so on edit a row with the same values is the same variant and keeps its ID, history and any price you leave out. Variants left out are deleted, refused (409) while they have history: other modules register a `VariantUsageCheck` with `VariantUsageRegistry` (serials in step 14, sales in step 18). Deleting a product is a soft delete; it goes offline and can be restored.
 - **Prices** are Laravel's: MRP (`maxRetailPrice`, required), retail, dealer and B2B prices, and a percent or fixed discount; none may exceed the MRP. **Selling price** (`pricing/selling-price.ts`, Laravel `VariantSellingPriceService`): the MRP less a running offer's discount, else the variant's percent discount (when above 0), else its fixed discount; never below 0, rounded half up to 2 decimals. `price` in pricing answers is what a customer type pays: dealers and B2B buyers pay their own price where the variant has one. Offers plug in with `PricingService.useOfferSource()` (step 26). Every price change is a `ProductVariant` entry in the audit log, so the price on any date can be traced. `salePrice` on `PUT /products/:id/variants` sets the fixed discount to MRP minus it, as Laravel's variant screen did.
 - **Flags:** `status` (INACTIVE, ACTIVE, PENDING, REJECTED, APPROVED), `displayFlags` (SLIDER, NEW_ARRIVAL, COMING_SOON, FEATURED: Laravel statuses 5-8), `isOnline` (needs `products:publish`), `posOnly` (never online), `isChinese`, `isUnofficial`, `isRefurbished`, `hasOfficialWarranty`. `tracking: SERIAL` marks products sold by serial/IMEI (step 14).
-- **Images:** category and brand logos and banners, and the product thumbnail, are public WebP files (`PublicImagesService`). Gallery images per colour, videos, specifications and SEO rows come in step 13.
+- **Images:** category and brand logos and banners, and the product thumbnail, are public WebP files (`PublicImagesService`). Gallery images per colour and videos are product content (below).
 - **Events:** `catalog.product.changed`, `catalog.category.changed`, `catalog.brand.changed` (IDs only) after each change, for the storefront pages and search documents (step 27).
 - **Lookups:** `categories` (`parentId=`, `brandId=`), `nested-categories`, `brands`, `attributes`, `attribute-values` (`attributeId=`), `colors`, `products` (`categoryId=`, `brandId=`), `variants` (`productId=`; with MRP and selling price, for POS lines), for any signed-in user.
+
+## Product content: specifications, SEO, gallery, care plans, gifts, barcodes
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/spec-groups[?search=]`, `GET /api/spec-groups/:id`, `GET /api/products/:id/specs` | `specifications:read` |
+| `POST /api/spec-groups`, `PATCH /api/spec-groups/:id`, `PUT /api/spec-groups/order`; `POST /api/products/:id/specs`, `PUT /api/products/:id/specs[/:specId]`; `POST /api/products/specs/scrape` | `specifications:write` |
+| `DELETE /api/spec-groups/:id`, `DELETE /api/products/:id/specs/:specId` | `specifications:delete` |
+| `GET /api/seo/{product,category,brand}/:id[?storefrontId=]`; `PUT`, `DELETE` | `seo:read` / `seo:write` |
+| `GET /api/products/:id/media`, `GET /api/products/:id/care-plans` | `products:read` |
+| `POST /api/products/:id/images` (multipart), `PATCH/DELETE /api/products/:id/images/:imageId`, `PUT /api/products/:id/images/order`; the same for `videos`; `PUT /api/products/:id/care-plans` | `products:write` |
+| `GET /api/care-plans`, `GET /api/care-plans/:id`; `POST`, `PATCH`; `DELETE` | `care_plans:read` / `:write` / `:delete` |
+| `GET /api/gift-rules[?productId=&isActive=]`, `GET /api/gift-rules/:id`, `GET /api/gift-rules/by-product/:productId`; `POST`, `PATCH /:id`, `PATCH /:id/status`; `DELETE` | `gifts:read` / `:write` / `:delete` |
+| `POST /api/barcodes/variants` | `barcodes:write` |
+| `POST /api/barcodes/labels` (label data), `POST /api/barcodes/labels/pdf` (up to 100 labels at once); document `barcodes.labels` (up to 2000) | `barcodes:read` |
+
+- **Specifications** are two levels of headings, groups ("Display") and their items ("Size"), and per product rows of group, item and details. One name per level, case aside. `PATCH /spec-groups/:id` with `items` replaces the item list (matched by ID, else by name; items can swap names); headings in use can't be deleted. `PUT /products/:id/specs` replaces the table, or adds to it with `append: true`; groups and items may be given by name and are created when missing (Laravel save-specs).
+- **Scraping** (`POST /products/specs/scrape`) reads a product page and returns a preview; nothing is saved. Parsing (`scraping/spec-parser.ts`, cheerio) follows Laravel: definition lists, then tables (a lone `<th>` row starts a group), then a heading followed by a table. The fetcher (`scraping/safe-fetch.ts`) only reads http/https on ports 80/443, refuses private, local, link-local (cloud metadata) and reserved addresses on every hop (redirects included) and connects to the address it checked, and stops at 15 s or 5 MB. Errors are 422 with the reason.
+- **SEO** per product, category and brand: meta title, meta description, tags and the long description (HTML). The shared row applies to every online store; a store (`storefrontId`, an ONLINE branch) can override any field, and `effective` is what that store shows. A row left empty is removed, so the store falls back on the shared values. Name and slug are edited on the record itself. Step 32 builds its storefront SEO screens on this `SeoMeta` table.
+- **Gallery:** images (public WebP, 1600px) per colour (a value of one of the product's attributes) or for every colour; each colour, and the images for every colour, always have exactly one primary image. Videos are links, optionally per colour. A colour with images or videos can't be removed from its attribute.
+- **Care plans** are priced as a percentage of the item (Laravel `cares.value`, 1 to 100); `PUT /products/:id/care-plans` sets the ones a product offers. Sales use them in step 18.
+- **Gifts:** one set-up per product: products (any variant) or particular variants, with quantities; on or off. A gifted variant can't be deleted from its product (a `VariantUsageCheck`). Pre-owned items get gifts in step 26.
+- **Barcodes:** `POST /barcodes/variants` gives variants without a barcode an in-store EAN-13 (prefix 200, GS1's range for internal numbers). Labels print the product, variant, MRP and the barcode (EAN-13 when the code is one, else Code 128 of the barcode or SKU): `label-60x40` puts one label per 60 x 40 mm page for thermal label printers (Laravel's layout), `a4-3x8` fills A4 sheets of 24. Serial labels come with the serials (step 14) and reuse `barcodes/label-sheet.ts`.
+- **Lookups:** `spec-groups`, `spec-items` (`groupId=`), `care-plans` (`productId=`).
 
 ## Documents: PDF, Excel, barcodes
 

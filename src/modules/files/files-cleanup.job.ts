@@ -14,7 +14,8 @@ const BATCH = 500;
  * Deletes, once a day, files nothing will ever use: direct uploads never
  * confirmed, and photos, documents, exports and public images whose record
  * is gone (replaced, deleted, or never saved): logos and banners of
- * settings, payment methods, categories and brands, product thumbnails. Media library files are kept
+ * settings, payment methods, categories and brands, product thumbnails and
+ * gallery images. Media library files are kept
  * until someone deletes them.
  */
 @Injectable()
@@ -74,7 +75,8 @@ export class FilesCleanupJob {
               AND NOT EXISTS (SELECT 1 FROM "brands" b
                               WHERE f."id" IN (b."logoFileId", b."secondaryLogoFileId",
                                                b."infoBannerFileId", b."shopBannerFileId"))
-              AND NOT EXISTS (SELECT 1 FROM "products" p WHERE p."thumbnailFileId" = f."id"))
+              AND NOT EXISTS (SELECT 1 FROM "products" p WHERE p."thumbnailFileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "product_images" i WHERE i."fileId" = f."id"))
         )
       ORDER BY f."createdAt"
       LIMIT ${BATCH}`;

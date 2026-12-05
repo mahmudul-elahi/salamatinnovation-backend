@@ -16,6 +16,7 @@ Everything the storefronts need to be found: per-storefront site settings and sh
 ## Decide first
 - A storefront is an `ONLINE` branch with a unique `slug` (`salamat`, `tekzo`), built in step 04. This step keys everything by that branch.
 - Product SEO from step 13 moves here (one `SeoMeta` table for every kind of record), so there is one place to edit meta tags.
+- **Step 13 already made `SeoMeta`** (`prisma/schema/product-content.prisma`, API `GET/PUT/DELETE /api/seo/{product,category,brand}/:id?storefrontId=`): `storefrontId` (`""` is the shared row every store falls back on, field by field), `entityType` (PRODUCT, CATEGORY, BRAND), `entityId`, `metaTitle`, `metaDescription`, `tags String[]`, `longDescription`. Extend it rather than adding a second table: add `PAGE` to `SeoEntityType`, `slug` and `isActive`, and map this design's `metaTags` to `tags`.
 
 ## NestJS design
 ```prisma

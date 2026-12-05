@@ -1,0 +1,169 @@
+// Product content (step 13): specification tables, SEO and long
+// descriptions, gallery images and videos, care plans and gift rules.
+// Barcode labels are made from the variants (ProductVariant.barcode) by the
+// barcodes.labels document; serial labels come with the serials (step 14).
+
+/// Specification headings, two levels deep: a group ("Display") and its
+/// items ("Size", "Resolution"). Laravel specification_groups.
+model SpecGroup {
+  id        String        @id @default(uuid())
+  parentId  String?
+  parent    SpecGroup?    @relation("SpecGroupTree", fields: [parentId], references: [id], onDelete: Cascade)
+  items     SpecGroup[]   @relation("SpecGroupTree")
+  name      String        @db.VarChar(255)
+  /// parentId (empty for a group) and the lower-case name: one name per
+  /// level, also for groups, whose parentId is NULL.
+  uniqueKey String        @unique @db.VarChar(400)
+  sortOrder Int           @default(0)
+  specs     ProductSpec[] @relation("SpecGroupSpecs")
+  itemSpecs ProductSpec[] @relation("SpecItemSpecs")
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([parentId, sortOrder])
+  @@map("spec_groups")
+}
+
+/// One row of a product's specification table: group, item, details.
+model ProductSpec {
+  id        String     @id @default(uuid())
+  productId String
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  groupId   String
+  group     SpecGroup  @relation("SpecGroupSpecs", fields: [groupId], references: [id], onDelete: Restrict)
+  itemId    String?
+  item      SpecGroup? @relation("SpecItemSpecs", fields: [itemId], references: [id], onDelete: Restrict)
+  details   String
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([productId, sortOrder])
+  @@index([groupId])
+  @@index([itemId])
+  @@map("product_specs")
+}
+
+/// Meta tags and the long description of a product, category or brand.
+/// storefrontId "" is the shared row; a storefront's own row (an ONLINE
+/// branch) overrides it field by field. Laravel seo and long_descriptions.
+model SeoMeta {
+  id              String        @id @default(uuid())
+  /// Never NULL, so the unique key also holds for the shared row.
+  storefrontId    String        @default("")
+  entityType      SeoEntityType
+  entityId        String
+  metaTitle       String?       @db.VarChar(255)
+  metaDescription String?
+  tags            String[]
+  /// HTML from the editor.
+  longDescription String?
+  updatedById     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([storefrontId, entityType, entityId])
+  @@index([entityType, entityId])
+  @@map("seo_meta")
+}
+
+/// A gallery image; images of a colour value show when that colour is
+/// picked. One primary image per colour (or per product, without colour).
+model ProductImage {
+  id               String          @id @default(uuid())
+  productId        String
+  product          Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeValueId String?
+  attributeValue   AttributeValue? @relation(fields: [attributeValueId], references: [id], onDelete: Restrict)
+  fileId           String          @unique
+  file             File            @relation("ProductImageFile", fields: [fileId], references: [id], onDelete: Restrict)
+  altText          String?         @db.VarChar(255)
+  sortOrder        Int             @default(0)
+  isPrimary        Boolean         @default(false)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([productId, sortOrder])
+  @@index([attributeValueId])
+  @@map("product_images")
+}
+
+/// A video link (YouTube and the like), optionally for one colour.
+model ProductVideo {
+  id               String          @id @default(uuid())
+  productId        String
+  product          Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeValueId String?
+  attributeValue   AttributeValue? @relation(fields: [attributeValueId], references: [id], onDelete: Restrict)
+  url              String          @db.VarChar(1000)
+  title            String?         @db.VarChar(255)
+  sortOrder        Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([productId, sortOrder])
+  @@index([attributeValueId])
+  @@map("product_videos")
+}
+
+/// A care package sold with a product: its price is `percent` of the
+/// item's price (Laravel cares.value, 1-100).
+model CarePlan {
+  id          String            @id @default(uuid())
+  name        String            @unique @db.VarChar(255)
+  percent     Decimal           @db.Decimal(7, 4)
+  description String?
+  isActive    Boolean           @default(true)
+  products    ProductCarePlan[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@map("care_plans")
+}
+
+/// The care plans offered with a product (Laravel product_cares).
+model ProductCarePlan {
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  carePlanId String
+  carePlan   CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+  sortOrder  Int      @default(0)
+
+  @@id([productId, carePlanId])
+  @@index([carePlanId])
+  @@map("product_care_plans")
+}
+
+/// Free gifts given with a product (Laravel gift_products). Pre-owned
+/// items get theirs in step 26.
+model GiftRule {
+  id        String         @id @default(uuid())
+  productId String         @unique
+  product   Product        @relation("GiftRuleProduct", fields: [productId], references: [id], onDelete: Cascade)
+  isActive  Boolean        @default(true)
+  items     GiftRuleItem[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@map("gift_rules")
+}
+
+/// A gift: a product, or one of its variants, and how many.
+/// Laravel gift_product_variants.
+model GiftRuleItem {
+  id         String          @id @default(uuid())
+  giftRuleId String
+  giftRule   GiftRule        @relation(fields: [giftRuleId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product         @relation("GiftRuleItemProduct", fields: [productId], references: [id], onDelete: Restrict)
+  /// Empty: the customer may get any variant of the product.
+  variantId  String?
+  variant    ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity   Int             @default(1)
+  sortOrder  Int             @default(0)
+
+  @@index([giftRuleId, sortOrder])
+  @@index([productId])
+  @@index([variantId])
+  @@map("gift_rule_items")
+}

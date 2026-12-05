@@ -251,6 +251,76 @@ export const PERMISSIONS = [
       'Set variant prices and discounts: MRP, retail, dealer, B2B (also needs products:write)',
   },
   {
+    name: 'specifications:read',
+    module: 'catalog',
+    description: 'View specification groups and product specifications',
+  },
+  {
+    name: 'specifications:write',
+    module: 'catalog',
+    description:
+      'Add and edit specification groups and product specifications, scrape them from a web page',
+  },
+  {
+    name: 'specifications:delete',
+    module: 'catalog',
+    description:
+      'Delete specification groups no product uses, and product specification rows',
+  },
+  {
+    name: 'seo:read',
+    module: 'catalog',
+    description:
+      'View meta tags and long descriptions of products, categories and brands',
+  },
+  {
+    name: 'seo:write',
+    module: 'catalog',
+    description:
+      'Edit meta tags and long descriptions, shared or per online store',
+  },
+  {
+    name: 'care_plans:read',
+    module: 'catalog',
+    description: 'View care plans',
+  },
+  {
+    name: 'care_plans:write',
+    module: 'catalog',
+    description: 'Add and edit care plans',
+  },
+  {
+    name: 'care_plans:delete',
+    module: 'catalog',
+    description: 'Delete care plans',
+  },
+  {
+    name: 'gifts:read',
+    module: 'catalog',
+    description: 'View the free gifts given with products',
+  },
+  {
+    name: 'gifts:write',
+    module: 'catalog',
+    description:
+      'Set up the free gifts given with products, turn them on or off',
+  },
+  {
+    name: 'gifts:delete',
+    module: 'catalog',
+    description: 'Delete gift set-ups',
+  },
+  {
+    name: 'barcodes:read',
+    module: 'catalog',
+    description: 'Print barcode labels for variants',
+  },
+  {
+    name: 'barcodes:write',
+    module: 'catalog',
+    description: 'Give variants without a barcode a new EAN-13 barcode',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

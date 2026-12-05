@@ -1,6 +1,6 @@
 // Catalog (step 12): categories, brands, attributes, products, variants and
-// their prices. Images, videos, specifications and SEO rows come in step 13;
-// stock and serials in step 14.
+// their prices. Images, videos, specifications and SEO rows are in
+// product-content.prisma (step 13); stock and serials come in step 14.
 
 /// A product category; nested to any depth (parentId). sortOrder orders
 /// siblings (drag and drop).
@@ -86,6 +86,8 @@ model AttributeValue {
   colorHex    String?                 @db.VarChar(7)
   sortOrder   Int                     @default(0)
   variants    VariantAttributeValue[]
+  images      ProductImage[]
+  videos      ProductVideo[]
   createdAt   DateTime                @default(now())
   updatedAt   DateTime                @updatedAt
 
@@ -138,6 +140,12 @@ model Product {
   sortNumber          Int?
   attributes          ProductAttribute[]
   variants            ProductVariant[]
+  specs               ProductSpec[]
+  images              ProductImage[]
+  videos              ProductVideo[]
+  carePlans           ProductCarePlan[]
+  giftRule            GiftRule?            @relation("GiftRuleProduct")
+  givenAsGift         GiftRuleItem[]       @relation("GiftRuleItemProduct")
   createdById         String?
   createdBy           User?                @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   deletedAt           DateTime?
@@ -182,6 +190,7 @@ model ProductVariant {
   sortOrder  Int                     @default(0)
   values     VariantAttributeValue[]
   price      VariantPrice?
+  giftItems  GiftRuleItem[]
   createdAt  DateTime                @default(now())
   updatedAt  DateTime                @updatedAt
 
