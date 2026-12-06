@@ -61,6 +61,14 @@ export const DEMO_ROLES = [
       'stock_adjustments:approve',
       'stock_adjustments:cancel',
       'stock_adjustments:delete',
+      // Collects dues, pays suppliers and undoes mistakes in the branch;
+      // the books themselves (accounts, manual entries) are the accountant's.
+      'payments:read',
+      'payments:receive',
+      'payments:send',
+      'payments:void',
+      'ledgers:read',
+      'ledgers:export',
     ],
   },
   {
@@ -75,6 +83,9 @@ export const DEMO_ROLES = [
       'care_plans:read',
       'gifts:read',
       'inventory:read',
+      // Collects dues and prints the receipt.
+      'payments:read',
+      'payments:receive',
     ],
   },
   {
@@ -113,6 +124,14 @@ export const DEMO_ROLES = [
       'inventory:costs',
       'stock_transfers:read',
       'stock_adjustments:read',
+      'payments:read',
+      'payments:receive',
+      'payments:send',
+      'payments:void',
+      'ledgers:read',
+      'ledgers:export',
+      'accounting:read',
+      'accounting:write',
     ],
   },
   {

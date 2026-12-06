@@ -61,6 +61,9 @@ model Contact {
   documents ContactDocument[]
   addresses ContactAddress[]
 
+  journalLines JournalLine[]
+  payments     Payment[]
+
   @@index([name])
   @@index([isCustomer, deletedAt])
   @@index([isSupplier, deletedAt])

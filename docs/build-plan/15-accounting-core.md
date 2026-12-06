@@ -1,9 +1,32 @@
 # Step 15: Accounting core: ledger, transactions, payments, advances
 
-**Status:** ⬜ · **Depends on:** 07, 11
+**Status:** ✅ Done (completed 2026-12-06; sales, purchases and expenses register their documents with `SettlementRegistry` in steps 16-19) · **Depends on:** 07, 11
 
 ## Goal
 Record every payment in and out, know each customer's and supplier's balance, collect dues, pay suppliers, handle advances, print vouchers and ledgers, and list receivables and payables.
+
+## What exists
+- **Module** `src/modules/accounting/` (`prisma/schema/accounting.prisma`, migration `20261206080000_accounting_core`): `Account`, `JournalEntry` (`JV-000123`, document type `JOURNAL_ENTRY`), `JournalLine` (with the entry's branch and date, the contact, the payment method; CHECK: one side, positive), `Payment`, `PaymentAllocation`. Enums `AccountType`, `SystemAccount`, `PaymentKind`, `PaymentDirection`, `PaymentStatus`, and `DocPaymentStatus` for steps 16-19.
+- **Ledger** `ledger/`: `chart.ts` (system accounts, an account per payment method and per director, made when needed under a lock), `posting-rules.ts` (payment lines, reversal, balance checks; pure), `allocation.ts` (Laravel's spreading of a payment; pure), `amount-in-words.ts`, `journal-sources.ts`, and `PostingService` (the only writer of entries).
+- **Settlement** `settlement/settlement.registry.ts`: what a document kind registers so payments can pay it (`lockOpen`, `lock`, `setPaid`), and `paymentStatusFor`. Steps 16-19 register expenses, purchases, sales and returns.
+- **API:** payments (collect, pay, void, list, one, voucher PDF), advances, contact ledger (JSON, PDF, Excel), contacts with balances, receivables and payables with ageing, transactions, chart of accounts with trial balance, account statements, journal (list, one, post, reverse); document kinds `payments.voucher`, `ledgers.contact`; lookup `ledger-contacts`; events `accounting.payment.posted|voided`.
+- **Permissions:** `payments:read|receive|send|void`, `ledgers:read|export`, `accounting:read|write`. Audit entities `Payment`, `JournalEntry`.
+- **Seed:** the chart of accounts (production too; the app also makes it on start-up). Demo roles: Store Manager collects, pays, voids and reads ledgers; Cashier collects; Accountant does all of it plus the accounts and manual entries.
+- **Tests:** unit (`test/unit/modules/accounting/`: allocation copied from Laravel's rules, every posting rule, reversal, balance checks, amount in words, statuses) and e2e (`test/accounting.e2e-spec.ts`, 29 tests, with stand-in sales and purchases registered in the settlement registry).
+
+## Decisions
+- **Per branch, like Laravel's per tenant:** a contact's dues and unused advance are counted in the branch the payment is made in.
+- **An advance without a payment method** (Laravel advance-credit/store had none and moved no money) is posted against *Opening balances* (`3900`). With a method the money is recorded as received or paid.
+- **Void, not delete** (Laravel payment-history and ledger-reports delete): a reversing entry dated today, the advance it used given back (Laravel never restored it), the paid amounts recalculated. Voided payments stay in the payment list and in ledgers (the payment and its void). A payment whose new advance later payments used is refused (409) until those are voided, so an advance never goes below 0.
+- **Numbers:** step 07's series, `CLT-` / `SLT-` for payments and `ADV-` / `SADV-` when none of the new money paid a document (Laravel's rule for `advance_received`). Laravel's supplier payments were numbered `PP-`, the purchase series; they no longer collide.
+- **Who can be paid:** money in comes from customers, money out goes to suppliers or used-device sellers.
+- **Ledger rows net each entry for the contact:** a payment that used an advance shows one credit of the new money, as in Laravel. Sales, purchases and returns appear when steps 17-19 post them.
+- **Director-owned payment methods** post to the director's current account (equity). Laravel's automatic Income (step 16) is this line; no separate row is made.
+- **Ageing:** payments clear the oldest dues first, so what is still owed is aged from the newest debits.
+- **Manual journal entries** (⭐ new) bring opening dues and balances in; contact accounts need the contact; groups and closed accounts take no postings. Reversal is the only undo.
+- **Payments need an `Idempotency-Key`**, as every route that moves money.
+- **Amount in words** keeps Laravel's Indian grouping and wording ("… Taka And … Paisa Only"), without its bugs ("ZeroTaka", crores above 999).
+- **Dropped:** `ReconcileLedgerTransactions` (balances come from the journal; nothing can go out of step) and `ledger_transactions` (allocations and entry lines replace it).
 
 ## Laravel code to read
 - `ledgers` (`date, invoice_number, full_invoice_number, contact_id, tenant_id, payment_method_id, debit, credit, type, note`); `type` values: `payment_received`, `payment_sent`, `receivable`, `payable`, `advance_received`, `advance_sent`
@@ -84,7 +107,7 @@ model PaymentAllocation { paymentId String  documentType String /// SALE, PURCHA
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] Payment numbers: the frontend numbers payments `PAY-3595`, continuing after the highest number of any payment. Laravel uses `PMT-` (and the sale/purchase prefixes for invoice payments). Keep Laravel's prefixes for migrated and new records (step 07); the frontend shows what the API returns.
+- [x] Payment numbers: the frontend numbers payments `PAY-3595`, continuing after the highest number of any payment. Laravel uses `PMT-` (and the sale/purchase prefixes for invoice payments). Keep Laravel's prefixes for migrated and new records (step 07); the frontend shows what the API returns. → `CLT-`, `SLT-`, `ADV-`, `SADV-` from the API.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -93,46 +116,46 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (15)
 
-- [ ] `GET /api/admin/landlord/credit-vouchers/{ledger}` (PaymentHistoryController@creditVoucher)
-- [ ] `POST /api/admin/landlord/customers-payment` (CustomerPaymentController@store)
-- [ ] `GET /api/admin/landlord/debit-vouchers/{ledger}` (PaymentHistoryController@debitVoucher)
-- [ ] `GET /api/admin/landlord/payment-history` (PaymentHistoryController@index)
-- [ ] `DELETE /api/admin/landlord/payment-history/{ledgerId}` (PaymentHistoryController@delete)
-- [ ] `GET /api/admin/landlord/payments` (CustomerPaymentController@index)
-- [ ] `GET /api/admin/pos/customer-ledger-reports-download/{contactId}` (CustomerReportDownloadController@download)
-- [ ] `GET /api/admin/pos/customer-ledger-reports/{contactId}` (CustomerReportController@ledgerReport)
-- [ ] `DELETE /api/admin/pos/ledger-reports/{ledgerId}` (CustomerReportController@delete)
-- [ ] `GET /api/admin/pos/ledgers` (CustomerReportController@index)
-- [ ] `GET /api/admin/pos/payables` (DailyPayReceivableController@payAble)
-- [ ] `GET /api/admin/pos/receivables` (DailyPayReceivableController@receivedAble)
-- [ ] `GET /api/admin/pos/supplier-ledger-reports-download/{id}` (SupplierReportDownloadController@download)
-- [ ] `GET /api/admin/pos/supplier-ledger-reports/{id}` (SupplierReportController@supplierLedgerDetail)
-- [ ] `GET /api/admin/pos/transactions` (StatementController@transaction)
+- [x] `GET /api/admin/landlord/credit-vouchers/{ledger}` (PaymentHistoryController@creditVoucher) → `GET /api/payments/:id/voucher` (money received)
+- [x] `POST /api/admin/landlord/customers-payment` (CustomerPaymentController@store) → `POST /api/payments` with `direction: IN`
+- [x] `GET /api/admin/landlord/debit-vouchers/{ledger}` (PaymentHistoryController@debitVoucher) → `GET /api/payments/:id/voucher` (money paid)
+- [x] `GET /api/admin/landlord/payment-history` (PaymentHistoryController@index) → `GET /api/payments`
+- [x] `DELETE /api/admin/landlord/payment-history/{ledgerId}` (PaymentHistoryController@delete) → replaced by `POST /api/payments/:id/void`
+- [x] `GET /api/admin/landlord/payments` (CustomerPaymentController@index) → `GET /api/payments?direction=IN`
+- [x] `GET /api/admin/pos/customer-ledger-reports-download/{contactId}` (CustomerReportDownloadController@download) → `GET /api/contacts/:id/ledger/download?format=pdf|xlsx`
+- [x] `GET /api/admin/pos/customer-ledger-reports/{contactId}` (CustomerReportController@ledgerReport) → `GET /api/contacts/:id/ledger`
+- [x] `DELETE /api/admin/pos/ledger-reports/{ledgerId}` (CustomerReportController@delete) → replaced by `POST /api/payments/:id/void` and `POST /api/journal/:id/reverse`
+- [x] `GET /api/admin/pos/ledgers` (CustomerReportController@index) → `GET /api/ledgers` (`balanceSide` for Laravel `balance_type`)
+- [x] `GET /api/admin/pos/payables` (DailyPayReceivableController@payAble) → `GET /api/payables` (with ageing)
+- [x] `GET /api/admin/pos/receivables` (DailyPayReceivableController@receivedAble) → `GET /api/receivables` (with ageing)
+- [x] `GET /api/admin/pos/supplier-ledger-reports-download/{id}` (SupplierReportDownloadController@download) → `GET /api/contacts/:id/ledger/download`
+- [x] `GET /api/admin/pos/supplier-ledger-reports/{id}` (SupplierReportController@supplierLedgerDetail) → `GET /api/contacts/:id/ledger`
+- [x] `GET /api/admin/pos/transactions` (StatementController@transaction) → `GET /api/transactions`
 
 ### Tables (3)
 
-- [ ] `ledger_transactions`
-- [ ] `ledgers`: Pos/Ledger/Ledger
-- [ ] `transactions`: Pos/Transaction/Transaction
+- [x] `ledger_transactions` → dropped: payment allocations and entry lines replace it
+- [x] `ledgers`: Pos/Ledger/Ledger → `payments` + `journal_entries` / `journal_lines`
+- [x] `transactions`: Pos/Transaction/Transaction → `journal_lines` with a payment method (`GET /api/transactions`), `payment_allocations` to the documents
 
 ### Permissions (15)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `delete_payment_history` → `payments:delete`
-- [ ] `download_customer_ledger_reports` → `ledgers:export`
-- [ ] `receive_customer_payment` → `payments:receive`
-- [ ] `send_supplier_payment` → `payments:send`
-- [ ] `view_credit_voucher` → `payments:read`
-- [ ] `view_customer_ledger_reports` → `ledgers:read`
-- [ ] `view_debit_voucher` → `payments:read`
-- [ ] `view_expense_transactions` → `payments:read`
-- [ ] `view_ledgers` → `ledgers:read`
-- [ ] `view_payment_history` → `payments:read`
-- [ ] `view_payments` → `payments:read`
-- [ ] `view_purchase_return_transactions` → `payments:read`
-- [ ] `view_purchase_transactions` → `payments:read`
-- [ ] `view_sale_return_transactions` → `payments:read`
-- [ ] `view_sale_transactions` → `payments:read`
+- [x] `delete_payment_history` → `payments:delete` → replaced by `payments:void`
+- [x] `download_customer_ledger_reports` → `ledgers:export` → `ledgers:export`
+- [x] `receive_customer_payment` → `payments:receive` → `payments:receive`
+- [x] `send_supplier_payment` → `payments:send` → `payments:send`
+- [x] `view_credit_voucher` → `payments:read` → `payments:read`
+- [x] `view_customer_ledger_reports` → `ledgers:read` → `ledgers:read`
+- [x] `view_debit_voucher` → `payments:read` → `payments:read`
+- [x] `view_expense_transactions` → `payments:read` → `payments:read` (the expense list itself in step 16)
+- [x] `view_ledgers` → `ledgers:read` → `ledgers:read`
+- [x] `view_payment_history` → `payments:read` → `payments:read`
+- [x] `view_payments` → `payments:read` → `payments:read`
+- [x] `view_purchase_return_transactions` → `payments:read` → `payments:read` (`GET /api/payments?documentType=`; screens in step 17)
+- [x] `view_purchase_transactions` → `payments:read` → `payments:read` (`GET /api/payments?documentType=`; screens in step 17)
+- [x] `view_sale_return_transactions` → `payments:read` → `payments:read` (`GET /api/payments?documentType=`; screens in step 19)
+- [x] `view_sale_transactions` → `payments:read` → `payments:read` (`GET /api/payments?documentType=`; screens in step 18)
 
 </details>

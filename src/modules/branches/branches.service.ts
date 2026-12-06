@@ -24,7 +24,8 @@ import {
   type BranchCreatedEvent,
 } from './branches.events.js';
 
-const ACTIVE_IDS_CACHE_KEY = 'branches:active-ids';
+/** Cached ids of the active branches (tests that add branches directly clear it). */
+export const ACTIVE_IDS_CACHE_KEY = 'branches:active-ids';
 const ACTIVE_IDS_CACHE_TTL_MS = 60_000;
 
 @Injectable()

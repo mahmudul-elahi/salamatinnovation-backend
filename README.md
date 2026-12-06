@@ -98,6 +98,7 @@ src/
     catalog/              categories (tree), brands, attributes, products with variants and prices, the selling-price rule
     product-content/      specifications (and scraping them), SEO and long descriptions, gallery, care plans, gifts, barcode labels
     inventory/            stock per branch and variant (ledger with weighted average cost), serial/IMEI units and their history, transfers, adjustments, serial labels
+    accounting/           double-entry journal (PostingService), chart of accounts, payments and advances, vouchers, contact ledgers, receivables/payables, transactions, manual entries
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -342,6 +343,33 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Transfers** (`ST-000001`) and **adjustments** (`DMG-000001` for damage, `ADJ-000001` for loss, found goods, count corrections and opening stock) are drafts until approved; approval moves everything at once, under lock. Drafts can be cancelled or deleted; approved ones are history. Lines are serial units or, for products without serial numbers, quantities. Drafts are checked against the stock when made, and again on approval.
 - **Catalog:** a variant with stock history or serial numbers can't be deleted, and a product's tracking (serial or not) can't change once it has any.
 - **Lookups:** `serials` (`branchId=&variantId=&status=`), `transfer-serials` (`fromBranchId=`), `stock-branches` (every active branch), `stock-variants` (`branchId=&inStock=&tracking=`, with the count).
+
+## Accounting: payments, advances, ledgers, journal
+
+| Endpoint | Permission |
+| --- | --- |
+| `POST /api/payments` `{ direction: IN\|OUT, contactId, paymentMethodId, amount, date?, note?, allocations? }` (Idempotency-Key required) | `payments:receive` (IN) / `payments:send` (OUT) |
+| `POST /api/advances` `{ type: RECEIVABLE\|PAYABLE, contactId, amount, paymentMethodId?, date?, note? }` (Idempotency-Key required) | `payments:receive` / `payments:send` |
+| `GET /api/payments[?direction=&kind=&status=&contactId=&paymentMethodId=&documentType=&documentId=&from=&to=&branchId=&search=]`, `GET /api/payments/:id`, `GET /api/payments/:id/voucher` (PDF) | `payments:read` |
+| `POST /api/payments/:id/void` `{ reason? }` | `payments:void` |
+| `GET /api/ledgers[?balanceSide=debit\|credit&role=&branchId=&search=]`, `GET /api/contacts/:id/ledger[?from=&to=&branchId=]` | `ledgers:read` |
+| `GET /api/contacts/:id/ledger/download?format=pdf\|xlsx`; document `ledgers.contact` | `ledgers:export` |
+| `GET /api/receivables`, `GET /api/payables` `[?asOf=&branchId=&search=]` (with ageing) | `ledgers:read` |
+| `GET /api/transactions[?paymentMethodId=&direction=&type=&contactId=&from=&to=&branchId=&search=]` | `ledgers:read` |
+| `GET /api/accounts[?asOf=&branchId=&type=]` (trial balance), `GET /api/accounts/:id/statement`, `GET /api/journal`, `GET /api/journal/:id` | `accounting:read` |
+| `POST /api/journal`, `POST /api/journal/:id/reverse` | `accounting:write` |
+
+- **The journal** (`src/modules/accounting/ledger/`): every money event is one `JournalEntry` (`JV-000123`) whose `JournalLine`s balance (a CHECK constraint keeps each line one-sided and positive). `PostingService` is the only writer: other modules call `post()` / `reverse()` inside their own transaction and never write lines themselves. Lines carry the entry's branch and date, the contact on the four contact accounts, and the payment method the money went through.
+- **Chart of accounts:** system accounts made on start-up (`1100` payment methods group, `1200` receivables, `1300` supplier advances, `1400` inventory, `2100` payables, `2200` customer advances, `3100` directors group, `3900` opening balances, `4100` sales, `4200` sales returns, `4900` other income group, `5100` cost of goods sold, `5900` expenses group); every payment method gets `1100-000n`, every director (when first needed) `3100-000n`. Groups take no postings.
+- **Balances** come only from lines. A contact's balance (above 0 they owe us) is their lines on receivables, customer advances, payables and supplier advances; ledgers net each entry, so a payment that also used an advance is one row. Laravel's `ledger:reconcile` repair has nothing to repair.
+- **Payments** (Laravel customers-payment, supplier-payment-send): the contact's unused advance in the branch and the new money pay due documents oldest first (date, then number), or the `allocations` sent, the advance first; what is left of the new money becomes an advance. Numbers keep Laravel's series: `CLT-` / `SLT-`, and `ADV-` / `SADV-` when none of the new money paid a document. Money into or out of a director's own payment method posts to the director's current account instead of the method's.
+- **Advances** recorded directly (Laravel advance-credit/store) stay advances until the next payment uses them. Without a payment method no money moves (an advance brought in from before) and the other side is *Opening balances*.
+- **Void** (Laravel payment-history delete): a reversing entry, the used advance given back, the documents' paid amounts and statuses (`DUE`, `PARTIALLY_PAID`, `PAID`) recalculated. Nothing is deleted. A payment whose new advance later payments used can't be voided until those are.
+- **Documents payments can pay** register with `SettlementRegistry` (sales in step 18, purchases in step 17, expenses in step 16): find the contact's open documents in a branch and lock them, lock some by id, save paid amount and status. Everything that moves a contact's money in a branch first takes `lockContact()` (an advisory lock), so two payments never spend the same advance or pay the same document twice.
+- **Receivables and payables** age what is still owed: payments clear the oldest first, so the rest is the newest part, aged from the day it was added (0-30, 31-60, 61-90, over 90 days).
+- **Manual entries:** opening dues and balances, corrections, bank charges. Receivables, payables and the advance accounts need the contact; others refuse one. Reversing posts the mirror entry, once; entries from payments are undone by voiding the payment.
+- **Lookups:** `ledger-contacts` (`role=customer|supplier&branchId=`), with balance, receivable, payable and unused advances for users who may see ledgers or take payments.
+- **Events:** `accounting.payment.posted`, `accounting.payment.voided`.
 
 ## Documents: PDF, Excel, barcodes
 

@@ -83,6 +83,13 @@ model CashTransfer { id String @id @default(uuid())  number String @unique  refe
 | `/api/cash-transfers` list/create/get/delete, `POST /:id/approve`, `/cancel` | `cash_transfers:*` | `landlord/cash-transfers*` |
 | Lookups `directors`, `category-directors/:categoryId`, `income-categories`, `investment-categories`, `expense-categories` | signed in | `selected/*` rows below |
 
+### From step 15 (accounting)
+- Post every money event with `PostingService.post(tx, { branchId, date, sourceType, sourceId, reference, memo, userId, lines })` inside the document's transaction (add the source type and its label to `ledger/journal-sources.ts`); undo with `PostingService.reverse()`. Never write journal lines directly. System accounts by key: `{ system: SystemAccount.RECEIVABLES }`; a payment method's money: `PostingService.moneyAccount(tx, method)` (a director's method gives the director's account).
+- Lines on receivables, payables and the advance accounts carry `contactId`; money lines carry `paymentMethodId`. Take `lockContact(tx, contactId, branchId)` first whenever the document moves a contact's money, so it queues behind payments.
+- `DocPaymentStatus` (`DUE`, `PARTIALLY_PAID`, `PAID`) already exists; `paymentStatusFor(total, paid)` gives it.
+- Register due expenses with `SettlementRegistry` (`side: 'PAYABLE'`, `lockOpen`, `lock`, `setPaid`) so `POST /api/payments` can pay them, or pay one through its own route that allocates to it.
+- Category accounts go under the `EXPENSES` (`5900`) and `OTHER_INCOME` (`4900`) groups; directors' current accounts exist under `DIRECTORS` (`3100`) via `directorAccountId()` in `ledger/chart.ts`. A payment into a director's method already posts to the director's account (no Income row needed for it).
+
 ## Tests
 - Unit: each posting rule; director balance = deposits − withdrawals against Laravel fixtures.
 - E2e: expense from a director's bKash → director balance goes up; deleting the expense reverses it; cash transfer posts nothing until approved; director profile PDF job finishes.

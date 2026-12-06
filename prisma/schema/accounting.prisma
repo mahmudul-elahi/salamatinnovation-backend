@@ -1,0 +1,169 @@
+// Accounting (step 15): a double-entry journal underneath, with Laravel's
+// screens (payments, advances, ledgers, receivables, transactions) on top.
+// Every money event is one JournalEntry whose lines balance. Customer and
+// supplier balances are the lines tagged with the contact on the four
+// contact accounts (receivables, customer advances, payables, supplier
+// advances); payment method and director balances are their accounts' lines.
+// Nothing is deleted: a mistake is undone by a reversing entry.
+
+/// An account of the chart. System accounts are made by the app; payment
+/// methods and directors get theirs when first needed.
+model Account {
+  id              String         @id @default(uuid())
+  /// "1200", or "1100-0003" under a group.
+  code            String         @unique @db.VarChar(20)
+  name            String         @db.VarChar(150)
+  type            AccountType
+  /// One of the accounts the app relies on, or null.
+  systemKey       SystemAccount? @unique
+  /// Holds other accounts; nothing is posted to it directly.
+  isGroup         Boolean        @default(false)
+  parentId        String?
+  parent          Account?       @relation("AccountTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children        Account[]      @relation("AccountTree")
+  /// The money held in this payment method (one account per method).
+  paymentMethodId String?        @unique
+  paymentMethod   PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: Cascade)
+  /// The director's current account (equity), one per director.
+  directorId      String?        @unique
+  director        User?          @relation("AccountDirector", fields: [directorId], references: [id], onDelete: Restrict)
+  /// Made by the app; cannot be changed or removed by hand.
+  isSystem        Boolean        @default(false)
+  isActive        Boolean        @default(true)
+  lines           JournalLine[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([parentId])
+  @@index([type])
+  @@map("accounts")
+}
+
+/// One money event; its lines' debits equal their credits.
+model JournalEntry {
+  id           String        @id @default(uuid())
+  /// "JV-000123".
+  number       String        @unique @db.VarChar(30)
+  numberValue  Int
+  /// Order of posting, for running balances on the same day.
+  seq          BigInt        @unique @default(autoincrement())
+  branchId     String
+  branch       Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  date         DateTime      @db.Date
+  /// What caused it, e.g. PAYMENT_RECEIVED, MANUAL (see journal-sources.ts).
+  sourceType   String        @db.VarChar(40)
+  sourceId     String?
+  /// The number people know it by, e.g. "CLT-000045" for a payment.
+  reference    String?       @db.VarChar(40)
+  memo         String?       @db.VarChar(1000)
+  /// The entry this one cancels.
+  reversalOfId String?       @unique
+  reversalOf   JournalEntry? @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy   JournalEntry? @relation("JournalReversal")
+  lines        JournalLine[]
+  createdById  String?
+  createdBy    User?         @relation("JournalEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+
+  payment     Payment? @relation("PaymentEntry")
+  paymentVoid Payment? @relation("PaymentVoidEntry")
+
+  @@index([branchId, date])
+  @@index([sourceType, sourceId])
+  @@index([date, seq])
+  @@map("journal_entries")
+}
+
+/// A debit or a credit to one account. branchId and date are the entry's,
+/// copied so ledgers and balances read one table.
+model JournalLine {
+  id              String         @id @default(uuid())
+  entryId         String
+  entry           JournalEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId       String
+  account         Account        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  /// The customer or supplier, on the contact accounts.
+  contactId       String?
+  contact         Contact?       @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  /// The payment method the money went through (also when a director's
+  /// method posts to the director's account).
+  paymentMethodId String?
+  paymentMethod   PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  branchId        String
+  date            DateTime       @db.Date
+  debit           Decimal        @default(0) @db.Decimal(15, 4)
+  credit          Decimal        @default(0) @db.Decimal(15, 4)
+  sortOrder       Int            @default(0)
+
+  @@index([entryId])
+  @@index([accountId, branchId, date])
+  @@index([contactId, accountId, branchId, date])
+  @@index([paymentMethodId, branchId, date])
+  @@map("journal_lines")
+}
+
+/// Money received from a customer or paid to a supplier (Laravel ledgers of
+/// type payment_received, payment_sent, advance_received, advance_sent).
+model Payment {
+  id              String              @id @default(uuid())
+  /// CLT- / SLT- for payments against dues, ADV- / SADV- for advances.
+  number          String              @unique @db.VarChar(30)
+  numberValue     Int
+  kind            PaymentKind
+  direction       PaymentDirection
+  branchId        String
+  branch          Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  contactId       String
+  contact         Contact             @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  /// Null only for an advance recorded without money moving (an opening
+  /// balance, Laravel advance-credit/store).
+  paymentMethodId String?
+  paymentMethod   PaymentMethod?      @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  date            DateTime            @db.Date
+  /// The new money.
+  amount          Decimal             @db.Decimal(15, 4)
+  /// Earlier advance put towards the documents paid.
+  advanceUsed     Decimal             @default(0) @db.Decimal(15, 4)
+  /// What was left over and kept as an advance.
+  advanceCreated  Decimal             @default(0) @db.Decimal(15, 4)
+  note            String?             @db.VarChar(1000)
+  status          PaymentStatus       @default(POSTED)
+  journalEntryId  String              @unique
+  journalEntry    JournalEntry        @relation("PaymentEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  allocations     PaymentAllocation[]
+  createdById     String?
+  createdBy       User?               @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  voidEntryId     String?             @unique
+  voidEntry       JournalEntry?       @relation("PaymentVoidEntry", fields: [voidEntryId], references: [id], onDelete: Restrict)
+  voidedById      String?
+  voidedBy        User?               @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  voidedAt        DateTime?
+  voidReason      String?             @db.VarChar(500)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([branchId, date])
+  @@index([contactId, branchId, date])
+  @@index([paymentMethodId, date])
+  @@index([direction, status, date])
+  @@map("payments")
+}
+
+/// The part of a payment (advance used first, then new money) that went to
+/// one document. Kept when the payment is voided, as its history.
+model PaymentAllocation {
+  id             String  @id @default(uuid())
+  paymentId      String
+  payment        Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  /// A settleable document kind, e.g. SALE or PURCHASE (settlement registry).
+  documentType   String  @db.VarChar(40)
+  documentId     String
+  /// As printed, e.g. "PS-000123".
+  documentNumber String  @db.VarChar(40)
+  amount         Decimal @db.Decimal(15, 4)
+  sortOrder      Int     @default(0)
+
+  @@unique([paymentId, documentType, documentId])
+  @@index([documentType, documentId])
+  @@map("payment_allocations")
+}

@@ -108,6 +108,13 @@ model SaleItem {
 - `sale_product_temps` (serials sold before they were bought) was left for this step; with `allowNegativeStock` off the ledger refuses such a sale, so it needs its own parked-serial table.
 - Add sale numbers to `StockService.sourceNumbers()`.
 
+### From step 15 (accounting)
+- Post every money event with `PostingService.post(tx, { branchId, date, sourceType, sourceId, reference, memo, userId, lines })` inside the document's transaction (add the source type and its label to `ledger/journal-sources.ts`); undo with `PostingService.reverse()`. Never write journal lines directly. System accounts by key: `{ system: SystemAccount.RECEIVABLES }`; a payment method's money: `PostingService.moneyAccount(tx, method)` (a director's method gives the director's account).
+- Lines on receivables, payables and the advance accounts carry `contactId`; money lines carry `paymentMethodId`. Take `lockContact(tx, contactId, branchId)` first whenever the document moves a contact's money, so it queues behind payments.
+- `DocPaymentStatus` (`DUE`, `PARTIALLY_PAID`, `PAID`) already exists; `paymentStatusFor(total, paid)` gives it.
+- Register sales (`RECEIVABLE`) with `SettlementRegistry` so due collection (`POST /api/payments` IN) pays them oldest first, the customer's unused advance first. Payments taken at the counter are allocations to the sale.
+- Sale posting: Dr `RECEIVABLES` (contact) / Cr `SALES`; cost: Dr `COST_OF_GOODS_SOLD` / Cr `INVENTORY`.
+
 ## Tests
 - **Unit:** `SaleCalculator` table tests copied from Laravel cases (percent/fixed line discount, coupon split, care plan, trade-in with a negative total, shipping, extra charge, multiple payments).
 - **E2e:**

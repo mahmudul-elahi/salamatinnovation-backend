@@ -13,6 +13,7 @@ import { seedGeo } from './seeds/geo.seed.js';
 import { seedCatalog } from './seeds/catalog.seed.js';
 import { seedProductContent } from './seeds/product-content.seed.js';
 import { seedInventory } from './seeds/inventory.seed.js';
+import { seedChartOfAccounts } from './seeds/accounting.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -37,6 +38,7 @@ async function main() {
   await seedSuperAdmin(prisma, { isProduction });
   const statuses = await seedEmployeeStatuses(prisma);
   await seedCashPaymentMethod(prisma);
+  await seedChartOfAccounts(prisma);
   await seedGeo(prisma);
   // Data upkeep that production needs too.
   await sealIdNumbers(prisma);

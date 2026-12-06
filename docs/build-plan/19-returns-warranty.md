@@ -65,6 +65,13 @@ model ProductVerification { id String @id @default(uuid())  name String  phone S
 | `/api/warranty-claims` list/create, `PATCH /:id/status`, `GET /api/warranty/check/:serial` | `warranty_claims:*` | `ecommerce/warranty-claims*` |
 | `/api/product-verifications` CRUD, `PATCH /:id/status` | `product_verifications:*` | `ecommerce/product-verifies*` |
 
+### From step 15 (accounting)
+- Post every money event with `PostingService.post(tx, { branchId, date, sourceType, sourceId, reference, memo, userId, lines })` inside the document's transaction (add the source type and its label to `ledger/journal-sources.ts`); undo with `PostingService.reverse()`. Never write journal lines directly. System accounts by key: `{ system: SystemAccount.RECEIVABLES }`; a payment method's money: `PostingService.moneyAccount(tx, method)` (a director's method gives the director's account).
+- Lines on receivables, payables and the advance accounts carry `contactId`; money lines carry `paymentMethodId`. Take `lockContact(tx, contactId, branchId)` first whenever the document moves a contact's money, so it queues behind payments.
+- `DocPaymentStatus` (`DUE`, `PARTIALLY_PAID`, `PAID`) already exists; `paymentStatusFor(total, paid)` gives it.
+- A refund in cash is a payment out to a customer; "reduce due" is a posting against `RECEIVABLES`; ⭐ store credit is a customer advance (`CUSTOMER_ADVANCES`), which the next payment uses first.
+- Sale return posting: Dr `SALES_RETURNS` / Cr `RECEIVABLES` (contact); stock back: Dr `INVENTORY` / Cr `COST_OF_GOODS_SOLD`.
+
 ## Tests
 - E2e: returning 1 of 2 → a second return of 2 is rejected; refund to cash posts a payment out; faulty return doesn't come back as sellable stock; deleting a return restores the sale; warranty check shows in/out of warranty correctly.
 

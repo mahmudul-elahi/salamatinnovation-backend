@@ -66,6 +66,10 @@ model User {
   adjustmentsApproved  StockAdjustment[]    @relation("StockAdjustmentApprovedBy")
   adjustmentsCancelled StockAdjustment[]    @relation("StockAdjustmentCancelledBy")
   partnerEvents        PartnerEvent[]
+  directorAccount      Account?             @relation("AccountDirector")
+  journalEntries       JournalEntry[]       @relation("JournalEntryCreatedBy")
+  paymentsCreated      Payment[]            @relation("PaymentCreatedBy")
+  paymentsVoided       Payment[]            @relation("PaymentVoidedBy")
   /// Actions this user performed (AuditLog.actor).
   auditLogs            AuditLog[]
   createdAt            DateTime             @default(now())

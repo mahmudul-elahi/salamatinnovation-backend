@@ -399,6 +399,51 @@ export const PERMISSIONS = [
     description: 'Delete stock adjustment drafts',
   },
   {
+    name: 'payments:read',
+    module: 'accounting',
+    description: 'View payments received and sent, and print their vouchers',
+  },
+  {
+    name: 'payments:receive',
+    module: 'accounting',
+    description:
+      'Collect money from customers (paying their dues, oldest first) and record customer advances',
+  },
+  {
+    name: 'payments:send',
+    module: 'accounting',
+    description:
+      'Pay suppliers (their dues, oldest first) and record supplier advances',
+  },
+  {
+    name: 'payments:void',
+    module: 'accounting',
+    description:
+      'Void payments: the money is taken back out and what they paid is due again',
+  },
+  {
+    name: 'ledgers:read',
+    module: 'accounting',
+    description:
+      'See customer and supplier ledgers and balances, receivables, payables and money transactions',
+  },
+  {
+    name: 'ledgers:export',
+    module: 'accounting',
+    description: 'Download customer and supplier ledgers as PDF or Excel',
+  },
+  {
+    name: 'accounting:read',
+    module: 'accounting',
+    description:
+      'See the chart of accounts, account statements and journal entries',
+  },
+  {
+    name: 'accounting:write',
+    module: 'accounting',
+    description: 'Post and reverse manual journal entries',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

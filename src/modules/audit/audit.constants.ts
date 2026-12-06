@@ -49,6 +49,10 @@ export const AuditEntity = {
   StockAdjustment: 'StockAdjustment',
   /** A serial unit (MRP changes, deleted labels); label = the serial number. */
   SerialUnit: 'SerialUnit',
+  /** Money from a customer or to a supplier; label = its number, "CLT-000045". */
+  Payment: 'Payment',
+  /** A manual journal entry or its reversal; label = its number, "JV-000012". */
+  JournalEntry: 'JournalEntry',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

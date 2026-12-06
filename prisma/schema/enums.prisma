@@ -161,6 +161,8 @@ enum DocumentType {
   WARRANTY_REQUEST
   /// Partner codes (PT-000123).
   PARTNER
+  /// Journal entries (JV-000123).
+  JOURNAL_ENTRY
 }
 
 /// What a file is for; decides its checks, size limit, copies and who sees it.
@@ -374,4 +376,69 @@ enum AdjustmentType {
   COUNT_CORRECTION
   /// Stock held before the system started, put in with its cost.
   OPENING
+}
+
+/// The five kinds of account; assets and expenses grow with debits, the
+/// rest with credits.
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+/// The accounts the app posts to by name.
+enum SystemAccount {
+  /// Group of the payment method accounts (cash, bank, wallets).
+  PAYMENT_METHODS
+  /// What customers owe.
+  RECEIVABLES
+  /// Paid to suppliers ahead of purchases.
+  SUPPLIER_ADVANCES
+  INVENTORY
+  /// What we owe suppliers.
+  PAYABLES
+  /// Received from customers ahead of sales.
+  CUSTOMER_ADVANCES
+  /// Group of the directors' current accounts.
+  DIRECTORS
+  /// The other side of balances brought in from before (advances recorded
+  /// without money moving, opening dues).
+  OPENING_BALANCES
+  SALES
+  SALES_RETURNS
+  /// Group of the income categories (step 16).
+  OTHER_INCOME
+  COST_OF_GOODS_SOLD
+  /// Group of the expense categories (step 16).
+  EXPENSES
+}
+
+/// Whether a payment settled dues or only gave an advance.
+enum PaymentKind {
+  /// Collected against dues (CLT- / SLT-); any rest became an advance.
+  PAYMENT
+  /// Paid ahead (ADV- / SADV-): nothing was due, or an advance recorded directly.
+  ADVANCE
+}
+
+enum PaymentDirection {
+  /// From a customer.
+  IN
+  /// To a supplier.
+  OUT
+}
+
+enum PaymentStatus {
+  POSTED
+  /// Undone by a reversing entry; what it paid is due again.
+  VOIDED
+}
+
+/// How much of a sale, purchase or expense is paid (steps 16-19).
+enum DocPaymentStatus {
+  DUE
+  PARTIALLY_PAID
+  PAID
 }

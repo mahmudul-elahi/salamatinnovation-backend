@@ -77,6 +77,13 @@ model PurchaseReturnItem { id String @id @default(uuid())  returnId String  purc
 - A serial on a purchase may be new, a `GENERATED` label (printed ahead with `POST /serials/generate`) or a unit `RETURNED_TO_SUPPLIER`; the ledger refuses anything else with a 409 naming it.
 - Add the purchase numbers to `StockService.sourceNumbers()` so movements show them.
 
+### From step 15 (accounting)
+- Post every money event with `PostingService.post(tx, { branchId, date, sourceType, sourceId, reference, memo, userId, lines })` inside the document's transaction (add the source type and its label to `ledger/journal-sources.ts`); undo with `PostingService.reverse()`. Never write journal lines directly. System accounts by key: `{ system: SystemAccount.RECEIVABLES }`; a payment method's money: `PostingService.moneyAccount(tx, method)` (a director's method gives the director's account).
+- Lines on receivables, payables and the advance accounts carry `contactId`; money lines carry `paymentMethodId`. Take `lockContact(tx, contactId, branchId)` first whenever the document moves a contact's money, so it queues behind payments.
+- `DocPaymentStatus` (`DUE`, `PARTIALLY_PAID`, `PAID`) already exists; `paymentStatusFor(total, paid)` gives it.
+- Register purchases (`PAYABLE`) and purchase returns with `SettlementRegistry` so supplier payments (`POST /api/payments` OUT) pay them oldest first; `lockOpen` returns `{ type, id, number, date, sequence: numberValue, total, paid }` locked `FOR UPDATE`. Payments made with the purchase are `PaymentsService` payments with `allocations` to it.
+- Purchase posting: Dr `INVENTORY` / Cr `PAYABLES` (contact). Add the purchase numbers to the ledger rows' references (`reference`).
+
 ## Tests
 - E2e: purchase with serials → in stock and payable up; buying a serial that is in stock elsewhere → 409; buying a back-ordered serial into the wrong shop → 400 naming the shop; into the right shop → the earlier sale's profit is recalculated; updating after one serial is sold → 409; return → stock and payable down.
 
