@@ -39,7 +39,7 @@ function clean(part: string | null | undefined): string {
 /** The street contains the part as a whole word (letters and digits as word characters). */
 function mentions(street: string, part: string): boolean {
   if (street === '') return false;
-  const escaped = part.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
+  const escaped = part.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   return new RegExp(
     `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
     'iu',

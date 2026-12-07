@@ -646,6 +646,59 @@ export const PERMISSIONS = [
     description: 'Print sale invoices and receipts',
   },
   {
+    name: 'sale_returns:read',
+    module: 'sales',
+    description: 'View goods returned by customers and their refunds',
+  },
+  {
+    name: 'sale_returns:write',
+    module: 'sales',
+    description:
+      'Take goods back from customers and edit returns (refunding money needs payments:send)',
+  },
+  {
+    name: 'sale_returns:delete',
+    module: 'sales',
+    description: 'Delete sale returns: the goods leave stock again',
+  },
+  {
+    name: 'sale_returns:export',
+    module: 'sales',
+    description: 'Print sale return invoices',
+  },
+  {
+    name: 'warranties:read',
+    module: 'after_sales',
+    description:
+      'View warranty policies, requests and claims, and check a serial number',
+  },
+  {
+    name: 'warranties:write',
+    module: 'after_sales',
+    description:
+      'Add warranty policies, requests and claims and decide on them',
+  },
+  {
+    name: 'warranties:delete',
+    module: 'after_sales',
+    description: 'Delete warranty policies and requests',
+  },
+  {
+    name: 'product_verifications:read',
+    module: 'after_sales',
+    description: 'View requests asking whether a product is genuine',
+  },
+  {
+    name: 'product_verifications:write',
+    module: 'after_sales',
+    description: 'Add product verification requests and decide on them',
+  },
+  {
+    name: 'product_verifications:delete',
+    module: 'after_sales',
+    description: 'Delete product verification requests',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

@@ -96,46 +96,46 @@ model AttributeValue {
 }
 
 model Product {
-  id                  String               @id @default(uuid())
-  name                String               @db.VarChar(255)
-  slug                String               @unique @db.VarChar(255)
+  id                  String                @id @default(uuid())
+  name                String                @db.VarChar(255)
+  slug                String                @unique @db.VarChar(255)
   /// Laravel product_code.
-  code                String?              @unique @db.VarChar(100)
-  sku                 String?              @db.VarChar(100)
+  code                String?               @unique @db.VarChar(100)
+  sku                 String?               @db.VarChar(100)
   categoryId          String
-  category            Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category            Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   brandId             String?
-  brand               Brand?               @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  headline            String?              @db.VarChar(255)
+  brand               Brand?                @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  headline            String?               @db.VarChar(255)
   shortDescription    String?
   description         String?
   tags                String[]
-  weight              String?              @db.VarChar(100)
-  dimensions          String?              @db.VarChar(100)
-  materials           String?              @db.VarChar(255)
+  weight              String?               @db.VarChar(100)
+  dimensions          String?               @db.VarChar(100)
+  materials           String?               @db.VarChar(255)
   otherInfo           String?
   /// NONE, or SERIAL: every unit has a serial/IMEI (step 14).
-  tracking            TrackingMode         @default(NONE)
-  status              ProductStatus        @default(ACTIVE)
+  tracking            TrackingMode          @default(NONE)
+  status              ProductStatus         @default(ACTIVE)
   /// Storefront placements (Laravel a_status 5-8).
   displayFlags        ProductDisplayFlag[]
   /// Shown on the storefronts (Laravel is_ecommerce).
-  isOnline            Boolean              @default(false)
+  isOnline            Boolean               @default(false)
   /// Sold only at the counter: never online, needs no images.
-  posOnly             Boolean              @default(false)
-  isChinese           Boolean              @default(false)
-  isUnofficial        Boolean              @default(false)
-  isRefurbished       Boolean              @default(false)
-  hasOfficialWarranty Boolean              @default(false)
+  posOnly             Boolean               @default(false)
+  isChinese           Boolean               @default(false)
+  isUnofficial        Boolean               @default(false)
+  isRefurbished       Boolean               @default(false)
+  hasOfficialWarranty Boolean               @default(false)
   warrantyDays        Int?
   warrantyText        String?
-  serviceWarranty     String?              @db.VarChar(190)
+  serviceWarranty     String?               @db.VarChar(190)
   /// Loyalty points per unit sold (step 26).
-  purchasePoint       Int                  @default(0)
+  purchasePoint       Int                   @default(0)
   /// Pre-booking deposit (step 25).
-  bookingAmount       Decimal?             @db.Decimal(15, 4)
-  thumbnailFileId     String?              @unique
-  thumbnail           File?                @relation("ProductThumbnail", fields: [thumbnailFileId], references: [id], onDelete: SetNull)
+  bookingAmount       Decimal?              @db.Decimal(15, 4)
+  thumbnailFileId     String?               @unique
+  thumbnail           File?                 @relation("ProductThumbnail", fields: [thumbnailFileId], references: [id], onDelete: SetNull)
   /// Laravel numbering.
   sortNumber          Int?
   attributes          ProductAttribute[]
@@ -144,13 +144,14 @@ model Product {
   images              ProductImage[]
   videos              ProductVideo[]
   carePlans           ProductCarePlan[]
-  giftRule            GiftRule?            @relation("GiftRuleProduct")
-  givenAsGift         GiftRuleItem[]       @relation("GiftRuleItemProduct")
+  giftRule            GiftRule?             @relation("GiftRuleProduct")
+  givenAsGift         GiftRuleItem[]        @relation("GiftRuleItemProduct")
   createdById         String?
-  createdBy           User?                @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy           User?                 @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   deletedAt           DateTime?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  verifications       ProductVerification[]
 
   @@index([categoryId])
   @@index([brandId])
@@ -201,6 +202,7 @@ model ProductVariant {
   saleItems           SaleItem[]
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
+  saleReturnItems     SaleReturnItem[]
 
   @@unique([productId, signature])
   @@index([productId, sortOrder])

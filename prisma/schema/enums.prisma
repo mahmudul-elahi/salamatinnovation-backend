@@ -185,6 +185,8 @@ enum FilePurpose {
   MONEY_ATTACHMENT
   /// The bill of a purchase or purchase return; private.
   PURCHASE_BILL
+  /// A photo or invoice on a warranty request or product verification; private.
+  SERVICE_ATTACHMENT
 }
 
 /// What kind of content a file holds (media library filter).
@@ -343,6 +345,8 @@ enum StockReason {
   TRADE_IN
   /// Out again: the sale with the trade-in was edited or deleted.
   TRADE_IN_UNDONE
+  /// Out again: the sale return was edited or deleted.
+  SALE_RETURN_UNDONE
 }
 
 /// Where a serial unit stands.
@@ -376,6 +380,7 @@ enum SerialEventType {
   SALE_UNDONE
   TRADED_IN
   TRADE_IN_UNDONE
+  SALE_RETURN_UNDONE
 }
 
 /// Draft → approved (it took effect) or cancelled.
@@ -503,4 +508,26 @@ enum SaleItemKind {
   GIFT
   /// Taken from the customer as part payment (exchange).
   TRADE_IN
+}
+
+/// What state returned goods are in.
+enum ReturnCondition {
+  /// Back into stock.
+  RESELLABLE
+  /// Kept out of stock; a serial unit becomes DAMAGED.
+  FAULTY
+}
+
+enum WarrantyRequestStatus {
+  PENDING
+  PROCESSING
+  /// Laravel "approved".
+  RESOLVED
+  REJECTED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }

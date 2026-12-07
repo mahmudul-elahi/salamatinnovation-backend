@@ -80,6 +80,8 @@ model JournalEntry {
   purchaseRefund    PurchaseReturnSettlement? @relation("PurchaseRefundEntry")
   sale              Sale?                     @relation("SaleEntry")
   saleItemCost      SaleItem?                 @relation("SaleItemCostEntry")
+  saleReturn        SaleReturn?               @relation("SaleReturnEntry")
+  saleRefund        SaleReturnSettlement?     @relation("SaleRefundEntry")
 
   @@index([branchId, date])
   @@index([sourceType, sourceId])

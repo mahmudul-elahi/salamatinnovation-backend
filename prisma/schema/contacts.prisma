@@ -67,6 +67,7 @@ model Contact {
   purchases       Purchase[]
   purchaseReturns PurchaseReturn[]
   sales           Sale[]
+  saleReturns     SaleReturn[]
 
   @@index([name])
   @@index([isCustomer, deletedAt])

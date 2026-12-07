@@ -62,6 +62,9 @@ Every report and statement screen of the Laravel app, with the same filters and 
 ### From step 18 (sales)
 - Sale reports: `sales` where `deletedAt` is null. `subTotal` is after line discounts and before care, tax, shipping and extra charge; leave out `TRADE_IN` lines, which are also `EXCHANGE` purchases. `grandTotal` and the trade-in: turnover is `grandTotal + tradeInTotal`.
 
+### From step 19 (returns, warranty)
+- Sale returns: `sale_returns` where `deletedAt` is null; `SaleReturnItem.cost` is what went back into stock (0 for faulty goods). `SaleReturnSettlement` rows with a `saleId` are deductions, not money.
+
 ## Tests
 - Unit: each report's query on a small fixture set, with expected totals.
 - Parity: for one real migrated month (step 30), sales, purchases, stock, expense, deposit and withdrawal reports match Laravel's totals per shop.

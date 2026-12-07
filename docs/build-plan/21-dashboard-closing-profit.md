@@ -50,6 +50,9 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 - Profit: `costTotal` is known once no line has a `pendingSerial`. Care, tax and shipping are in Sales revenue. Back-order costs have their own entry (`SaleCost`), dated when the goods came in.
 - Sales also reverse on their own date; refuse closed days in `SalesService`, and for the entries back-orders post.
 
+### From step 19 (returns, warranty)
+- Profit: take off a return's `grandTotal` and add back its items' `cost`; a faulty return loses the whole cost. Returns also reverse on their own date; refuse closed days in `SaleReturnsService`.
+
 ## Tests
 - Unit: Laravel's profit formula on fixtures; coupon allocation across lines (copy `ProfitLossSummaryService::allocateCoupon` cases, rounding included).
 - E2e: daily closing opening + rows = closing; dashboard totals equal the reports for the same range.

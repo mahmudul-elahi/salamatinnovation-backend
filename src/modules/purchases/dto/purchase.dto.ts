@@ -358,7 +358,7 @@ export class PurchaseTransactionQueryDto extends PeriodQueryDto {
 // ----------------------------------------------------------------- responses
 
 /** What purchases and returns both show. */
-class DocumentDto {
+export class DocumentDto {
   @ApiProperty() id!: string;
   @ApiProperty({ example: 'PP-000123' }) number!: string;
   @ApiProperty({ example: '2026-12-08' }) date!: string;
@@ -420,7 +420,7 @@ export class SerialRefDto {
   status!: SerialStatus;
 }
 
-class LineDto {
+export class LineDto {
   @ApiProperty() id!: string;
   @ApiProperty({ type: StockVariantDto }) variant!: StockVariantDto;
   @ApiProperty({ type: SerialRefDto, nullable: true })

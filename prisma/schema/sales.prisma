@@ -3,52 +3,53 @@
 
 /// A sale to a customer (PS-).
 model Sale {
-  id              String           @id @default(uuid())
-  number          String           @unique @db.VarChar(30)
-  numberValue     Int
-  branchId        String
-  branch          Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  customerId      String
-  customer        Contact          @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  sellerId        String?
-  seller          User?            @relation("SaleSeller", fields: [sellerId], references: [id], onDelete: SetNull)
-  date            DateTime         @db.Date
+  id                String                 @id @default(uuid())
+  number            String                 @unique @db.VarChar(30)
+  numberValue       Int
+  branchId          String
+  branch            Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customerId        String
+  customer          Contact                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  sellerId          String?
+  seller            User?                  @relation("SaleSeller", fields: [sellerId], references: [id], onDelete: SetNull)
+  date              DateTime               @db.Date
   /// Lines sold after their discounts, without care plans and trade-ins.
-  subTotal        Decimal          @db.Decimal(15, 4)
-  discountTotal   Decimal          @default(0) @db.Decimal(15, 4)
-  careTotal       Decimal          @default(0) @db.Decimal(15, 4)
+  subTotal          Decimal                @db.Decimal(15, 4)
+  discountTotal     Decimal                @default(0) @db.Decimal(15, 4)
+  careTotal         Decimal                @default(0) @db.Decimal(15, 4)
   /// Set when tax was typed as a percentage of the subtotal.
-  taxPercent      Decimal?         @db.Decimal(5, 2)
-  taxAmount       Decimal          @default(0) @db.Decimal(15, 4)
-  shippingCost    Decimal          @default(0) @db.Decimal(15, 4)
-  extraChargeName String?          @db.VarChar(191)
-  extraCharge     Decimal          @default(0) @db.Decimal(15, 4)
-  tradeInTotal    Decimal          @default(0) @db.Decimal(15, 4)
+  taxPercent        Decimal?               @db.Decimal(5, 2)
+  taxAmount         Decimal                @default(0) @db.Decimal(15, 4)
+  shippingCost      Decimal                @default(0) @db.Decimal(15, 4)
+  extraChargeName   String?                @db.VarChar(191)
+  extraCharge       Decimal                @default(0) @db.Decimal(15, 4)
+  tradeInTotal      Decimal                @default(0) @db.Decimal(15, 4)
   /// Below 0 when the trade-in is worth more: we pay the customer.
-  grandTotal      Decimal          @db.Decimal(15, 4)
+  grandTotal        Decimal                @db.Decimal(15, 4)
   /// Received, or paid out when the total is below 0.
-  paidAmount      Decimal          @default(0) @db.Decimal(15, 4)
-  paymentStatus   DocPaymentStatus
+  paidAmount        Decimal                @default(0) @db.Decimal(15, 4)
+  paymentStatus     DocPaymentStatus
   /// What the goods cost; back-orders count once they are bought.
-  costTotal       Decimal          @default(0) @db.Decimal(15, 4)
-  recipientName   String?          @db.VarChar(191)
-  recipientPhone  String?          @db.VarChar(30)
-  address         String?          @db.VarChar(1000)
-  note            String?          @db.VarChar(1000)
+  costTotal         Decimal                @default(0) @db.Decimal(15, 4)
+  recipientName     String?                @db.VarChar(191)
+  recipientPhone    String?                @db.VarChar(30)
+  address           String?                @db.VarChar(1000)
+  note              String?                @db.VarChar(1000)
   /// Its entry now (an edit reverses the old one); null when all was free.
-  journalEntryId  String?          @unique
-  journalEntry    JournalEntry?    @relation("SaleEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
-  items           SaleItem[]
+  journalEntryId    String?                @unique
+  journalEntry      JournalEntry?          @relation("SaleEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  items             SaleItem[]
   /// Its trade-ins as a purchase; at most one is not deleted.
-  exchanges       Purchase[]
-  createdById     String?
-  createdBy       User?            @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  exchanges         Purchase[]
+  createdById       String?
+  createdBy         User?                  @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   /// Deleted: stock and money are reversed and lists leave it out.
-  deletedAt       DateTime?
-  deletedById     String?
-  deletedBy       User?            @relation("SaleDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  deletedAt         DateTime?
+  deletedById       String?
+  deletedBy         User?                  @relation("SaleDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  returnSettlements SaleReturnSettlement[]
 
   @@index([branchId, date])
   @@index([customerId, branchId, paymentStatus])
@@ -58,46 +59,144 @@ model Sale {
 
 /// One serial unit, or a quantity of a variant that has no serials.
 model SaleItem {
-  id             String         @id @default(uuid())
+  id             String           @id @default(uuid())
   saleId         String
-  sale           Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sale           Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
   kind           SaleItemKind
   variantId      String
-  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  variant        ProductVariant   @relation(fields: [variantId], references: [id], onDelete: Restrict)
   /// As sold; kept when the unit is not known yet (back-orders).
-  serial         String?        @db.VarChar(100)
+  serial         String?          @db.VarChar(100)
   serialUnitId   String?
-  serialUnit     SerialUnit?    @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  serialUnit     SerialUnit?      @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
   /// The serial while a back-order waits for its purchase. Unique, so a
   /// serial is sold ahead once.
-  pendingSerial  String?        @unique @db.VarChar(100)
+  pendingSerial  String?          @unique @db.VarChar(100)
   quantity       Int
   /// The MRP when it was sold.
-  mrp            Decimal?       @db.Decimal(15, 4)
-  unitPrice      Decimal        @db.Decimal(15, 4)
+  mrp            Decimal?         @db.Decimal(15, 4)
+  unitPrice      Decimal          @db.Decimal(15, 4)
   discountType   DiscountType?
-  discountValue  Decimal        @default(0) @db.Decimal(15, 4)
+  discountValue  Decimal          @default(0) @db.Decimal(15, 4)
   /// Off the whole line, in money.
-  discountAmount Decimal        @default(0) @db.Decimal(15, 4)
+  discountAmount Decimal          @default(0) @db.Decimal(15, 4)
   /// Quantity x price - discount, without the care plan.
-  lineTotal      Decimal        @db.Decimal(15, 4)
+  lineTotal      Decimal          @db.Decimal(15, 4)
   carePlanId     String?
-  carePlan       CarePlan?      @relation(fields: [carePlanId], references: [id], onDelete: SetNull)
-  carePlanName   String?        @db.VarChar(255)
-  careCharge     Decimal        @default(0) @db.Decimal(15, 4)
+  carePlan       CarePlan?        @relation(fields: [carePlanId], references: [id], onDelete: SetNull)
+  carePlanName   String?          @db.VarChar(255)
+  careCharge     Decimal          @default(0) @db.Decimal(15, 4)
   /// What the line's goods cost; null while a back-order waits.
-  cost           Decimal?       @db.Decimal(15, 4)
+  cost           Decimal?         @db.Decimal(15, 4)
   /// Back-orders: the entry that booked the cost when they were bought.
-  costEntryId    String?        @unique
-  costEntry      JournalEntry?  @relation("SaleItemCostEntry", fields: [costEntryId], references: [id], onDelete: Restrict)
-  returnedQty    Int            @default(0)
-  warrantyUntil  DateTime?      @db.Date
-  note           String?        @db.VarChar(500)
-  sortOrder      Int            @default(0)
+  costEntryId    String?          @unique
+  costEntry      JournalEntry?    @relation("SaleItemCostEntry", fields: [costEntryId], references: [id], onDelete: Restrict)
+  returnedQty    Int              @default(0)
+  warrantyUntil  DateTime?        @db.Date
+  note           String?          @db.VarChar(500)
+  sortOrder      Int              @default(0)
+  returnItems    SaleReturnItem[]
+  warrantyClaim  WarrantyClaim?
 
   @@index([saleId, sortOrder])
   @@index([variantId])
   @@index([serialUnitId])
   @@index([serial])
   @@map("sale_items")
+}
+
+/// Goods a customer brought back (SR-), into the branch that sold them.
+model SaleReturn {
+  id             String                 @id @default(uuid())
+  number         String                 @unique @db.VarChar(30)
+  numberValue    Int
+  branchId       String
+  branch         Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customerId     String
+  customer       Contact                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  date           DateTime               @db.Date
+  subTotal       Decimal                @db.Decimal(15, 4)
+  discountType   DiscountType?
+  discountValue  Decimal                @default(0) @db.Decimal(15, 4)
+  /// Kept back from the customer.
+  discountAmount Decimal                @default(0) @db.Decimal(15, 4)
+  taxAmount      Decimal                @default(0) @db.Decimal(15, 4)
+  shippingCost   Decimal                @default(0) @db.Decimal(15, 4)
+  grandTotal     Decimal                @db.Decimal(15, 4)
+  /// Refunded, or taken off sales.
+  settledAmount  Decimal                @default(0) @db.Decimal(15, 4)
+  paymentStatus  DocPaymentStatus
+  note           String?                @db.VarChar(1000)
+  journalEntryId String?                @unique
+  journalEntry   JournalEntry?          @relation("SaleReturnEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  items          SaleReturnItem[]
+  settlements    SaleReturnSettlement[]
+  createdById    String?
+  createdBy      User?                  @relation("SaleReturnCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt      DateTime?
+  deletedById    String?
+  deletedBy      User?                  @relation("SaleReturnDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([branchId, date])
+  @@index([customerId, branchId, paymentStatus])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id           String          @id @default(uuid())
+  returnId     String
+  return       SaleReturn      @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  /// Null only on a deleted return whose sale was edited later.
+  saleItemId   String?
+  saleItem     SaleItem?       @relation(fields: [saleItemId], references: [id], onDelete: SetNull)
+  variantId    String
+  variant      ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  serialUnitId String?
+  serialUnit   SerialUnit?     @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  quantity     Int
+  condition    ReturnCondition @default(RESELLABLE)
+  /// What the customer gets for the line.
+  lineTotal    Decimal         @db.Decimal(15, 4)
+  /// What went back into stock at cost; 0 for faulty goods.
+  cost         Decimal         @db.Decimal(15, 4)
+  note         String?         @db.VarChar(500)
+  sortOrder    Int             @default(0)
+
+  @@index([returnId, sortOrder])
+  @@index([saleItemId])
+  @@index([variantId])
+  @@index([serialUnitId])
+  @@map("sale_return_items")
+}
+
+/// How a return was settled: money refunded (SRT-, with its journal entry),
+/// or taken off a sale still due (saleId; both sit on the customer's
+/// receivable, so nothing is posted).
+model SaleReturnSettlement {
+  id              String         @id @default(uuid())
+  returnId        String
+  return          SaleReturn     @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  /// Refunds only.
+  number          String?        @unique @db.VarChar(30)
+  date            DateTime       @db.Date
+  amount          Decimal        @db.Decimal(15, 4)
+  paymentMethodId String?
+  paymentMethod   PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  journalEntryId  String?        @unique
+  journalEntry    JournalEntry?  @relation("SaleRefundEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  saleId          String?
+  sale            Sale?          @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  note            String?        @db.VarChar(1000)
+  status          PaymentStatus  @default(POSTED)
+  createdById     String?
+  createdBy       User?          @relation("SaleReturnSettlementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([returnId])
+  @@index([saleId])
+  @@index([paymentMethodId])
+  @@map("sale_return_settlements")
 }

@@ -28,6 +28,8 @@ const EFFECTS: Record<string, TimelineEffect> = {
   [JournalSource.AdvanceSent]: 'paid',
   [JournalSource.PurchaseReturn]: 'returned',
   [JournalSource.PurchaseRefund]: 'refunded',
+  [JournalSource.SaleReturn]: 'returned',
+  [JournalSource.SaleRefund]: 'refunded',
 };
 
 /**

@@ -47,30 +47,31 @@ model PolicyText {
 /// How money is paid or received: cash, a bank account, a bKash number…
 /// Each may belong to a director, whose share it books into (steps 15-16).
 model PaymentMethod {
-  id                 String                     @id @default(uuid())
-  name               String                     @unique
-  type               PaymentMethodType
+  id                    String                     @id @default(uuid())
+  name                  String                     @unique
+  type                  PaymentMethodType
   /// Account or wallet number shown on receipts.
-  accountNo          String?
-  logoFileId         String?
-  logo               File?                      @relation("PaymentMethodLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  accountNo             String?
+  logoFileId            String?
+  logo                  File?                      @relation("PaymentMethodLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
   /// The director (owner) whose money this is; null for the business's own.
-  directorId         String?
-  director           User?                      @relation("PaymentMethodDirector", fields: [directorId], references: [id], onDelete: Restrict)
-  isActive           Boolean                    @default(true)
+  directorId            String?
+  director              User?                      @relation("PaymentMethodDirector", fields: [directorId], references: [id], onDelete: Restrict)
+  isActive              Boolean                    @default(true)
   /// Where it can be used; none means every branch.
-  branches           PaymentMethodBranch[]
-  account            Account?
-  journalLines       JournalLine[]
-  payments           Payment[]
-  moneyEntries       MoneyEntry[]
-  moneyEntryPayments MoneyEntryPayment[]
-  cashTransfersOut   CashTransfer[]             @relation("CashTransferFromMethod")
-  cashTransfersIn    CashTransfer[]             @relation("CashTransferToMethod")
-  purchases          Purchase[]
-  purchaseRefunds    PurchaseReturnSettlement[]
-  createdAt          DateTime                   @default(now())
-  updatedAt          DateTime                   @updatedAt
+  branches              PaymentMethodBranch[]
+  account               Account?
+  journalLines          JournalLine[]
+  payments              Payment[]
+  moneyEntries          MoneyEntry[]
+  moneyEntryPayments    MoneyEntryPayment[]
+  cashTransfersOut      CashTransfer[]             @relation("CashTransferFromMethod")
+  cashTransfersIn       CashTransfer[]             @relation("CashTransferToMethod")
+  purchases             Purchase[]
+  purchaseRefunds       PurchaseReturnSettlement[]
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+  saleReturnSettlements SaleReturnSettlement[]
 
   @@index([isActive])
   @@index([directorId])

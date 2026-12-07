@@ -96,6 +96,12 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'purchases/bills',
     download: true,
   },
+  SERVICE_ATTACHMENT: {
+    maxBytes: { IMAGE: 20 * MB, PDF: 20 * MB },
+    isPublic: false,
+    folder: 'after-sales',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */

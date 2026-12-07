@@ -100,6 +100,9 @@ model OrderConfirmationOption { id String @id @default(uuid())  type String  nam
 ### From step 18 (sales)
 - Turn an order into a sale with `SalesService.create()`; add the order link to `Sale`.
 
+### From step 19 (returns, warranty)
+- Public storefront forms for warranty requests and product verifications (rate limit and captcha) go through the services in `src/modules/after-sales/`.
+
 ## Tests
 - Unit: state machine (every action from every status, guard included); totals after add/remove/change line.
 - E2e: confirmation → order; approve with serials → sale with payments; cancel after approval → 400; the same IPN twice → processed once; receive amount > grand total → 422.

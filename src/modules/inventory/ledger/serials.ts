@@ -47,6 +47,7 @@ export const OUT_REASONS: ReadonlySet<StockReason> = new Set([
   StockReason.COUNT_CORRECTION,
   StockReason.PURCHASE_UNDONE,
   StockReason.TRADE_IN_UNDONE,
+  StockReason.SALE_RETURN_UNDONE,
 ]);
 
 /**
@@ -95,6 +96,7 @@ export const STATUS_AFTER_ISSUE: Partial<Record<StockReason, SerialStatus>> = {
   [StockReason.COUNT_CORRECTION]: SerialStatus.LOST,
   [StockReason.PURCHASE_UNDONE]: SerialStatus.GENERATED,
   [StockReason.TRADE_IN_UNDONE]: SerialStatus.GENERATED,
+  [StockReason.SALE_RETURN_UNDONE]: SerialStatus.SOLD,
 };
 
 /** The history entry a receipt writes. */
@@ -118,6 +120,7 @@ export const ISSUE_EVENT: Partial<Record<StockReason, SerialEventType>> = {
   [StockReason.COUNT_CORRECTION]: SerialEventType.COUNT_CORRECTION,
   [StockReason.PURCHASE_UNDONE]: SerialEventType.PURCHASE_UNDONE,
   [StockReason.TRADE_IN_UNDONE]: SerialEventType.TRADE_IN_UNDONE,
+  [StockReason.SALE_RETURN_UNDONE]: SerialEventType.SALE_RETURN_UNDONE,
 };
 
 /** Statuses read as words, for messages. */

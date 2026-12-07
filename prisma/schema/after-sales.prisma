@@ -1,0 +1,104 @@
+// Warranty and product verification (step 19).
+
+/// A warranty offered, as the admin screens list it ("1 Year").
+model WarrantyPolicy {
+  id          String   @id @default(uuid())
+  title       String   @unique @db.VarChar(191)
+  duration    String   @db.VarChar(100)
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("warranty_policies")
+}
+
+/// A customer's message asking for warranty service (WR-; Laravel claims).
+model WarrantyRequest {
+  id          String                @id @default(uuid())
+  number      String                @unique @db.VarChar(30)
+  numberValue Int
+  name        String                @db.VarChar(191)
+  phone       String                @db.VarChar(20)
+  productName String?               @db.VarChar(255)
+  serial      String?               @db.VarChar(100)
+  message     String
+  adminNote   String?
+  status      WarrantyRequestStatus @default(PENDING)
+  attachments WarrantyAttachment[]
+  createdById String?
+  createdBy   User?                 @relation("WarrantyRequestCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  @@index([status, createdAt])
+  @@index([phone])
+  @@map("warranty_requests")
+}
+
+model WarrantyAttachment {
+  id        String          @id @default(uuid())
+  requestId String
+  request   WarrantyRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fileId    String          @unique
+  file      File            @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  createdAt DateTime        @default(now())
+
+  @@index([requestId])
+  @@map("warranty_attachments")
+}
+
+/// A claim on a sold unit; one per sale of it.
+model WarrantyClaim {
+  id               String       @id @default(uuid())
+  serialUnitId     String
+  serialUnit       SerialUnit   @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  /// Null when the unit's sale is not recorded here.
+  saleItemId       String?      @unique
+  saleItem         SaleItem?    @relation(fields: [saleItemId], references: [id], onDelete: SetNull)
+  reason           String
+  /// As it was when the claim was made.
+  warrantyUntil    DateTime?    @db.Date
+  isWithinWarranty Boolean
+  status           ReviewStatus @default(PENDING)
+  adminNote        String?
+  createdById      String?
+  createdBy        User?        @relation("WarrantyClaimCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([serialUnitId])
+  @@index([status, createdAt])
+  @@map("warranty_claims")
+}
+
+/// A customer asking whether a product they bought is genuine.
+model ProductVerification {
+  id            String       @id @default(uuid())
+  name          String       @db.VarChar(191)
+  phone         String       @db.VarChar(20)
+  email         String?      @db.VarChar(191)
+  productId     String?
+  product       Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// The code on the box.
+  barcode       String?      @db.VarChar(191)
+  shopName      String?      @db.VarChar(191)
+  address       String?      @db.VarChar(1000)
+  postcode      String?      @db.VarChar(20)
+  districtId    Int?
+  district      District?    @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  areaId        Int?
+  area          Area?        @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  invoiceFileId String?      @unique
+  invoiceFile   File?        @relation("VerificationInvoice", fields: [invoiceFileId], references: [id], onDelete: SetNull)
+  status        ReviewStatus @default(PENDING)
+  adminNote     String?
+  createdById   String?
+  createdBy     User?        @relation("ProductVerificationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([status, createdAt])
+  @@index([productId])
+  @@map("product_verifications")
+}

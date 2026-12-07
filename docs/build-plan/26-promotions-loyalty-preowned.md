@@ -62,6 +62,9 @@ model SellDeviceRequest { id String @id @default(uuid())  contactId String?  tit
 ### From step 18 (sales)
 - Coupons come off in `saleTotals()` (`sale-math.ts`); add the coupon columns to `Sale`. Offers reach sale prices through `PricingService`. Gifts are `GIFT` lines at price 0; the cashier picks them, gift rules don't add them by themselves.
 
+### From step 19 (returns, warranty)
+- Take loyalty points back when a sale is returned, and give them again when the return is undone (`SaleReturnsService`). A coupon's share must lower what a line can be refunded (`return-math.ts`).
+
 ## Tests
 - Unit: coupon validation matrix (dates, limit, minimum, scopes, channel); points and tier calculation copied from `PointService`.
 - E2e: completing an order earns points once (twice → once); a coupon past its end date is expired by the job; a pre-owned device sold through POS is marked sold.

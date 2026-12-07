@@ -164,7 +164,7 @@ export class SalesService implements OnModuleInit {
 
   /** Money received pays due sales, oldest first. */
   onModuleInit(): void {
-    this.settlements.register(settlementSource);
+    this.settlements.register(saleSettlement);
   }
 
   // ------------------------------------------------------------------ reads
@@ -279,7 +279,18 @@ export class SalesService implements OnModuleInit {
   ): Promise<SaleDetailDto> {
     const row = await this.load(scope, id);
     const costs = this.stock.costsVisible(user);
-    const allocations = await this.allocations([row]);
+    const [allocations, deductions, returns] = await Promise.all([
+      this.allocations([row]),
+      this.deductions(id),
+      this.prisma.saleReturn.findMany({
+        where: {
+          deletedAt: null,
+          items: { some: { saleItem: { saleId: id } } },
+        },
+        select: { id: true, number: true },
+        orderBy: { numberValue: 'asc' },
+      }),
+    ]);
     return {
       ...toDto(row),
       items: row.items.map((item) => ({
@@ -304,16 +315,31 @@ export class SalesService implements OnModuleInit {
         note: item.note,
         cost: costs && item.cost ? costText(item.cost) : null,
       })),
-      payments: allocations.map(({ amount, payment }) => ({
-        id: payment.id,
-        number: payment.number,
-        date: toCalendarDate(payment.date),
-        amount: moneyText(amount)!,
-        paymentMethod: payment.paymentMethod,
-        note: payment.note,
-        status: payment.status,
-        createdBy: payment.createdBy,
-      })),
+      payments: [
+        ...allocations.map(({ amount, payment }) => ({
+          id: payment.id,
+          type: 'PAYMENT' as const,
+          number: payment.number,
+          date: toCalendarDate(payment.date),
+          amount: moneyText(amount)!,
+          paymentMethod: payment.paymentMethod,
+          note: payment.note,
+          status: payment.status,
+          createdBy: payment.createdBy,
+        })),
+        ...deductions.map((d) => ({
+          id: d.id,
+          type: 'RETURN_DEDUCTION' as const,
+          number: d.return.number,
+          date: toCalendarDate(d.date),
+          amount: moneyText(d.amount)!,
+          paymentMethod: null,
+          note: d.note,
+          status: d.status,
+          createdBy: d.createdBy,
+        })),
+      ],
+      returns,
       tradeInPurchase: row.exchanges[0] ?? null,
       costTotal: costs ? costText(row.costTotal) : null,
       journalEntry: row.journalEntry,
@@ -360,6 +386,18 @@ export class SalesService implements OnModuleInit {
         },
       },
       orderBy: { payment: { createdAt: 'asc' } },
+    });
+  }
+
+  /** Returned goods taken off the sale. */
+  deductions(saleId: string) {
+    return this.prisma.saleReturnSettlement.findMany({
+      where: { saleId },
+      include: {
+        return: { select: { number: true } },
+        createdBy: { select: userRefSelect },
+      },
+      orderBy: { createdAt: 'asc' },
     });
   }
 
@@ -574,6 +612,15 @@ export class SalesService implements OnModuleInit {
       });
       const order = new Map(draft.lines.map((line, i) => [line, i + 1]));
       for (const { existing, wanted } of kept) {
+        if (
+          existing.returnedQty > 0 &&
+          (!wanted.lineTotal.eq(existing.lineTotal.toString()) ||
+            !wanted.careCharge.eq(existing.careCharge.toString()))
+        ) {
+          throw new ConflictException(
+            `${existing.serial ?? existing.variant.sku} of ${locked.number} was returned; its price can't change while that return stands.`,
+          );
+        }
         await tx.saleItem.update({
           where: { id: existing.id },
           data: {
@@ -634,7 +681,7 @@ export class SalesService implements OnModuleInit {
       const locked = await this.lock(tx, current);
       if (locked.paidAmount.gt(0)) {
         throw new ConflictException(
-          `${locked.number} has payments of ${moneyText(locked.paidAmount)}; void them before deleting it.`,
+          `${locked.number} has payments of ${moneyText(locked.paidAmount)}; void them before deleting it (returned goods taken off it are voided on the return).`,
         );
       }
       await lockStock(tx, locked.branchId, locked.items);
@@ -875,7 +922,7 @@ export class SalesService implements OnModuleInit {
     }
     const back = items.filter((i) => !isTradeIn(i) && i.pendingSerial === null);
     if (back.length === 0) return new Map();
-    await this.assertNewest(tx, sale, back);
+    await assertNewestSale(tx, sale.number, back);
     const { touched } = await this.ledger.post(
       tx,
       stockSource(sale, user.id),
@@ -902,45 +949,6 @@ export class SalesService implements OnModuleInit {
       });
     }
     return touched;
-  }
-
-  /** A unit taken in trade and sold again belongs to the newer sale. */
-  private async assertNewest(
-    tx: Tx,
-    sale: SaleRow,
-    items: ItemRow[],
-  ): Promise<void> {
-    const ids = items.map((item) => item.id);
-    const others = await tx.saleItem.findMany({
-      where: {
-        serialUnitId: { in: items.flatMap((i) => i.serialUnitId ?? []) },
-        id: { notIn: ids },
-        kind: { not: SaleItemKind.TRADE_IN },
-        returnedQty: 0,
-        sale: { deletedAt: null },
-      },
-      select: { id: true },
-    });
-    if (others.length === 0) return;
-    const newest = await tx.stockMovement.findMany({
-      where: {
-        sourceLineId: { in: [...ids, ...others.map((o) => o.id)] },
-        reason: StockReason.SALE,
-        serialUnitId: { not: null },
-      },
-      orderBy: { createdAt: 'desc' },
-      distinct: ['serialUnitId'],
-      select: {
-        sourceLineId: true,
-        serialUnit: { select: { serial: true } },
-      },
-    });
-    const newer = newest.find((m) => !ids.includes(m.sourceLineId!));
-    if (newer) {
-      throw new ConflictException(
-        `Serial ${newer.serialUnit!.serial} of ${sale.number} was taken back in trade and sold again since.`,
-      );
-    }
   }
 
   private async tradeIn(
@@ -1121,6 +1129,47 @@ export class SalesService implements OnModuleInit {
   }
 }
 
+/**
+ * A unit sold more than once (traded in or returned between) belongs to its
+ * newest sale; 409 if that is not among `items`. Returned sales count only
+ * with `withReturned`.
+ */
+export async function assertNewestSale(
+  tx: Tx,
+  saleNumber: string,
+  items: { id: string; serialUnitId: string | null }[],
+  withReturned = false,
+): Promise<void> {
+  const ids = items.map((item) => item.id);
+  const others = await tx.saleItem.findMany({
+    where: {
+      serialUnitId: { in: items.flatMap((i) => i.serialUnitId ?? []) },
+      id: { notIn: ids },
+      kind: { not: SaleItemKind.TRADE_IN },
+      returnedQty: withReturned ? undefined : 0,
+      sale: { deletedAt: null },
+    },
+    select: { id: true },
+  });
+  if (others.length === 0) return;
+  const newest = await tx.stockMovement.findMany({
+    where: {
+      sourceLineId: { in: [...ids, ...others.map((o) => o.id)] },
+      reason: StockReason.SALE,
+      serialUnitId: { not: null },
+    },
+    orderBy: { createdAt: 'desc' },
+    distinct: ['serialUnitId'],
+    select: { sourceLineId: true, serialUnit: { select: { serial: true } } },
+  });
+  const newer = newest.find((m) => !ids.includes(m.sourceLineId!));
+  if (newer) {
+    throw new ConflictException(
+      `Serial ${newer.serialUnit!.serial} of ${saleNumber} was sold again since.`,
+    );
+  }
+}
+
 const isTradeInInput = (item: { kind?: SaleItemKind }) =>
   item.kind === SaleItemKind.TRADE_IN;
 
@@ -1215,7 +1264,8 @@ const readOpen = async (tx: Tx, where: Prisma.Sql): Promise<OpenDocument[]> => {
   }));
 };
 
-const settlementSource: SettlementSource = {
+/** Lets payments and returned goods find and settle due sales. */
+export const saleSettlement: SettlementSource = {
   type: SALE_SOURCE,
   side: 'RECEIVABLE',
   label: 'sale',

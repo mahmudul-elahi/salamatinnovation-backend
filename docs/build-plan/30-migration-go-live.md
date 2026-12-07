@@ -35,6 +35,9 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 - `sales`: `exchange` lines become `TRADE_IN` lines and an `EXCHANGE` purchase; open `sale_product_temps` become `BACKORDER` lines with `pendingSerial`. The database checks that `paidAmount` is at most the total.
 - Run step 18's parity replay here: 50 real sales, comparing totals, payment status and profit.
 
+### From step 19 (returns, warranty)
+- `claims` become `warranty_requests` (`approved` is `RESOLVED`; put `others` in the message). `product_verifies`: drop upazila and union. `warranty_claims`: link each to its `SaleItem`, at most one per item.
+
 ## 2. Prove it matches: `npm run legacy:verify`
 Prints a table and exits non-zero on any unexplained difference:
 - stock per branch × variant, and serial counts by status;

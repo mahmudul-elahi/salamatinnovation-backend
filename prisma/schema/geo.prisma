@@ -15,27 +15,29 @@ model Country {
 
 /// A district of Bangladesh (Laravel `new_districts`).
 model District {
-  id        Int              @id
-  name      String           @db.VarChar(100)
-  areas     Area[]
-  contacts  Contact[]
-  addresses ContactAddress[]
-  partners  Partner[]
+  id                   Int                   @id
+  name                 String                @db.VarChar(100)
+  areas                Area[]
+  contacts             Contact[]
+  addresses            ContactAddress[]
+  partners             Partner[]
+  productVerifications ProductVerification[]
 
   @@map("districts")
 }
 
 /// A delivery area inside a district, with its thana and postcode.
 model Area {
-  id         Int              @id
-  districtId Int
-  district   District         @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  name       String           @db.VarChar(150)
-  thana      String?          @db.VarChar(150)
-  postcode   String?          @db.VarChar(20)
-  contacts   Contact[]
-  addresses  ContactAddress[]
-  partners   Partner[]
+  id                   Int                   @id
+  districtId           Int
+  district             District              @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  name                 String                @db.VarChar(150)
+  thana                String?               @db.VarChar(150)
+  postcode             String?               @db.VarChar(20)
+  contacts             Contact[]
+  addresses            ContactAddress[]
+  partners             Partner[]
+  productVerifications ProductVerification[]
 
   @@index([districtId])
   @@map("areas")

@@ -1,3 +1,4 @@
+import { Decimal } from 'decimal.js';
 import type { Content } from '../../../infrastructure/documents/pdf.service.js';
 import type { DocumentFormatter } from '../../documents/document-formatter.js';
 import { amountInWords } from '../../accounting/ledger/amount-in-words.js';
@@ -10,6 +11,8 @@ interface InvoiceItem {
   variantId: string;
   quantity: number;
   unitPrice: { toString(): string };
+  /** When it isn't exactly quantity x price. */
+  lineTotal?: { toString(): string };
   serialUnit: { serial: string } | null;
   variant: { sku: string; name: string | null; product: { name: string } };
 }
@@ -19,6 +22,7 @@ export interface InvoiceRow {
   serials: string[];
   quantity: number;
   unitPrice: string;
+  total: Decimal;
 }
 
 /** Units of one variant at one price print as one line with their serials. */
@@ -32,8 +36,12 @@ export function invoiceRows(items: InvoiceItem[]): InvoiceRow[] {
       serials: [],
       quantity: 0,
       unitPrice,
+      total: new Decimal(0),
     };
     row.quantity += item.quantity;
+    row.total = row.total.plus(
+      item.lineTotal?.toString() ?? decimal(unitPrice).times(item.quantity),
+    );
     if (item.serialUnit) row.serials.push(item.serialUnit.serial);
     rows.set(key, row);
   }
@@ -86,7 +94,7 @@ export function invoiceContent(
         [row.product, row.serials.join(', ')].filter(Boolean).join('\n'),
         String(row.quantity),
         money(row.unitPrice),
-        format.money(decimal(row.unitPrice).times(row.quantity)),
+        format.money(row.total),
       ]),
     ),
     {

@@ -3,7 +3,7 @@ import {
   Injectable,
   type OnModuleInit,
 } from '@nestjs/common';
-import { SerialStatus } from '@prisma/client';
+import { type Prisma, SaleItemKind, SerialStatus } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -52,6 +52,14 @@ export class SalesLookups implements OnModuleInit {
         permission: 'sales:write',
         filters: FILTERS,
         find: (request) => this.serials(request),
+      },
+      {
+        kind: 'sale-return-items',
+        description:
+          'Sale lines of the selected branch that can come back (scan a serial, or type a sale number)',
+        permission: 'sale_returns:write',
+        filters: { customerId: 'Sold to this customer' },
+        find: (request) => this.returnable(request),
       },
     );
     // Back-orders have no stock history yet.
@@ -153,6 +161,86 @@ export class SalesLookups implements OnModuleInit {
         serial: row.serial,
         price: price?.price ?? null,
         mrp: moneyText(row.mrp) ?? price?.maxRetailPrice ?? null,
+      };
+    });
+  }
+
+  private async returnable({
+    search,
+    limit,
+    ids,
+    filters,
+    scope,
+  }: LookupRequest): Promise<LookupItem[]> {
+    const branchId = scope.require();
+    const customerId = filters['customerId'];
+    if (customerId !== undefined && !isUUID(customerId)) {
+      throw new BadRequestException('customerId must be a UUID.');
+    }
+    const available: Prisma.SaleItemWhereInput = {
+      returnedQty: { lt: this.prisma.saleItem.fields.quantity },
+      pendingSerial: null,
+      OR: [
+        { serialUnitId: null },
+        { serialUnit: { status: SerialStatus.SOLD } },
+      ],
+    };
+    const rows = await this.prisma.saleItem.findMany({
+      where: {
+        sale: { deletedAt: null, branchId, customerId },
+        kind: { not: SaleItemKind.TRADE_IN },
+        AND: ids
+          ? [{ id: { in: ids } }]
+          : [
+              available,
+              ...(search
+                ? [
+                    {
+                      OR: [
+                        { serial: { contains: search.toUpperCase() } },
+                        { sale: { number: contains(search) } },
+                        { variant: { sku: contains(search) } },
+                        { variant: { product: { name: contains(search) } } },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+      },
+      select: {
+        id: true,
+        serial: true,
+        quantity: true,
+        returnedQty: true,
+        lineTotal: true,
+        careCharge: true,
+        variant: { select: variantSelect },
+        sale: {
+          select: {
+            id: true,
+            number: true,
+            customer: { select: { id: true, name: true, phone: true } },
+          },
+        },
+      },
+      orderBy: [{ sale: { numberValue: 'desc' } }, { sortOrder: 'asc' }],
+      take: limit,
+    });
+    return rows.map(({ variant, sale, ...row }) => {
+      const described = describe(variant);
+      return {
+        ...described,
+        id: row.id,
+        label: [row.serial, described.label, sale.number]
+          .filter(Boolean)
+          .join(' '),
+        serial: row.serial,
+        unitPrice: moneyText(row.lineTotal.div(row.quantity)),
+        careCharge: moneyText(row.careCharge),
+        available: row.quantity - row.returnedQty,
+        saleId: sale.id,
+        saleNumber: sale.number,
+        customer: sale.customer,
       };
     });
   }

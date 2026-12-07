@@ -63,9 +63,10 @@ export class SaleInvoiceDocument
   }: DocumentContext<Params>): Promise<GeneratedDocument> {
     const row = await this.service.row(saleId);
     if (!row) throw new NotFoundException('Sale not found.');
-    const [format, payments, barcode] = await Promise.all([
+    const [format, payments, deductions, barcode] = await Promise.all([
       this.layout.formatter(),
       this.service.allocations([row]),
+      this.service.deductions(saleId),
       this.barcodes.pdfImage('code128', row.number, {
         heightMm: 8,
         showText: false,
@@ -179,6 +180,11 @@ export class SaleInvoiceDocument
                       p.payment.paymentMethod?.name ?? 'Advance',
                       p.amount.toFixed(2),
                     ),
+                  ),
+                ...deductions
+                  .filter((d) => d.status === PaymentStatus.POSTED)
+                  .map((d) =>
+                    line(`Return ${d.return.number}`, d.amount.toFixed(2)),
                   ),
                 line('Due', amounts.dueAmount, true),
               ],

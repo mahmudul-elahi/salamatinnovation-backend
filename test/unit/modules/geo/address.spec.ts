@@ -40,6 +40,12 @@ describe('joinAddress', () => {
     expect(joinAddress(null, ['Savar', 'savar', 'Dhaka'])).toBe('Savar, Dhaka');
   });
 
+  it('handles a hyphen in a picked part', () => {
+    expect(joinAddress('Road 2, Gulshan-2', ['Gulshan-2', 'Dhaka'])).toBe(
+      'Road 2, Gulshan-2, Dhaka',
+    );
+  });
+
   it('trims spaces and commas around parts', () => {
     expect(joinAddress(' Road 2, ', [' ,Banani, '])).toBe('Road 2, Banani');
   });

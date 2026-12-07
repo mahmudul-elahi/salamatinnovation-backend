@@ -101,7 +101,8 @@ src/
     accounting/           double-entry journal (PostingService), chart of accounts, payments and advances, vouchers, contact ledgers, receivables/payables, transactions, manual entries
     finance/              expenses, other income and their categories, director deposits and withdrawals, directors, cash transfers
     purchases/            purchases from suppliers, unrecorded purchases, purchase returns with refunds and deductions
-    sales/                counter sales: care plans, gifts, back-orders, trade-ins, payments, invoices
+    sales/                counter sales: care plans, gifts, back-orders, trade-ins, payments, invoices; sale returns with refunds and deductions
+    after-sales/          warranty policies, requests and claims by serial; product verification requests
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -436,6 +437,38 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Editing** moves stock only for lines whose goods changed. A sale with payments can't be deleted until they are voided. Journal reversals carry the sale's own date.
 - **Credit limit:** a sale that leaves the customer owing more than their limit is refused (409).
 - **Lookups:** `pos-variants` (with stock and price) and `pos-serials`, both with `customerId=` for that customer's price.
+
+## Sale returns
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/sale-returns` list, get, `POST` (Idempotency-Key required), `PUT`, `DELETE` `{ items: [{ saleItemId, quantity?, unitPrice?, condition? }], date?, note?, refund?, deduct? }` | `sale_returns:read`, `sale_returns:write`, `sale_returns:delete` |
+| `POST /api/sale-returns/:id/payments` (refund; Idempotency-Key required) | `sale_returns:read` and `payments:send` |
+| `POST /api/sale-returns/:id/deductions` `{ saleId? }` (Idempotency-Key required) | `sale_returns:write` |
+| `POST /api/sale-returns/:id/payments/:paymentId/void` (either kind) | `sale_returns:read` and `payments:void` |
+| `GET /api/sale-returns/transactions` | `sale_returns:read` |
+| `GET /api/sale-returns/:id/invoice` (PDF) | `sale_returns:export` |
+
+- **A return** takes lines of one customer's sales (several sales allowed) back to the branch that sold them. The default price is what was paid without the care plan; the most is what was paid with it.
+- **Condition:** `RESELLABLE` goods go back into stock at the cost they left with. `FAULTY` ones don't: a serial becomes `DAMAGED` and the cost stays a cost.
+- **Settling:** refund money, or take it off sales still due (the returned sales first, then the oldest). Anything left is the customer's credit; for an exchange, make the new sale and deduct the return from it.
+- **Not returnable:** trade-in lines, back-orders still waiting, and units sold again since.
+- A return with refunds or deductions can't be deleted until they are voided. A returned sale line can't be changed.
+- **Lookup:** `sale-return-items` (`customerId=`).
+
+## After sales: warranty and product verification
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/warranty-policies` CRUD | `warranties:read`, `warranties:write`, `warranties:delete` |
+| `/api/warranty-requests` CRUD (`PATCH` also sets `status` and `adminNote`), `POST /:id/attachments`, `DELETE /:id/attachments/:attachmentId` | same |
+| `GET /api/warranty-claims`, `GET /api/warranty-claims/check?serial=` | `warranties:read` |
+| `POST /api/warranty-claims` `{ serial, reason }`, `PATCH /api/warranty-claims/:id/status` | `warranties:write` |
+| `/api/product-verifications` CRUD, `PATCH /:id/status`, `PUT /:id/invoice` | `product_verifications:read`, `product_verifications:write`, `product_verifications:delete` |
+
+- **Requests** (`WR-`) are a customer's message, with up to 5 files. **Claims** are on a serial we sold.
+- **The check** finds the unit's newest sale and says whether it is still in warranty (`warrantyUntil` on the sale line), or why it can't be claimed. Out of warranty can be claimed and is flagged. One claim per sale of a unit.
+- These records are company-wide, not per branch.
 
 ## Documents: PDF, Excel, barcodes
 

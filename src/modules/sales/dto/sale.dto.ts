@@ -396,8 +396,13 @@ export class SaleLineDto extends OmitType(SaleQuoteLineDto, [
 }
 
 export class SalePaymentDto {
-  @ApiProperty({ description: 'POST /payments/:id/void takes it back' })
-  id!: string;
+  @ApiProperty() id!: string;
+  @ApiProperty({
+    enum: ['PAYMENT', 'RETURN_DEDUCTION'],
+    description:
+      'PAYMENT: POST /payments/:id/void takes it back. RETURN_DEDUCTION: returned goods taken off the sale, undone on the return.',
+  })
+  type!: 'PAYMENT' | 'RETURN_DEDUCTION';
   @ApiProperty({ example: 'CLT-000012' }) number!: string;
   @ApiProperty() date!: string;
   @ApiProperty({ description: 'Put towards this sale' }) amount!: string;
@@ -413,6 +418,8 @@ export class SalePaymentDto {
 export class SaleDetailDto extends SaleDto {
   @ApiProperty({ type: [SaleLineDto] }) items!: SaleLineDto[];
   @ApiProperty({ type: [SalePaymentDto] }) payments!: SalePaymentDto[];
+  @ApiProperty({ type: [EntryRefDto], description: 'Returns of its goods' })
+  returns!: EntryRefDto[];
   @ApiProperty({
     type: EntryRefDto,
     nullable: true,
@@ -433,7 +440,8 @@ export class SaleListTotalsDto {
   @ApiProperty() invoices!: number;
   @ApiProperty() quantity!: number;
   @ApiProperty() grandTotal!: string;
-  @ApiProperty({ description: 'Received from customers' }) received!: string;
+  @ApiProperty({ description: 'Paid by customers, or settled with returns' })
+  received!: string;
   @ApiProperty({ description: 'Customers still owe' }) due!: string;
 }
 

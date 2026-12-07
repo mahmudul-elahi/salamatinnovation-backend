@@ -45,6 +45,7 @@ model Branch {
   purchases        Purchase[]
   purchaseReturns  PurchaseReturn[]
   sales            Sale[]
+  saleReturns      SaleReturn[]
 
   @@index([isActive])
   @@index([type, isActive])

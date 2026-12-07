@@ -1,9 +1,30 @@
 # Step 19: Sale returns, exchanges, warranty, product verification
 
-**Status:** ⬜ · **Depends on:** 18
+**Status:** ✅ Done (completed 2026-12-07) · **Depends on:** 18
 
 ## Goal
 Take goods back and refund or credit the customer; handle warranty requests from the storefront and in-store warranty claims by serial; review "is this product genuine" requests.
+
+## What exists
+- **Returns** in `src/modules/sales/` (`SaleReturn` `SR-`, `SaleReturnItem`, `SaleReturnSettlement` with refunds `SRT-`): `return-math.ts`, `SaleReturnsService`, `/api/sale-returns`, document kind `sale-returns.invoice`, lookup `sale-return-items`.
+- **Module** `src/modules/after-sales/` (`prisma/schema/after-sales.prisma`): warranty policies, requests (`WR-`) and claims, product verifications. Migration for both: `20261210080000_returns_warranty`.
+- **Permissions:** `sale_returns:read|write|delete|export`, `warranties:read|write|delete`, `product_verifications:read|write|delete`. The endpoint list is in the main README.
+- **Shared changes:** `moveFaultyUnits()` (`inventory/ledger/faulty.ts`), stock reason `SALE_RETURN_UNDONE`, file purpose `SERVICE_ATTACHMENT`.
+- **Seed:** `prisma/seeds/after-sales.seed.ts` (demo only; no attachment files).
+- **Tests:** unit `test/unit/modules/sales/return-math.spec.ts`, e2e `test/sale-returns.e2e-spec.ts`.
+
+## Decisions
+These replace the design further down where they differ.
+- **Where:** goods come back to the branch that sold them. One customer per return, several sales allowed.
+- **Price:** the default is what was paid without the care plan, the most is what was paid with it. Returning a line in steps adds up exactly. The return's discount is money kept back.
+- **No `refundMethod`:** a return credits the customer, then is refunded, deducted from sales still due, or left as credit. An exchange is a return deducted from the new sale.
+- **Faulty goods** stay out of stock; their cost stays in cost of goods sold.
+- **Editing** a quantity line takes the old quantity out of stock first, so it needs that stock to still be there.
+- **Sold again:** a unit can be returned only on its newest sale, and a return can't be undone once its unit was sold again.
+- **Claims:** one per sale of a unit (Laravel: one per serial ever). Units in stock or returned are refused. No claim number or event timeline; the audit log has the changes.
+- **Requests** use the frontend's statuses; Laravel's `approved` is `RESOLVED`.
+- **Product verification** keeps district and area; upazila and union are dropped (Laravel only showed the area).
+- **Moved:** the storefront's public forms to step 25; taking loyalty points back to step 26.
 
 ## Laravel code to read
 - `Services/Pos/SaleReturn/SaleReturnService.php` (`create`, `createItem`, `saleReturnTransaction`, `tenantProductSerialLog` (serial → `sale_return`, back in stock), `updateStock`, `updateSaleReturn`, `updateSaleReturnItems`, delete chain), `Pos/SaleReturn/*` controllers, `Requests/Pos/SaleReturn/SaleReturnRequest.php`; number prefix `SRT-`; view `pdf/sale-return-invoice`; lookup `selected/sale-return-search-product`
@@ -84,8 +105,8 @@ model ProductVerification { id String @id @default(uuid())  name String  phone S
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] **New** `ecommerce/warranty-claim/config`: a list of warranty policies (title, duration text such as "1 Year", terms, status) that products and claims refer to.
-- [ ] Warranty requests carry a ticket number (`WR-…`) and statuses `Pending`, `Processing`, `Resolved`, `Rejected` with an admin note.
+- [x] `/api/warranty-policies` is a plain list; products and claims don't link to a policy (the warranty end date comes from the sale line). **New** `ecommerce/warranty-claim/config`: a list of warranty policies (title, duration text such as "1 Year", terms, status) that products and claims refer to.
+- [x] Warranty requests carry a ticket number (`WR-…`) and statuses `Pending`, `Processing`, `Resolved`, `Rejected` with an admin note.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -94,55 +115,55 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (23)
 
-- [ ] `GET /api/admin/ecommerce/product-verifies` (ProductVerifyController@index)
-- [ ] `POST /api/admin/ecommerce/product-verifies` (ProductVerifyController@store)
-- [ ] `PATCH /api/admin/ecommerce/product-verifies/{productVerify}/{action}` (ProductVerifyController@productVerifyStatus)
-- [ ] `DELETE /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@destroy)
-- [ ] `GET /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@update)
-- [ ] `GET /api/admin/ecommerce/warranties` (WarrantyController@index)
-- [ ] `POST /api/admin/ecommerce/warranties` (WarrantyController@store)
-- [ ] `DELETE /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@destroy)
-- [ ] `GET /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@update)
-- [ ] `PATCH /api/admin/ecommerce/warranties/{warranty}/{action}` (WarrantyController@warrantyStatus)
-- [ ] `GET /api/admin/ecommerce/warranty-claims` (WarrantyClaimController@index)
-- [ ] `POST /api/admin/ecommerce/warranty-claims` (WarrantyClaimController@store)
-- [ ] `PATCH /api/admin/ecommerce/warranty-claims/{warrantyClaim}/{action}` (WarrantyClaimController@warrantyClaimStatus)
-- [ ] `GET /api/admin/pos/sale-return-invoice-data/{saleReturn}` (SaleReturnDownloadController@invoiceData)
-- [ ] `POST /api/admin/pos/sale-return-payment/{saleReturn}` (PurchasePaymentController@saleReturnPayment)
-- [ ] `GET /api/admin/pos/sale-return-transactions` (TransactionController@saleReturnTransaction)
-- [ ] `GET /api/admin/pos/sale-returns` (SaleReturnController@index)
-- [ ] `POST /api/admin/pos/sale-returns` (SaleReturnController@store)
-- [ ] `DELETE /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@destroy)
-- [ ] `GET /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@show)
-- [ ] `PUT|PATCH /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@update)
+- [x] `GET /api/admin/ecommerce/product-verifies` (ProductVerifyController@index)
+- [x] `POST /api/admin/ecommerce/product-verifies` (ProductVerifyController@store)
+- [x] `PATCH /api/admin/ecommerce/product-verifies/{productVerify}/{action}` (ProductVerifyController@productVerifyStatus)
+- [x] `DELETE /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@destroy)
+- [x] `GET /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/product-verifies/{product_verify}` (ProductVerifyController@update)
+- [x] `GET /api/admin/ecommerce/warranties` (WarrantyController@index)
+- [x] `POST /api/admin/ecommerce/warranties` (WarrantyController@store)
+- [x] `DELETE /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@destroy)
+- [x] `GET /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/warranties/{warranty}` (WarrantyController@update)
+- [x] `PATCH /api/admin/ecommerce/warranties/{warranty}/{action}` (WarrantyController@warrantyStatus)
+- [x] `GET /api/admin/ecommerce/warranty-claims` (WarrantyClaimController@index)
+- [x] `POST /api/admin/ecommerce/warranty-claims` (WarrantyClaimController@store)
+- [x] `PATCH /api/admin/ecommerce/warranty-claims/{warrantyClaim}/{action}` (WarrantyClaimController@warrantyClaimStatus)
+- [x] `GET /api/admin/pos/sale-return-invoice-data/{saleReturn}` (SaleReturnDownloadController@invoiceData)
+- [x] `POST /api/admin/pos/sale-return-payment/{saleReturn}` (PurchasePaymentController@saleReturnPayment)
+- [x] `GET /api/admin/pos/sale-return-transactions` (TransactionController@saleReturnTransaction)
+- [x] `GET /api/admin/pos/sale-returns` (SaleReturnController@index)
+- [x] `POST /api/admin/pos/sale-returns` (SaleReturnController@store)
+- [x] `DELETE /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@destroy)
+- [x] `GET /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@show)
+- [x] `PUT|PATCH /api/admin/pos/sale-returns/{sale_return}` (SaleReturnController@update)
 
 ### Tables (5)
 
-- [ ] `claims` (legacy (no migration)): Ecommerce/Warranty/Warranty
-- [ ] `product_verifies` (legacy (no migration)): Ecommerce/ProductVerify/ProductVerify
-- [ ] `sale_return_items`: Pos/SaleReturn/SaleReturnItem
-- [ ] `sale_returns`: Pos/SaleReturn/SaleReturn
-- [ ] `warranty_claims`: Ecommerce/Warranty/WarrantyClaim
+- [x] `claims` (legacy (no migration)): Ecommerce/Warranty/Warranty
+- [x] `product_verifies` (legacy (no migration)): Ecommerce/ProductVerify/ProductVerify
+- [x] `sale_return_items`: Pos/SaleReturn/SaleReturnItem
+- [x] `sale_returns`: Pos/SaleReturn/SaleReturn
+- [x] `warranty_claims`: Ecommerce/Warranty/WarrantyClaim
 
 ### Permissions (14)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_sale_returns` → `sale_returns:write`
-- [ ] `create_warranty_claims` → `warranties:write`
-- [ ] `delete_sale_returns` → `sale_returns:delete`
-- [ ] `delete_warranties` → `warranties:delete`
-- [ ] `download_sale_return_details` → `sale_returns:export`
-- [ ] `status_update_product_verifies` → `product_verifications:write`
-- [ ] `status_update_warranties` → `warranties:write`
-- [ ] `status_update_warranty_claims` → `warranties:write`
-- [ ] `update_sale_returns` → `sale_returns:write`
-- [ ] `update_warranties` → `warranties:write`
-- [ ] `view_product_verifies` → `product_verifications:read`
-- [ ] `view_sale_returns` → `sale_returns:read`
-- [ ] `view_warranties` → `warranties:read`
-- [ ] `view_warranty_claims` → `warranties:read`
+- [x] `create_sale_returns` → `sale_returns:write`
+- [x] `create_warranty_claims` → `warranties:write`
+- [x] `delete_sale_returns` → `sale_returns:delete`
+- [x] `delete_warranties` → `warranties:delete`
+- [x] `download_sale_return_details` → `sale_returns:export`
+- [x] `status_update_product_verifies` → `product_verifications:write`
+- [x] `status_update_warranties` → `warranties:write`
+- [x] `status_update_warranty_claims` → `warranties:write`
+- [x] `update_sale_returns` → `sale_returns:write`
+- [x] `update_warranties` → `warranties:write`
+- [x] `view_product_verifies` → `product_verifications:read`
+- [x] `view_sale_returns` → `sale_returns:read`
+- [x] `view_warranties` → `warranties:read`
+- [x] `view_warranty_claims` → `warranties:read`
 
 </details>
