@@ -1,9 +1,30 @@
 # Step 17: Purchases and purchase returns
 
-**Status:** ⬜ · **Depends on:** 14, 15
+**Status:** ✅ Done (completed 2026-12-07) · **Depends on:** 14, 15
 
 ## Goal
 Buy stock (with serials) from suppliers into a shop, pay for it now or later, send goods back, and see each purchase's payments.
+
+## What exists
+- **Module** `src/modules/purchases/` (`prisma/schema/purchases.prisma`, migration `20261208080000_purchases`): `Purchase` (`PP-`, unrecorded `UP-`), `PurchaseItem` (one row per serial unit, or a quantity), `PurchaseReturn` (`PR-`), `PurchaseReturnItem`, `PurchaseReturnSettlement` (refunds and deductions). Pure rules in `purchase-math.ts`.
+- **API:** `/api/purchases`, `/api/unrecorded-purchases`, `/api/purchase-returns`; document kinds `purchases.invoice`, `purchase-returns.invoice`; lookups `purchase-variants`, `purchase-return-items`. The endpoint list is in the main README.
+- **Permissions:** `purchases|purchase_returns:read|write|delete|export`. Audit entities `Purchase`, `PurchaseReturn`.
+- **Shared changes:** stock reasons `PURCHASE_UNDONE` and `PURCHASE_RETURN_UNDONE`; `PaymentsService.prepare()`, `createIn()`, `announceCreated()` for a document that is paid as it is saved; `DocumentSequenceService.lock()`; contact timeline source `accounts`, read from the journal, so later steps' entries show up by themselves (add their effect to `EFFECTS`).
+- **Seed:** `prisma/seeds/purchases.seed.ts` (demo only): a supplier, a due purchase, a return.
+- **Tests:** unit `test/unit/modules/purchases/`, e2e `test/purchases.e2e-spec.ts` (13 tests, with parallel payments and returns and a 300-unit purchase).
+
+## Decisions
+These replace the design further down where they differ.
+- **Landed cost:** discount, tax and shipping are spread over the lines by value and add up to the total exactly. Stock takes the landed cost; `unitPrice` stays what the invoice says.
+- **Edits** (`PUT`) undo and redo only the lines that changed, and reverse and repost the journal entry on the purchase's own date. A line counts as changed when its landed cost changes, so new shipping or discount touches every line. Refused (409) when goods on a changed line were sold, moved or returned, when the total falls below what is paid, or when the supplier changes while it has payments.
+- **Deleting** is refused while a purchase has payments (void them first) or goods that left. Laravel deleted the payments with it.
+- **Locking old purchases** is left to the daily closing (step 21); until then any purchase can be edited.
+- **Unrecorded purchases** post Dr Inventory / Cr the payment method, with no contact. The "cash supplier" was not used: a contact needs a real, unique phone. Only the note and where it was bought can be edited, and the goods can't go on a supplier return.
+- **Returns** go to one supplier. A serial unit goes back from the branch that holds it, a quantity from the branch that bought it. What the supplier gives less than the goods cost goes to cost of goods sold.
+- **Settling a return** is a separate action: `payments` (money back) or `deductions` (off what we owe in that branch, oldest purchase first). Returns are not in `SettlementRegistry`, because the supplier pays us on the payable side.
+- **A serial keyed in on the wrong product** can be corrected by editing the purchase, unless its label was printed for the other product.
+- **Moved to step 18:** back-ordered sales (`sale_product_temps`) and trade-in purchases, which need sales.
+- **Known limit:** undoing a quantity line takes out what it cost, but never more than the stock's remaining value. If cheaper stock is all that is left, the stock value and the Inventory account can differ by the rest.
 
 ## Laravel code to read
 - `Services/Pos/Purchase/PurchaseService.php`: `assignSupplerToTenant`, `create`, `createInvoiceBill`, `createItem`, **`processSaleProductTemps`**, **`recalculateProfitLossForFulfilledSales`**, `updateStock`, `tenantProductSerialLog`, `tenantNewPurchaseProductSerialLog`, `updatePurchase`, `updateItems`, `stockAndSerialNumberUpdate`, `itemsDelete`, `transactionsDelete`, `purchaseDelete`
@@ -88,9 +109,12 @@ model PurchaseReturnItem { id String @id @default(uuid())  returnId String  purc
 - E2e: purchase with serials → in stock and payable up; buying a serial that is in stock elsewhere → 409; buying a back-ordered serial into the wrong shop → 400 naming the shop; into the right shop → the earlier sale's profit is recalculated; updating after one serial is sold → 409; return → stock and payable down.
 
 ## Frontend screens (checked 2026-12-02)
+- [ ] Add quantity lines (products without serials), several payments at once, and the supplier's invoice number to the purchase form.
+- [ ] Return form: pick lines from `lookups/purchase-return-items`; add "refund" and "deduct from what we owe" actions.
+- [ ] Payments of a purchase are voided with `POST /api/payments/:id/void`, refunds and deductions with `POST /api/purchase-returns/:id/payments/:paymentId/void`.
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] **New** `pos/purchases/unrecorded-purchase`: stock bought without a supplier invoice (a cash buy in the market). Reference `UP-000001`, bought from (free text), location, date, line items with serials (scanned, or typed and then given a barcode), payment method, and a **required note** saying why. Saving receives the units into stock and pays from the chosen method. Refuse a serial already in stock. ⚠️ Owner decision: post it as a purchase from a "cash supplier" contact so accounting stays whole (recommended).
+- [x] API built: **New** `pos/purchases/unrecorded-purchase`: stock bought without a supplier invoice (a cash buy in the market). Reference `UP-000001`, bought from (free text), location, date, line items with serials (scanned, or typed and then given a barcode), payment method, and a **required note** saying why. Saving receives the units into stock and pays from the chosen method. Refuse a serial already in stock. ⚠️ Owner decision: post it as a purchase from a "cash supplier" contact so accounting stays whole (recommended).
 
 - [ ] The frontend's purchases (and returns) are one scanned unit per line (quantity 1). Laravel also buys **non-serial items by quantity** (accessories); the frontend needs quantity lines before go-live, and the API supports both.
 - [ ] Frontend rules to keep: totals worked in whole paisa (subtotal − discount + tax as a fixed amount + shipping); no discount type chosen means no discount; a serial may appear once per invoice and must not already be on another invoice; a purchase return is editable only while it still has a due, and after an edit the due moves by the change in total, never below 0 (confirm against Laravel's `PurchaseReturnService`).
@@ -103,46 +127,46 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (19)
 
-- [ ] `POST /api/admin/landlord/supplier-payment-send` (CustomerPaymentController@supplierPaymentSend)
-- [ ] `GET /api/admin/pos/purchase-invoice-data/{purchase}` (PurchaseDownloadController@invoiceData)
-- [ ] `POST /api/admin/pos/purchase-payment/{purchase}` (PurchasePaymentController@payment)
-- [ ] `GET /api/admin/pos/purchase-return-invoice-data/{purchaseReturn}` (PurchaseReturnDownloadController@invoiceData)
-- [ ] `POST /api/admin/pos/purchase-return-payment/{purchaseReturn}` (PurchasePaymentController@purchaseReturnPayment)
-- [ ] `GET /api/admin/pos/purchase-return-transactions` (TransactionController@purchaseReturnTransaction)
-- [ ] `DELETE /api/admin/pos/purchase-return-transactions/{purchaseReturn}` (PurchaseReturnController@transactionDelete)
-- [ ] `GET /api/admin/pos/purchase-returns` (PurchaseReturnController@index)
-- [ ] `POST /api/admin/pos/purchase-returns` (PurchaseReturnController@store)
-- [ ] `DELETE /api/admin/pos/purchase-returns/{purchase_return}` (PurchaseReturnController@destroy)
-- [ ] `GET /api/admin/pos/purchase-returns/{purchase_return}` (PurchaseReturnController@show)
-- [ ] `PUT|PATCH /api/admin/pos/purchase-returns/{purchase_return}` (PurchaseReturnController@update)
-- [ ] `GET /api/admin/pos/purchase-transactions` (TransactionController@purchaseTransaction)
-- [ ] `GET /api/admin/pos/purchases` (PurchaseController@index)
-- [ ] `POST /api/admin/pos/purchases` (PurchaseController@store)
-- [ ] `DELETE /api/admin/pos/purchases/{purchase}` (PurchaseController@destroy)
-- [ ] `GET /api/admin/pos/purchases/{purchase}` (PurchaseController@show)
-- [ ] `PUT|PATCH /api/admin/pos/purchases/{purchase}` (PurchaseController@update)
-- [ ] `GET /api/admin/pos/purchases/{purchase}/transactions` (PurchaseTransactionController@index)
+- [x] `POST /api/admin/landlord/supplier-payment-send` (CustomerPaymentController@supplierPaymentSend) → covered by `POST /api/payments` (step 15)
+- [x] `GET /api/admin/pos/purchase-invoice-data/{purchase}` (PurchaseDownloadController@invoiceData) → `GET /:id` has the data, `GET /:id/invoice` the PDF
+- [x] `POST /api/admin/pos/purchase-payment/{purchase}` (PurchasePaymentController@payment)
+- [x] `GET /api/admin/pos/purchase-return-invoice-data/{purchaseReturn}` (PurchaseReturnDownloadController@invoiceData) → `GET /:id` has the data, `GET /:id/invoice` the PDF
+- [x] `POST /api/admin/pos/purchase-return-payment/{purchaseReturn}` (PurchasePaymentController@purchaseReturnPayment)
+- [x] `GET /api/admin/pos/purchase-return-transactions` (TransactionController@purchaseReturnTransaction)
+- [x] `DELETE /api/admin/pos/purchase-return-transactions/{purchaseReturn}` (PurchaseReturnController@transactionDelete) → replaced by voiding each refund or deduction
+- [x] `GET /api/admin/pos/purchase-returns` (PurchaseReturnController@index)
+- [x] `POST /api/admin/pos/purchase-returns` (PurchaseReturnController@store)
+- [x] `DELETE /api/admin/pos/purchase-returns/{purchase_return}` (PurchaseReturnController@destroy)
+- [x] `GET /api/admin/pos/purchase-returns/{purchase_return}` (PurchaseReturnController@show)
+- [x] `PUT|PATCH /api/admin/pos/purchase-returns/{purchase_return}` (PurchaseReturnController@update)
+- [x] `GET /api/admin/pos/purchase-transactions` (TransactionController@purchaseTransaction)
+- [x] `GET /api/admin/pos/purchases` (PurchaseController@index)
+- [x] `POST /api/admin/pos/purchases` (PurchaseController@store)
+- [x] `DELETE /api/admin/pos/purchases/{purchase}` (PurchaseController@destroy)
+- [x] `GET /api/admin/pos/purchases/{purchase}` (PurchaseController@show)
+- [x] `PUT|PATCH /api/admin/pos/purchases/{purchase}` (PurchaseController@update)
+- [x] `GET /api/admin/pos/purchases/{purchase}/transactions` (PurchaseTransactionController@index) → `payments` in `GET /api/purchases/:id`
 
 ### Tables (4)
 
-- [ ] `purchase_items`: Pos/Purchase/PurchaseItem
-- [ ] `purchase_return_items`: Pos/PurchaseReturn/PurchaseReturnItem
-- [ ] `purchase_returns`: Pos/PurchaseReturn/PurchaseReturn
-- [ ] `purchases`: Pos/Purchase/Purchase
+- [x] `purchase_items`: Pos/Purchase/PurchaseItem
+- [x] `purchase_return_items`: Pos/PurchaseReturn/PurchaseReturnItem
+- [x] `purchase_returns`: Pos/PurchaseReturn/PurchaseReturn
+- [x] `purchases`: Pos/Purchase/Purchase
 
 ### Permissions (10)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_purchase_returns` → `purchase_returns:write`
-- [ ] `create_purchases` → `purchases:write`
-- [ ] `delete_purchase_returns` → `purchase_returns:delete`
-- [ ] `delete_purchases` → `purchases:delete`
-- [ ] `download_purchase_details` → `purchases:export`
-- [ ] `download_purchase_return_details` → `purchase_returns:export`
-- [ ] `update_purchase_returns` → `purchase_returns:write`
-- [ ] `update_purchases` → `purchases:write`
-- [ ] `view_purchase_returns` → `purchase_returns:read`
-- [ ] `view_purchases` → `purchases:read`
+- [x] `create_purchase_returns` → `purchase_returns:write`
+- [x] `create_purchases` → `purchases:write`
+- [x] `delete_purchase_returns` → `purchase_returns:delete`
+- [x] `delete_purchases` → `purchases:delete`
+- [x] `download_purchase_details` → `purchases:export`
+- [x] `download_purchase_return_details` → `purchase_returns:export`
+- [x] `update_purchase_returns` → `purchase_returns:write`
+- [x] `update_purchases` → `purchases:write`
+- [x] `view_purchase_returns` → `purchase_returns:read`
+- [x] `view_purchases` → `purchases:read`
 
 </details>

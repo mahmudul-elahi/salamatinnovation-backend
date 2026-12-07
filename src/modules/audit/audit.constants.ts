@@ -59,6 +59,10 @@ export const AuditEntity = {
   MoneyCategory: 'MoneyCategory',
   /** Money sent between branches; label = its number, "CT-000056". */
   CashTransfer: 'CashTransfer',
+  /** Stock bought; label = its number, "PP-000123" or "UP-000004". */
+  Purchase: 'Purchase',
+  /** Goods sent back to a supplier; label = its number, "PR-000007". */
+  PurchaseReturn: 'PurchaseReturn',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

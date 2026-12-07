@@ -26,6 +26,26 @@ export interface DocumentNumber {
 export class DocumentSequenceService {
   constructor(private readonly settings: SettingsService) {}
 
+  /**
+   * Locks these series now, in one order, for a transaction that will take
+   * numbers from several. Payments take theirs and then a journal number;
+   * a document that posts first and pays after would do it the other way
+   * round and could deadlock with them, so it locks the payment series
+   * before it posts anything.
+   */
+  async lock(
+    tx: Prisma.TransactionClient,
+    docTypes: DocumentType[],
+  ): Promise<void> {
+    for (const docType of [...docTypes].sort((a, b) => a.localeCompare(b))) {
+      await tx.$executeRaw`
+        INSERT INTO document_sequences ("docType", "lastValue", "updatedAt")
+        VALUES (${docType}::"DocumentType", 0, now())
+        ON CONFLICT ("docType")
+        DO UPDATE SET "lastValue" = document_sequences."lastValue"`;
+    }
+  }
+
   async next(
     tx: Prisma.TransactionClient,
     docType: DocumentType,

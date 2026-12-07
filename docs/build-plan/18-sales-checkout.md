@@ -115,6 +115,12 @@ model SaleItem {
 - Register sales (`RECEIVABLE`) with `SettlementRegistry` so due collection (`POST /api/payments` IN) pays them oldest first, the customer's unused advance first. Payments taken at the counter are allocations to the sale.
 - Sale posting: Dr `RECEIVABLES` (contact) / Cr `SALES`; cost: Dr `COST_OF_GOODS_SOLD` / Cr `INVENTORY`.
 
+### From step 17 (purchases)
+- **Back-ordered sales are yours to build:** when a purchase brings in a serial already sold before it was bought, the purchase must be in the sale's branch (else an error naming it), the unit goes straight to sold, and the sale's cost and profit are worked out again. Hook in after `PurchasesService.receive()`. The ledger refuses a `SOLD` serial on a purchase today.
+- **Trade-in purchases:** add `EXCHANGE` to `PurchaseKind`. Buying back a unit we sold makes two purchase lines for one serial; `purchase-return-items` and `PurchaseReturnsService.draft()` must then offer only the newest.
+- To take payment with the sale, use `PaymentsService.prepare()` before the transaction, `sequences.lock(tx, PAYMENT_SERIES.IN)` before any number is drawn, `createIn()` inside, and `announceCreated()` after commit.
+- Add the sale's effects to `EFFECTS` in `accounting/contact-accounts.timeline.ts`; the timeline reads the journal.
+
 ## Tests
 - **Unit:** `SaleCalculator` table tests copied from Laravel cases (percent/fixed line discount, coupon split, care plan, trade-in with a negative total, shipping, extra charge, multiple payments).
 - **E2e:**

@@ -78,6 +78,8 @@ model File {
   productImage          ProductImage?         @relation("ProductImageFile")
   accountLogo           Account?              @relation("AccountLogo")
   moneyEntryAttachment  MoneyEntryAttachment?
+  purchaseBill          Purchase?             @relation("PurchaseBill")
+  purchaseReturnBill    PurchaseReturn?       @relation("PurchaseReturnBill")
 
   @@index([folderId])
   @@index([purpose, status, createdAt])

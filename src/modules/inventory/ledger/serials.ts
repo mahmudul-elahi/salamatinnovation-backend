@@ -32,6 +32,7 @@ export const IN_REASONS: ReadonlySet<StockReason> = new Set([
   StockReason.TRANSFER_IN,
   StockReason.FOUND,
   StockReason.COUNT_CORRECTION,
+  StockReason.PURCHASE_RETURN_UNDONE,
 ]);
 
 /** Reasons that take units out. */
@@ -42,6 +43,7 @@ export const OUT_REASONS: ReadonlySet<StockReason> = new Set([
   StockReason.DAMAGE,
   StockReason.LOSS,
   StockReason.COUNT_CORRECTION,
+  StockReason.PURCHASE_UNDONE,
 ]);
 
 /**
@@ -58,6 +60,7 @@ export const RECEIVABLE: Partial<Record<StockReason, readonly SerialStatus[]>> =
     [StockReason.FOUND]: [SerialStatus.GENERATED, SerialStatus.LOST],
     [StockReason.COUNT_CORRECTION]: [SerialStatus.GENERATED, SerialStatus.LOST],
     [StockReason.SALE_RETURN]: [SerialStatus.SOLD],
+    [StockReason.PURCHASE_RETURN_UNDONE]: [SerialStatus.RETURNED_TO_SUPPLIER],
   };
 
 /** Reasons a serial unit may be received for even though it is new. */
@@ -68,13 +71,18 @@ export const NEW_UNIT_REASONS: ReadonlySet<StockReason> = new Set([
   StockReason.COUNT_CORRECTION,
 ]);
 
-/** A unit's status once it leaves for each reason. */
+/**
+ * A unit's status once it leaves for each reason. Undoing a purchase makes
+ * it a label waiting for goods again (Laravel "generated"), or returned to
+ * the supplier if it was that before (the ledger looks it up).
+ */
 export const STATUS_AFTER_ISSUE: Partial<Record<StockReason, SerialStatus>> = {
   [StockReason.SALE]: SerialStatus.SOLD,
   [StockReason.PURCHASE_RETURN]: SerialStatus.RETURNED_TO_SUPPLIER,
   [StockReason.DAMAGE]: SerialStatus.DAMAGED,
   [StockReason.LOSS]: SerialStatus.LOST,
   [StockReason.COUNT_CORRECTION]: SerialStatus.LOST,
+  [StockReason.PURCHASE_UNDONE]: SerialStatus.GENERATED,
 };
 
 /** The history entry a receipt writes. */
@@ -84,6 +92,7 @@ export const RECEIPT_EVENT: Partial<Record<StockReason, SerialEventType>> = {
   [StockReason.FOUND]: SerialEventType.FOUND,
   [StockReason.COUNT_CORRECTION]: SerialEventType.COUNT_CORRECTION,
   [StockReason.SALE_RETURN]: SerialEventType.SALE_RETURNED,
+  [StockReason.PURCHASE_RETURN_UNDONE]: SerialEventType.PURCHASE_RETURN_UNDONE,
 };
 
 /** The history entry an issue writes. */
@@ -93,6 +102,7 @@ export const ISSUE_EVENT: Partial<Record<StockReason, SerialEventType>> = {
   [StockReason.DAMAGE]: SerialEventType.DAMAGED,
   [StockReason.LOSS]: SerialEventType.LOST,
   [StockReason.COUNT_CORRECTION]: SerialEventType.COUNT_CORRECTION,
+  [StockReason.PURCHASE_UNDONE]: SerialEventType.PURCHASE_UNDONE,
 };
 
 /** Statuses read as words, for messages. */

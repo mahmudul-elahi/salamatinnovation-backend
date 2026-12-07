@@ -42,6 +42,8 @@ model Branch {
   moneyEntries     MoneyEntry[]
   cashTransfersOut CashTransfer[]    @relation("CashTransferFrom")
   cashTransfersIn  CashTransfer[]    @relation("CashTransferTo")
+  purchases        Purchase[]
+  purchaseReturns  PurchaseReturn[]
 
   @@index([isActive])
   @@index([type, isActive])

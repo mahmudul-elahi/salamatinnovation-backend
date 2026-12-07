@@ -99,7 +99,7 @@ const WORDS: Record<PaymentDirection, { verb: string; role: string }> = {
   OUT: { verb: 'paid to', role: 'supplier' },
 };
 
-interface MoneyMove {
+export interface MoneyMove {
   direction: PaymentDirection;
   contactId: string;
   paymentMethodId: string | null;
@@ -107,6 +107,22 @@ interface MoneyMove {
   date?: string;
   note?: string | null;
 }
+
+/** A payment checked and ready to record. */
+export interface PreparedMove {
+  input: MoneyMove;
+  branchId: string;
+  amount: Decimal;
+  contact: { id: string; name: string };
+  method: { id: string; directorId: string | null } | null;
+  date: Date;
+}
+
+/** The number series a payment in each direction may use. */
+export const PAYMENT_SERIES: Record<PaymentDirection, DocumentType[]> = {
+  IN: [SERIES.PAYMENT.IN, SERIES.ADVANCE.IN],
+  OUT: [SERIES.PAYMENT.OUT, SERIES.ADVANCE.OUT],
+};
 
 /**
  * Money from customers and to suppliers (Laravel customers-payment,
@@ -314,6 +330,52 @@ export class PaymentsService {
     return this.findById(scope, id);
   }
 
+  /**
+   * Checks a payment a document makes as it is saved (a purchase paid at
+   * once), before its transaction starts. Then call `createIn()`, and
+   * `announceCreated()` after the commit.
+   */
+  prepare(
+    user: AuthenticatedUser,
+    branchId: string,
+    input: MoneyMove,
+  ): Promise<PreparedMove> {
+    return this.check(user, branchId, input);
+  }
+
+  /**
+   * Records a prepared payment, all of it towards one document. The caller
+   * holds the contact's lock, and locked the payment number series first
+   * (`PAYMENT_SERIES`).
+   */
+  createIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    prepared: PreparedMove,
+    document: { documentType: string; documentId: string },
+  ): Promise<string> {
+    const { direction, contactId, paymentMethodId, amount } = prepared.input;
+    return this.record(tx, user, prepared, (advance) =>
+      this.plan(
+        tx,
+        {
+          direction,
+          contactId,
+          paymentMethodId: paymentMethodId!,
+          amount,
+          allocations: [{ ...document, amount }],
+        },
+        prepared.branchId,
+        advance,
+      ),
+    );
+  }
+
+  async announceCreated(id: string): Promise<void> {
+    const row = await this.row(id);
+    if (row) this.announce(AccountingEvent.PaymentPosted, row);
+  }
+
   /** What every payment and advance goes through. */
   private async move(
     user: AuthenticatedUser,
@@ -325,8 +387,25 @@ export class PaymentsService {
       advance: Decimal,
     ) => Promise<AllocationPlan>,
   ): Promise<PaymentDetailDto> {
-    this.checkRight(user, input.direction);
     const branchId = scope.require();
+    const prepared = await this.check(user, branchId, input);
+    const id = await this.prisma.$transaction(async (tx) => {
+      await lockContact(tx, input.contactId, branchId);
+      return this.record(tx, user, prepared, (advance) =>
+        plan(tx, branchId, advance),
+      );
+    });
+    const created = await this.load(scope, id);
+    this.announce(AccountingEvent.PaymentPosted, created);
+    return toDetail(created);
+  }
+
+  private async check(
+    user: AuthenticatedUser,
+    branchId: string,
+    input: MoneyMove,
+  ): Promise<PreparedMove> {
+    this.checkRight(user, input.direction);
     const amount = new Decimal(input.amount);
     if (amount.lte(0)) {
       throw new BadRequestException('amount must be above 0.');
@@ -344,105 +423,107 @@ export class PaymentsService {
       ? await this.method(input.paymentMethodId, branchId)
       : null;
     const date = await this.support.documentDate(input.date);
+    return { input, branchId, amount, contact, method, date };
+  }
 
-    const id = await this.prisma.$transaction(async (tx) => {
-      await lockContact(tx, contact.id, branchId);
-      const advance = await advanceBalance(
-        tx,
-        contact.id,
-        branchId,
-        input.direction,
-      );
-      const planned = await plan(tx, branchId, advance);
-      // Laravel: an advance when none of the new money paid a document.
-      const kind = planned.settled.minus(planned.advanceUsed).gt(0)
-        ? PaymentKind.PAYMENT
-        : PaymentKind.ADVANCE;
-      const { value, number } = await this.sequences.next(
-        tx,
-        SERIES[kind][input.direction],
-      );
-      const entry = await this.posting.post(tx, {
-        branchId,
-        date,
-        sourceType: paymentSource(kind, input.direction),
-        reference: number,
-        memo: [
-          `${kind === PaymentKind.ADVANCE ? 'Advance' : 'Payment'} ${WORDS[input.direction].verb} ${contact.name}`,
-          input.note,
-        ]
-          .filter(Boolean)
-          .join(': '),
-        userId: user.id,
-        lines: paymentLines({
-          direction: input.direction,
-          contactId: contact.id,
-          money: method ? await this.posting.moneyAccount(tx, method) : null,
-          paymentMethodId: method?.id ?? null,
-          amount,
-          settled: planned.settled,
-          advanceUsed: planned.advanceUsed,
-          advanceCreated: planned.advanceCreated,
-        }),
-      });
-      const saved = await tx.payment.create({
-        data: {
-          number,
-          numberValue: value,
-          kind,
-          direction: input.direction,
-          branchId,
-          contactId: contact.id,
-          paymentMethodId: method?.id ?? null,
-          date,
-          amount: amount.toFixed(4),
-          advanceUsed: planned.advanceUsed.toFixed(4),
-          advanceCreated: planned.advanceCreated.toFixed(4),
-          note: input.note ?? null,
-          journalEntryId: entry.id,
-          createdById: user.id,
-          allocations: {
-            create: planned.allocations.map((a, index) => ({
-              documentType: a.document.type,
-              documentId: a.document.id,
-              documentNumber: a.document.number,
-              amount: a.amount.toFixed(4),
-              sortOrder: index + 1,
-            })),
-          },
-        },
-        include: detailInclude,
-      });
-      await tx.journalEntry.update({
-        where: { id: entry.id },
-        data: { sourceId: saved.id },
-      });
-      for (const { document, amount: paid } of planned.allocations) {
-        const total = document.paid.plus(paid);
-        await this.settlements
-          .get(document.type)!
-          .setPaid(
-            tx,
-            document.id,
-            total,
-            paymentStatusFor(document.total, total),
-          );
-      }
-      await this.audit.record(
-        {
-          entityType: AuditEntity.Payment,
-          entityId: saved.id,
-          entityLabel: saved.number,
-          action: AuditAction.CREATED,
-          after: snapshot(saved),
-        },
-        tx,
-      );
-      return saved.id;
+  private async record(
+    tx: Tx,
+    user: AuthenticatedUser,
+    { input, branchId, amount, contact, method, date }: PreparedMove,
+    plan: (advance: Decimal) => Promise<AllocationPlan>,
+  ): Promise<string> {
+    const advance = await advanceBalance(
+      tx,
+      contact.id,
+      branchId,
+      input.direction,
+    );
+    const planned = await plan(advance);
+    // Laravel: an advance when none of the new money paid a document.
+    const kind = planned.settled.minus(planned.advanceUsed).gt(0)
+      ? PaymentKind.PAYMENT
+      : PaymentKind.ADVANCE;
+    const { value, number } = await this.sequences.next(
+      tx,
+      SERIES[kind][input.direction],
+    );
+    const entry = await this.posting.post(tx, {
+      branchId,
+      date,
+      sourceType: paymentSource(kind, input.direction),
+      reference: number,
+      memo: [
+        `${kind === PaymentKind.ADVANCE ? 'Advance' : 'Payment'} ${WORDS[input.direction].verb} ${contact.name}`,
+        input.note,
+      ]
+        .filter(Boolean)
+        .join(': '),
+      userId: user.id,
+      lines: paymentLines({
+        direction: input.direction,
+        contactId: contact.id,
+        money: method ? await this.posting.moneyAccount(tx, method) : null,
+        paymentMethodId: method?.id ?? null,
+        amount,
+        settled: planned.settled,
+        advanceUsed: planned.advanceUsed,
+        advanceCreated: planned.advanceCreated,
+      }),
     });
-    const created = await this.load(scope, id);
-    this.announce(AccountingEvent.PaymentPosted, created);
-    return toDetail(created);
+    const saved = await tx.payment.create({
+      data: {
+        number,
+        numberValue: value,
+        kind,
+        direction: input.direction,
+        branchId,
+        contactId: contact.id,
+        paymentMethodId: method?.id ?? null,
+        date,
+        amount: amount.toFixed(4),
+        advanceUsed: planned.advanceUsed.toFixed(4),
+        advanceCreated: planned.advanceCreated.toFixed(4),
+        note: input.note ?? null,
+        journalEntryId: entry.id,
+        createdById: user.id,
+        allocations: {
+          create: planned.allocations.map((a, index) => ({
+            documentType: a.document.type,
+            documentId: a.document.id,
+            documentNumber: a.document.number,
+            amount: a.amount.toFixed(4),
+            sortOrder: index + 1,
+          })),
+        },
+      },
+      include: detailInclude,
+    });
+    await tx.journalEntry.update({
+      where: { id: entry.id },
+      data: { sourceId: saved.id },
+    });
+    for (const { document, amount: paid } of planned.allocations) {
+      const total = document.paid.plus(paid);
+      await this.settlements
+        .get(document.type)!
+        .setPaid(
+          tx,
+          document.id,
+          total,
+          paymentStatusFor(document.total, total),
+        );
+    }
+    await this.audit.record(
+      {
+        entityType: AuditEntity.Payment,
+        entityId: saved.id,
+        entityLabel: saved.number,
+        action: AuditAction.CREATED,
+        after: snapshot(saved),
+      },
+      tx,
+    );
+    return saved.id;
   }
 
   /** The contact's open documents (locked) and how the money spreads over them. */

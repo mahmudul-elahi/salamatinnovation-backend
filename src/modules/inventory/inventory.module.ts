@@ -39,6 +39,6 @@ import { TransfersService } from './services/transfers.service.js';
     InventoryLookups,
     SerialLabelsDocument,
   ],
-  exports: [InventoryLedger, SerialsService],
+  exports: [InventoryLedger, SerialsService, StockSupport],
 })
 export class InventoryModule {}

@@ -43,6 +43,9 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 ### From step 16 (finance)
 - Editing or deleting an expense, income, deposit or withdrawal reverses on **the entry's own date**. Once days can be closed, refuse both for a closed day (`MoneyEntriesService`), and refuse new entries and cash transfers dated on one.
 
+### From step 17 (purchases)
+- Purchases and returns also reverse on their own date when edited or deleted. Refuse that, and new ones dated on a closed day, in `PurchasesService` and `PurchaseReturnsService`. This is the lock on old purchases; correct those with a return.
+
 ## Tests
 - Unit: Laravel's profit formula on fixtures; coupon allocation across lines (copy `ProfitLossSummaryService::allocateCoupon` cases, rounding included).
 - E2e: daily closing opening + rows = closing; dashboard totals equal the reports for the same range.

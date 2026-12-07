@@ -100,6 +100,7 @@ src/
     inventory/            stock per branch and variant (ledger with weighted average cost), serial/IMEI units and their history, transfers, adjustments, serial labels
     accounting/           double-entry journal (PostingService), chart of accounts, payments and advances, vouchers, contact ledgers, receivables/payables, transactions, manual entries
     finance/              expenses, other income and their categories, director deposits and withdrawals, directors, cash transfers
+    purchases/            purchases from suppliers, unrecorded purchases, purchase returns with refunds and deductions
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -268,7 +269,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **One contact per phone number.** A customer who also supplies is one contact with both roles (`roles.customer`, `roles.supplier`); the customer and supplier screens are `role=customer` and `role=supplier`. `origin` (the screen it was added from) sets `type` (online customer, offline customer, supplier), which never changes. A supplier needs `businessName` and `address`.
 - **Phones** are accepted in any form (`01712345678`, `+8801712345678`, `8801712345678`, `008801712345678`) and returned as E.164. A number already on file is 409 `PHONE_EXISTS` with the `existing` contact. Look a number up first with `GET /api/contacts/by-phone/:phone`.
 - **Places:** `countryId`, `districtId`, `areaId` from the `countries`, `districts` and `areas` lookups (`areas?districtId=`); an area sets its district. `addressLine` joins the street with the picked parts, skipping parts the street already names; `invoiceAddress` falls back to the default (else latest) saved address.
-- **Timeline:** `items` newest first, each with `dueAfter` (the balance after it; negative is an advance), and `summary` (billed, paid, returned, refunded, due). `types=` limits the sources; `sources` lists those you may see. Sales, purchases, returns, payments and orders join as their steps are built.
+- **Timeline:** `items` newest first, each with `dueAfter` (the balance after it; negative is an advance), and `summary` (billed, paid, returned, refunded, due). `types=` limits the sources; `sources` lists those you may see. Purchases, returns, payments and due expenses come from the journal (`accounts`, needs `ledgers:read`); sales and orders join as their steps are built.
 - **Import:** columns Name and Phone (required), Business Name, Secondary Phone, Email, Customer and Supplier (yes/no), Address, Note; up to 5,000 rows. Only new phone numbers are added; the rest come back in `failures` and as a spreadsheet at `failureReportUrl`. **Export:** document kind `contacts.list` (xlsx, csv, pdf) through `POST /api/documents`.
 - **Lookups:** `contacts`, `customers`, `suppliers` (`branchId=`), `partners` (`type=`), `countries`, `districts`, `areas`, for any signed-in user.
 - **Partners** get a code (`PT-000123`). An `APPLICATION` starts `PENDING`; approve it into a dealer, retailer, B2B buyer or franchise (optionally with a tier), or reject it with a reason. Every status, tier and type change is in the partner's `history`. The owner's NID is stored encrypted and shown in full only to `partners:write` holders.
@@ -394,6 +395,28 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Directors** are users of kind `DIRECTOR`, linked to branches for deposits and withdrawals; the link gives no access. Their balance is their current account: deposits less withdrawals, including the automatic ones from payment methods they own (an expense paid from a director's bKash is a deposit, a customer paying into it a withdrawal).
 - **Cash transfers** post nothing until approved, then one entry in each branch through *Branch transfers*.
 - **Lookups:** `expense-categories`, `income-categories`, `directors` (`branchId=`).
+
+## Purchases: suppliers, unrecorded purchases, returns
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/purchases` list, get, `POST` (Idempotency-Key required), `PUT`, `DELETE` `{ supplierId, items: [{ variantId, serials or quantity, unitPrice }], discountType?, discountValue?, taxAmount?, shippingCost?, payments? }` | `purchases:*`; `payments` needs `payments:send` |
+| `POST /api/purchases/:id/payments` (Idempotency-Key required) | `purchases:read`, `payments:send` |
+| `GET /api/purchases/transactions` | `purchases:read` |
+| `/api/unrecorded-purchases` list, get, `POST` (Idempotency-Key required), `PATCH`, `DELETE` | `purchases:*`; `POST` also `payments:send` |
+| `/api/purchase-returns` list, get, `POST` (Idempotency-Key required), `PUT`, `DELETE` `{ items: [{ purchaseItemId, quantity?, unitPrice? }] }` | `purchase_returns:*` |
+| `POST /api/purchase-returns/:id/payments` (refund; Idempotency-Key required) | `purchase_returns:read`, `payments:receive` |
+| `POST /api/purchase-returns/:id/deductions` (Idempotency-Key required) | `purchase_returns:write` |
+| `POST /api/purchase-returns/:id/payments/:paymentId/void` | `purchase_returns:read`, `payments:void` |
+| `GET /api/purchase-returns/transactions` | `purchase_returns:read` |
+| `GET /:id/invoice` (PDF) on all three | `purchases:export`, `purchase_returns:export` |
+| `PUT`, `DELETE` `/:id/bill` on all three | the resource's `write` |
+
+- **A purchase** (`src/modules/purchases/`) puts its goods in stock and owes the supplier the total, in one transaction. Goods are valued at landed cost: the price plus a share of discount, tax and shipping.
+- **Editing** takes out of stock only the lines whose goods or cost changed. A line whose goods were sold, moved or returned can't change (409), and a purchase with payments can't be deleted until they are voided. Journal reversals carry the purchase's own date.
+- **Unrecorded purchases** (bought without an invoice) are paid in full at once from a payment method, with no supplier account. The note is required.
+- **A return** makes the supplier owe its total until it is refunded or deducted from what we owe them in that branch. A serial unit goes back from the branch that holds it.
+- **Lookups:** `purchase-variants` (with the last price), `purchase-return-items` (`supplierId=`).
 
 ## Documents: PDF, Excel, barcodes
 

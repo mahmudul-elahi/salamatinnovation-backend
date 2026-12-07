@@ -62,29 +62,31 @@ model StockMovement {
 /// One physical unit with a serial number or IMEI (Laravel product_serials
 /// and tenant_product_serials in one row): where it is and in what state.
 model SerialUnit {
-  id              String                @id @default(uuid())
+  id                  String                @id @default(uuid())
   /// Trimmed and upper-case.
-  serial          String                @unique @db.VarChar(100)
-  variantId       String
-  variant         ProductVariant        @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  serial              String                @unique @db.VarChar(100)
+  variantId           String
+  variant             ProductVariant        @relation(fields: [variantId], references: [id], onDelete: Restrict)
   /// Where it is now; for GENERATED units, the branch that made the label.
-  branchId        String?
-  branch          Branch?               @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  status          SerialStatus
+  branchId            String?
+  branch              Branch?               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  status              SerialStatus
   /// What it was bought for (purchase, opening stock).
-  unitCost        Decimal?              @db.Decimal(15, 4)
+  unitCost            Decimal?              @db.Decimal(15, 4)
   /// Its own MRP, printed on its label (Laravel max_retail_price).
-  mrp             Decimal?              @db.Decimal(15, 4)
-  generatedById   String?
-  generatedBy     User?                 @relation("SerialGeneratedBy", fields: [generatedById], references: [id], onDelete: SetNull)
-  printCount      Int                   @default(0)
-  lastPrintedAt   DateTime?
-  events          SerialEvent[]
-  movements       StockMovement[]
-  transferItems   StockTransferItem[]
-  adjustmentItems StockAdjustmentItem[]
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
+  mrp                 Decimal?              @db.Decimal(15, 4)
+  generatedById       String?
+  generatedBy         User?                 @relation("SerialGeneratedBy", fields: [generatedById], references: [id], onDelete: SetNull)
+  printCount          Int                   @default(0)
+  lastPrintedAt       DateTime?
+  events              SerialEvent[]
+  movements           StockMovement[]
+  transferItems       StockTransferItem[]
+  adjustmentItems     StockAdjustmentItem[]
+  purchaseItems       PurchaseItem[]
+  purchaseReturnItems PurchaseReturnItem[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
   @@index([variantId, branchId, status])
   @@index([status, createdAt])

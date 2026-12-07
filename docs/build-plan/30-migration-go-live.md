@@ -28,6 +28,9 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 
 **Not imported** (listed in [coverage/data.md](coverage/data.md)): about 38 live tables that no salamat-pos code uses (`bkash_tokens`, `corporate_orders`, `dealer_prices`, `supports`, …); the empty `entry_jobs`/`job_applications` (step 27); the AI tables; framework tables (`cache`, `jobs`, `failed_jobs`, `migrations`, `personal_access_tokens`).
 
+### From step 17 (purchases)
+- `purchases`: one `PurchaseItem` per serial; work out `landedCost` with `landedCosts()` so it adds up to the total. `paidAmount` must not exceed `grandTotal` (checked by the database).
+
 ## 2. Prove it matches: `npm run legacy:verify`
 Prints a table and exits non-zero on any unexplained difference:
 - stock per branch × variant, and serial counts by status;

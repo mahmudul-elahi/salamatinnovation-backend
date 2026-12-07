@@ -29,6 +29,14 @@ export const JournalSource = {
   MoneyEntryReversal: 'MONEY_ENTRY_REVERSAL',
   CashTransferOut: 'CASH_TRANSFER_OUT',
   CashTransferIn: 'CASH_TRANSFER_IN',
+  Purchase: 'PURCHASE',
+  /** The old entry of a purchase that was edited or deleted. */
+  PurchaseReversal: 'PURCHASE_REVERSAL',
+  PurchaseReturn: 'PURCHASE_RETURN',
+  PurchaseReturnReversal: 'PURCHASE_RETURN_REVERSAL',
+  /** Money a supplier gave back for returned goods. */
+  PurchaseRefund: 'PURCHASE_REFUND',
+  PurchaseRefundVoid: 'PURCHASE_REFUND_VOID',
 } as const;
 
 export type JournalSourceType =
@@ -51,6 +59,12 @@ export const SOURCE_LABELS: Record<string, string> = {
   MONEY_ENTRY_REVERSAL: 'Entry changed or deleted',
   CASH_TRANSFER_OUT: 'Cash transfer sent',
   CASH_TRANSFER_IN: 'Cash transfer received',
+  PURCHASE: 'Purchase',
+  PURCHASE_REVERSAL: 'Purchase changed or deleted',
+  PURCHASE_RETURN: 'Purchase return',
+  PURCHASE_RETURN_REVERSAL: 'Purchase return changed or deleted',
+  PURCHASE_REFUND: 'Refund from supplier',
+  PURCHASE_REFUND_VOID: 'Supplier refund voided',
 };
 
 export const sourceLabel = (type: string): string =>

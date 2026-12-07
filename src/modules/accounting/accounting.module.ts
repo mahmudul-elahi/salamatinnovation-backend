@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { ContactsModule } from '../contacts/contacts.module.js';
 import { AccountingLookups } from './accounting.lookups.js';
+import { ContactAccountsTimeline } from './contact-accounts.timeline.js';
 import { AccountsController } from './controllers/accounts.controller.js';
 import { LedgersController } from './controllers/ledgers.controller.js';
 import { PaymentsController } from './controllers/payments.controller.js';
@@ -22,6 +24,7 @@ import { PaymentsService } from './services/payments.service.js';
  * `SettlementRegistry` so payments can pay them.
  */
 @Module({
+  imports: [ContactsModule],
   controllers: [PaymentsController, LedgersController, AccountsController],
   providers: [
     PostingService,
@@ -32,6 +35,7 @@ import { PaymentsService } from './services/payments.service.js';
     LedgersService,
     JournalService,
     AccountingLookups,
+    ContactAccountsTimeline,
     PaymentVoucherDocument,
     ContactLedgerDocument,
   ],

@@ -68,6 +68,9 @@ export class FilesCleanupJob {
                               WHERE p."tradeLicenseFileId" = f."id" OR p."ownerNidFileId" = f."id"))
           OR (f."purpose" = 'MONEY_ATTACHMENT'
               AND NOT EXISTS (SELECT 1 FROM "money_entry_attachments" a WHERE a."fileId" = f."id"))
+          OR (f."purpose" = 'PURCHASE_BILL'
+              AND NOT EXISTS (SELECT 1 FROM "purchases" p WHERE p."billFileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "purchase_returns" r WHERE r."billFileId" = f."id"))
           OR (f."purpose" = 'PUBLIC_IMAGE'
               AND NOT EXISTS (SELECT 1 FROM "accounts" a WHERE a."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")

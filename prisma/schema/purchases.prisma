@@ -1,0 +1,179 @@
+// Purchases from suppliers, stock bought without an invoice, and goods sent
+// back (step 17). Stock changes go through the inventory ledger, money
+// through the journal; these tables hold the documents people see.
+
+/// Stock bought: from a supplier (PP-), paid now or later, or unrecorded
+/// (UP-): bought without an invoice and paid on the spot.
+model Purchase {
+  id              String                     @id @default(uuid())
+  number          String                     @unique @db.VarChar(30)
+  numberValue     Int
+  kind            PurchaseKind               @default(NORMAL)
+  branchId        String
+  branch          Branch                     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  /// Null only for unrecorded purchases.
+  supplierId      String?
+  supplier        Contact?                   @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// The supplier's own invoice number.
+  supplierRef     String?                    @db.VarChar(100)
+  /// Unrecorded: who it was bought from, as typed.
+  boughtFrom      String?                    @db.VarChar(191)
+  /// Unrecorded: how it was paid.
+  paymentMethodId String?
+  paymentMethod   PaymentMethod?             @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  date            DateTime                   @db.Date
+  subTotal        Decimal                    @db.Decimal(15, 4)
+  discountType    DiscountType?
+  /// The percentage or amount typed.
+  discountValue   Decimal                    @default(0) @db.Decimal(15, 4)
+  /// What it takes off, in money.
+  discountAmount  Decimal                    @default(0) @db.Decimal(15, 4)
+  taxAmount       Decimal                    @default(0) @db.Decimal(15, 4)
+  shippingCost    Decimal                    @default(0) @db.Decimal(15, 4)
+  grandTotal      Decimal                    @db.Decimal(15, 4)
+  /// Paid with money or with the credit of returned goods.
+  paidAmount      Decimal                    @default(0) @db.Decimal(15, 4)
+  paymentStatus   DocPaymentStatus
+  note            String?                    @db.VarChar(1000)
+  billFileId      String?                    @unique
+  bill            File?                      @relation("PurchaseBill", fields: [billFileId], references: [id], onDelete: SetNull)
+  /// Its entry now (an edit reverses the old one); null when all was free.
+  journalEntryId  String?                    @unique
+  journalEntry    JournalEntry?              @relation("PurchaseEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  items           PurchaseItem[]
+  deductions      PurchaseReturnSettlement[]
+  createdById     String?
+  createdBy       User?                      @relation("PurchaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Deleted: stock and money are reversed and lists leave it out.
+  deletedAt       DateTime?
+  deletedById     String?
+  deletedBy       User?                      @relation("PurchaseDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  @@index([branchId, kind, date])
+  @@index([supplierId, branchId, paymentStatus])
+  @@index([paymentMethodId])
+  @@map("purchases")
+}
+
+/// One serial unit, or a quantity of a variant that has no serials.
+model PurchaseItem {
+  id           String               @id @default(uuid())
+  purchaseId   String
+  purchase     Purchase             @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  variantId    String
+  variant      ProductVariant       @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  serialUnitId String?
+  serialUnit   SerialUnit?          @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  quantity     Int
+  unitPrice    Decimal              @db.Decimal(15, 4)
+  /// What the line costs with its share of discount, tax and shipping; the
+  /// lines add up to the purchase's total.
+  landedCost   Decimal              @db.Decimal(15, 4)
+  returnedQty  Int                  @default(0)
+  note         String?              @db.VarChar(500)
+  sortOrder    Int                  @default(0)
+  returnItems  PurchaseReturnItem[]
+
+  @@index([purchaseId, sortOrder])
+  @@index([variantId])
+  @@index([serialUnitId])
+  @@map("purchase_items")
+}
+
+/// Goods sent back to a supplier (PR-): they owe us its total until it is
+/// refunded or taken off what we owe them.
+model PurchaseReturn {
+  id             String                     @id @default(uuid())
+  number         String                     @unique @db.VarChar(30)
+  numberValue    Int
+  /// Where the goods left from.
+  branchId       String
+  branch         Branch                     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  supplierId     String
+  supplier       Contact                    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  date           DateTime                   @db.Date
+  subTotal       Decimal                    @db.Decimal(15, 4)
+  discountType   DiscountType?
+  discountValue  Decimal                    @default(0) @db.Decimal(15, 4)
+  discountAmount Decimal                    @default(0) @db.Decimal(15, 4)
+  taxAmount      Decimal                    @default(0) @db.Decimal(15, 4)
+  shippingCost   Decimal                    @default(0) @db.Decimal(15, 4)
+  grandTotal     Decimal                    @db.Decimal(15, 4)
+  /// Refunded, or taken off purchases.
+  settledAmount  Decimal                    @default(0) @db.Decimal(15, 4)
+  paymentStatus  DocPaymentStatus
+  note           String?                    @db.VarChar(1000)
+  billFileId     String?                    @unique
+  bill           File?                      @relation("PurchaseReturnBill", fields: [billFileId], references: [id], onDelete: SetNull)
+  journalEntryId String?                    @unique
+  journalEntry   JournalEntry?              @relation("PurchaseReturnEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  items          PurchaseReturnItem[]
+  settlements    PurchaseReturnSettlement[]
+  createdById    String?
+  createdBy      User?                      @relation("PurchaseReturnCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt      DateTime?
+  deletedById    String?
+  deletedBy      User?                      @relation("PurchaseReturnDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  @@index([branchId, date])
+  @@index([supplierId, branchId, paymentStatus])
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnItem {
+  id             String         @id @default(uuid())
+  returnId       String
+  return         PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  /// Null only on a deleted return whose purchase was edited later.
+  purchaseItemId String?
+  purchaseItem   PurchaseItem?  @relation(fields: [purchaseItemId], references: [id], onDelete: SetNull)
+  variantId      String
+  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  serialUnitId   String?
+  serialUnit     SerialUnit?    @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  quantity       Int
+  /// What the supplier gives back for each.
+  unitPrice      Decimal        @db.Decimal(15, 4)
+  /// What the goods had cost (the line), taken out of stock.
+  cost           Decimal        @db.Decimal(15, 4)
+  note           String?        @db.VarChar(500)
+  sortOrder      Int            @default(0)
+
+  @@index([returnId, sortOrder])
+  @@index([purchaseItemId])
+  @@index([variantId])
+  @@index([serialUnitId])
+  @@map("purchase_return_items")
+}
+
+/// How a return was settled: money refunded (paymentMethodId, with its
+/// journal entry), or taken off a purchase we still owed (purchaseId; both
+/// sit on the supplier's payable, so nothing is posted).
+model PurchaseReturnSettlement {
+  id              String         @id @default(uuid())
+  returnId        String
+  return          PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  date            DateTime       @db.Date
+  amount          Decimal        @db.Decimal(15, 4)
+  paymentMethodId String?
+  paymentMethod   PaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  journalEntryId  String?        @unique
+  journalEntry    JournalEntry?  @relation("PurchaseRefundEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  purchaseId      String?
+  purchase        Purchase?      @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  note            String?        @db.VarChar(1000)
+  status          PaymentStatus  @default(POSTED)
+  createdById     String?
+  createdBy       User?          @relation("PurchaseReturnSettlementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([returnId])
+  @@index([purchaseId])
+  @@index([paymentMethodId])
+  @@map("purchase_return_settlements")
+}

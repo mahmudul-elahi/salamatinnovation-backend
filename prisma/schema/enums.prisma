@@ -183,6 +183,8 @@ enum FilePurpose {
   PARTY_DOCUMENT
   /// A bill or receipt on an expense, income, deposit or withdrawal; private.
   MONEY_ATTACHMENT
+  /// The bill of a purchase or purchase return; private.
+  PURCHASE_BILL
 }
 
 /// What kind of content a file holds (media library filter).
@@ -331,6 +333,10 @@ enum StockReason {
   LOSS
   FOUND
   COUNT_CORRECTION
+  /// Out again: the purchase was edited or deleted.
+  PURCHASE_UNDONE
+  /// Back in: the purchase return was edited or deleted.
+  PURCHASE_RETURN_UNDONE
 }
 
 /// Where a serial unit stands.
@@ -359,6 +365,8 @@ enum SerialEventType {
   SOLD
   SALE_RETURNED
   PURCHASE_RETURNED
+  PURCHASE_UNDONE
+  PURCHASE_RETURN_UNDONE
 }
 
 /// Draft → approved (it took effect) or cancelled.
@@ -460,4 +468,16 @@ enum DocPaymentStatus {
   DUE
   PARTIALLY_PAID
   PAID
+}
+
+enum DiscountType {
+  FIXED
+  PERCENT
+}
+
+enum PurchaseKind {
+  /// From a supplier (PP-).
+  NORMAL
+  /// Bought without an invoice, paid on the spot (UP-).
+  UNRECORDED
 }

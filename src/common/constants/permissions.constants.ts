@@ -583,6 +583,48 @@ export const PERMISSIONS = [
     description: 'Delete draft cash transfers',
   },
   {
+    name: 'purchases:read',
+    module: 'purchases',
+    description: 'View purchases with their costs and payments',
+  },
+  {
+    name: 'purchases:write',
+    module: 'purchases',
+    description:
+      'Record and edit purchases: the goods go into stock (paying a supplier needs payments:send)',
+  },
+  {
+    name: 'purchases:delete',
+    module: 'purchases',
+    description: 'Delete purchases: the goods come out of stock again',
+  },
+  {
+    name: 'purchases:export',
+    module: 'purchases',
+    description: 'Download purchase invoices as PDF',
+  },
+  {
+    name: 'purchase_returns:read',
+    module: 'purchases',
+    description: 'View goods returned to suppliers and their refunds',
+  },
+  {
+    name: 'purchase_returns:write',
+    module: 'purchases',
+    description:
+      'Return goods to suppliers and edit returns (recording a refund needs payments:receive)',
+  },
+  {
+    name: 'purchase_returns:delete',
+    module: 'purchases',
+    description: 'Delete purchase returns: the goods come back into stock',
+  },
+  {
+    name: 'purchase_returns:export',
+    module: 'purchases',
+    description: 'Download purchase return invoices as PDF',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

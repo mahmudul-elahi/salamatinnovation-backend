@@ -341,7 +341,7 @@ export class StockService {
         rows.filter((r) => r.sourceType === type).map((r) => r.sourceId),
       ),
     ];
-    const [transfers, adjustments] = await Promise.all([
+    const [transfers, adjustments, purchases, returns] = await Promise.all([
       this.prisma.stockTransfer.findMany({
         where: { id: { in: ids(TRANSFER_SOURCE) } },
         select: { id: true, number: true },
@@ -350,8 +350,21 @@ export class StockService {
         where: { id: { in: ids(ADJUSTMENT_SOURCE) } },
         select: { id: true, number: true },
       }),
+      this.prisma.purchase.findMany({
+        where: { id: { in: ids('PURCHASE') } },
+        select: { id: true, number: true },
+      }),
+      this.prisma.purchaseReturn.findMany({
+        where: { id: { in: ids('PURCHASE_RETURN') } },
+        select: { id: true, number: true },
+      }),
     ]);
-    return new Map([...transfers, ...adjustments].map((d) => [d.id, d.number]));
+    return new Map(
+      [...transfers, ...adjustments, ...purchases, ...returns].map((d) => [
+        d.id,
+        d.number,
+      ]),
+    );
   }
 
   /** The branch asked for (if allowed), else the scope's. */

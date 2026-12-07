@@ -55,6 +55,10 @@ Every report and statement screen of the Laravel app, with the same filters and 
 ### From step 16 (finance)
 - Expense and income reports: `money_entries` where `deletedAt` is null, or the category accounts under `5900` / `4900`. *Branch transfers* (`1500`) is 0 across all branches together.
 
+### From step 17 (purchases)
+- Purchase reports: `purchases` and `purchase_returns` where `deletedAt` is null. `landedCost` is the line's cost with its share of discount, tax and shipping; unrecorded purchases have no supplier.
+- Compare stock value with the Inventory account: stock adjustments and transfers don't post to the journal, and undoing a quantity purchase can leave a small difference (step 17, Known limit).
+
 ## Tests
 - Unit: each report's query on a small fixture set, with expected totals.
 - Parity: for one real migrated month (step 30), sales, purchases, stock, expense, deposit and withdrawal reports match Laravel's totals per shop.

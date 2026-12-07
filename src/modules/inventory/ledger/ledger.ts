@@ -64,6 +64,11 @@ export interface StockOut {
   quantity: number;
   /** Serial products: the units, one per unit of quantity. */
   serialUnitIds?: readonly string[];
+  /**
+   * What the units cost together, when known (a purchase being undone);
+   * otherwise they leave at the average. Serial units have their own cost.
+   */
+  totalCost?: Decimal;
   sourceLineId?: string;
 }
 
@@ -102,6 +107,8 @@ interface UnitRow {
   branchId: string | null;
   status: SerialStatus;
   unitCost: Decimal | null;
+  /** Its label was printed for this variant ahead of the goods. */
+  isLabel: boolean;
 }
 
 interface VariantRow {
@@ -141,6 +148,7 @@ export async function postStock(
   const units = await lockUnits(tx, entries);
   const levels = await lockLevels(tx, entries);
   const branches = await branchCodes(tx, entries);
+  const returnedBefore = await returnedBeforePurchase(tx, entries);
   const where = (branchId: string | null) =>
     branchId ? (branches.get(branchId) ?? branchId) : 'no branch';
 
@@ -254,7 +262,10 @@ export async function postStock(
         const isNew = fresh.has(serial);
         const unit = units.bySerial.get(serial)!;
         if (!isNew) {
-          if (unit.variantId !== entry.variantId) {
+          // A unit keyed in on the wrong variant, whose purchase was undone,
+          // may come in again as the right one.
+          const free = unit.status === SerialStatus.GENERATED && !unit.isLabel;
+          if (unit.variantId !== entry.variantId && !free) {
             throw new ConflictException(
               `Serial ${serial} is a unit of ${variants.get(unit.variantId)?.sku ?? 'another variant'}, not ${sku(entry.variantId)}.`,
             );
@@ -286,10 +297,14 @@ export async function postStock(
         unit.branchId = entry.branchId;
         unit.unitCost = unitCost;
         unitUpdates.set(unit.id, {
+          ...(unit.variantId !== entry.variantId && {
+            variant: { connect: { id: entry.variantId } },
+          }),
           status: SerialStatus.IN_STOCK,
           branch: { connect: { id: entry.branchId } },
           unitCost: unitCost.toFixed(4),
         });
+        unit.variantId = entry.variantId;
         events.push({
           serialUnitId: unit.id,
           type: RECEIPT_EVENT[entry.reason]!,
@@ -307,7 +322,11 @@ export async function postStock(
       const id = key(entry.branchId, entry.variantId);
       if (!entry.serialUnitIds?.length) {
         checkCount(entry.branchId, entry.variantId, entry.quantity);
-        const issued = issueFrom(levels.get(id)!, entry.quantity);
+        const issued = issueFrom(
+          levels.get(id)!,
+          entry.quantity,
+          entry.totalCost,
+        );
         change(
           entry.branchId,
           entry.variantId,
@@ -331,7 +350,9 @@ export async function postStock(
           unit.id,
         );
         costs[index] = costs[index].plus(issued.cost);
-        const status = STATUS_AFTER_ISSUE[entry.reason]!;
+        const status = returnedBefore.has(unit.id)
+          ? SerialStatus.RETURNED_TO_SUPPLIER
+          : STATUS_AFTER_ISSUE[entry.reason]!;
         unit.status = status;
         unitUpdates.set(unit.id, {
           ...unitUpdates.get(unit.id),
@@ -538,17 +559,57 @@ async function lockUnits(
       branchId: true,
       status: true,
       unitCost: true,
+      generatedById: true,
     },
   });
-  for (const row of rows) {
+  for (const { generatedById, ...row } of rows) {
     const unit: UnitRow = {
       ...row,
+      isLabel: generatedById !== null,
       unitCost: row.unitCost === null ? null : toDecimal(row.unitCost),
     };
     byId.set(unit.id, unit);
     bySerial.set(unit.serial, unit);
   }
   return { byId, bySerial };
+}
+
+/**
+ * Of the units whose purchase is being undone, those that had been returned
+ * to the supplier before it (bought, sent back, bought again).
+ */
+async function returnedBeforePurchase(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<Set<string>> {
+  const ids = entries.flatMap((e) =>
+    e.kind === 'out' && e.reason === StockReason.PURCHASE_UNDONE
+      ? [...(e.serialUnitIds ?? [])]
+      : [],
+  );
+  if (ids.length === 0) return new Set();
+  const events = await tx.serialEvent.groupBy({
+    by: ['serialUnitId', 'type'],
+    where: {
+      serialUnitId: { in: ids },
+      type: {
+        in: [
+          SerialEventType.PURCHASE_RETURNED,
+          SerialEventType.PURCHASE_RETURN_UNDONE,
+        ],
+      },
+    },
+    _count: true,
+  });
+  const standing = new Map<string, number>();
+  for (const e of events) {
+    const sign = e.type === SerialEventType.PURCHASE_RETURNED ? 1 : -1;
+    standing.set(
+      e.serialUnitId,
+      (standing.get(e.serialUnitId) ?? 0) + sign * e._count,
+    );
+  }
+  return new Set(ids.filter((id) => (standing.get(id) ?? 0) > 0));
 }
 
 /** Makes the level rows that are missing, then locks them all in order. */
@@ -661,6 +722,7 @@ async function createNewUnits(
         ...row,
         status: SerialStatus.IN_STOCK,
         unitCost: null,
+        isLabel: false,
       };
       units.byId.set(unit.id, unit);
       units.bySerial.set(unit.serial, unit);
