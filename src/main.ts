@@ -19,6 +19,8 @@ async function bootstrap() {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const port = config.get('PORT', { infer: true });
   await app.listen(port);
+  // Tells PM2 (`wait_ready` in ecosystem.config.cjs) that the port is bound.
+  process.send?.('ready');
 
   const logger = new Logger('Bootstrap');
   logger.log(
