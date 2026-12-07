@@ -37,6 +37,11 @@ export const JournalSource = {
   /** Money a supplier gave back for returned goods. */
   PurchaseRefund: 'PURCHASE_REFUND',
   PurchaseRefundVoid: 'PURCHASE_REFUND_VOID',
+  Sale: 'SALE',
+  /** The old entry of a sale that was edited or deleted. */
+  SaleReversal: 'SALE_REVERSAL',
+  /** What a back-ordered item cost, once it was bought. */
+  SaleCost: 'SALE_COST',
 } as const;
 
 export type JournalSourceType =
@@ -65,6 +70,9 @@ export const SOURCE_LABELS: Record<string, string> = {
   PURCHASE_RETURN_REVERSAL: 'Purchase return changed or deleted',
   PURCHASE_REFUND: 'Refund from supplier',
   PURCHASE_REFUND_VOID: 'Supplier refund voided',
+  SALE: 'Sale',
+  SALE_REVERSAL: 'Sale changed or deleted',
+  SALE_COST: 'Cost of a back-ordered sale',
 };
 
 export const sourceLabel = (type: string): string =>

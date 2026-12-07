@@ -31,6 +31,10 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 ### From step 17 (purchases)
 - `purchases`: one `PurchaseItem` per serial; work out `landedCost` with `landedCosts()` so it adds up to the total. `paidAmount` must not exceed `grandTotal` (checked by the database).
 
+### From step 18 (sales)
+- `sales`: `exchange` lines become `TRADE_IN` lines and an `EXCHANGE` purchase; open `sale_product_temps` become `BACKORDER` lines with `pendingSerial`. The database checks that `paidAmount` is at most the total.
+- Run step 18's parity replay here: 50 real sales, comparing totals, payment status and profit.
+
 ## 2. Prove it matches: `npm run legacy:verify`
 Prints a table and exits non-zero on any unexplained difference:
 - stock per branch × variant, and serial counts by status;

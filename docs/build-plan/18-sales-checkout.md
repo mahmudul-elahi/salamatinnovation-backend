@@ -1,9 +1,29 @@
 # Step 18: Sales checkout (POS)
 
-**Status:** ⬜ · **Depends on:** 17, 16 · ⚠️ The most important step; it needs the most tests.
+**Status:** ✅ Done (completed 2026-12-07; parity replay moved to step 30) · **Depends on:** 17, 16 · ⚠️ The most important step; it needs the most tests.
 
 ## Goal
 The cashier scans items (barcode, SKU, serial), picks the customer and seller, adds care plans and gifts, takes trade-ins, applies discounts and coupons, takes one or more payments, and prints the invoice. Stock, serials, money, director entries and profit must all be right.
+
+## What exists
+- **Module** `src/modules/sales/` (`prisma/schema/sales.prisma`, migration `20261209080000_sales`): `Sale` (`PS-`) and `SaleItem` (one row per serial unit, or a quantity). Pure rules in `sale-math.ts`; `SaleDrafts` turns the request into lines, units and prices; `BackordersService` gives units sold ahead their goods when a purchase brings them in.
+- **API:** `/api/sales`; document kind `sales.invoice` (A4 or 80 mm receipt, Code 128 of the number); lookups `pos-variants`, `pos-serials`. The endpoint list is in the main README.
+- **Permissions:** `sales:read|write|delete|export`. Audit entity `Sale`.
+- **Shared changes:** `PurchaseKind.EXCHANGE` (trade-ins) with `PurchasesService.saveTradeIns()`; stock reasons `SALE_UNDONE`, `TRADE_IN`, `TRADE_IN_UNDONE`; `lockStock()` for a transaction that posts stock more than once.
+- **Seed:** `prisma/seeds/sales.seed.ts` (demo only): one due sale.
+- **Tests:** unit `test/unit/modules/sales/`, e2e `test/sales.e2e-spec.ts` (15 tests).
+
+## Decisions
+These replace the design further down where they differ.
+- **Totals** are worked out by the server. A fixed discount is off the whole line; a care plan costs its percentage of the discounted price. Care, tax, shipping and the extra charge all post to Sales revenue; there is no tax account yet.
+- **Price** defaults to the customer's: dealer or B2B when an active partner has the contact's phone, else retail. The cashier may type another.
+- **Trade-ins** are an `EXCHANGE` purchase from the customer, paid for by the goods sold. When they are worth more, the rest is due to the customer on that purchase and paid with an ordinary OUT payment. It shows under purchases but only changes with its sale. The customer becomes a "used seller".
+- **Back-orders** are for serial products only. A serial in stock here becomes an ordinary line. ⚠️ One in stock at another branch is refused (409, transfer it first); Laravel kept it a back-order, but its purchase could then never arrive.
+- **Back-order cost** posts when the goods come in, on the later of the purchase's and the sale's date.
+- **Edits** (`PUT`) are Laravel's full edit. Only lines whose goods change move stock; the journal entry is reversed and reposted on the sale's own date. Refused (409) when a changed line was returned, when the total no longer covers the payments, or when the customer changes while it has payments.
+- **Deleting** is refused while a sale has payments (void them first). Laravel deleted the payments with it.
+- **Credit limit:** a sale that leaves more due is refused when the customer would owe more than their limit, all branches together, less advances.
+- **Not built:** held carts, and discount, price or due limits per role (no Laravel equivalent); coupons (step 26); courier booking (step 28).
 
 ## Laravel code to read
 - `Services/Pos/Sale/SaleService.php` (read all of it). Order in `SaleController@store`: `tenantProductSerialLog` → `create` → `createItem` → **`createPurchaseForProductItems`** (despite the name: trade-in lines become a purchase from the customer) → `saleTransaction` → `stockUpdate` → `profitLossRecalculate`
@@ -133,21 +153,21 @@ model SaleItem {
 - **Parity:** replay 50 real Laravel sales (anonymised) and compare totals, payment status and profit.
 
 ## Done when
-- [ ] p95 create time under 300 ms with 10 lines.
-- [ ] The parity replay passes.
+- [x] p95 create time under 300 ms with 10 lines (about 45 ms on a development machine, small database).
+- [ ] The parity replay passes. Moved to step 30: it needs real Laravel sales.
 
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] ⚠️ **The frontend's Add Sale is a subset of Laravel's checkout.** A line is one scanned serial at a sale price; the sale has tax %, shipping, one named additional charge, seller, courier and payments. It has no **trade-ins** (Laravel `exchange`), no **sold-before-purchased** lines (Laravel `product`, this plan's BACKORDER), no **care plans**, **gifts** or **coupons**, no **non-serial quantity** lines, and no **dealer/B2B price** by customer type. The API builds the full Laravel checkout; the frontend must add these screens before go-live, or the owner drops a feature explicitly.
-- [ ] Edit Sale in the frontend changes only seller, address and payments; customer, items and prices stay as sold. Laravel's update re-diffs items. ⚠️ Owner decision: keep Laravel's full edit, or lock items after the sale (simpler ledger and returns; recommended).
-- [ ] Invoice numbers: `PS-003268` for the sale (Laravel's `Sale` model and the frontend agree) and `CLT-` for its customer payments, from `DocumentSequenceService.next(tx, 'SALE')` (step 07). Store `value` and `number` on the sale.
+- [ ] API built, screens still to add (coupons: step 26, courier: step 28). ⚠️ **The frontend's Add Sale is a subset of Laravel's checkout.** A line is one scanned serial at a sale price; the sale has tax %, shipping, one named additional charge, seller, courier and payments. It has no **trade-ins** (Laravel `exchange`), no **sold-before-purchased** lines (Laravel `product`, this plan's BACKORDER), no **care plans**, **gifts** or **coupons**, no **non-serial quantity** lines, and no **dealer/B2B price** by customer type. The API builds the full Laravel checkout; the frontend must add these screens before go-live, or the owner drops a feature explicitly.
+- [x] Laravel's full edit is built; the owner may still choose to lock items. Edit Sale in the frontend changes only seller, address and payments; customer, items and prices stay as sold. Laravel's update re-diffs items. ⚠️ Owner decision: keep Laravel's full edit, or lock items after the sale (simpler ledger and returns; recommended).
+- [x] Invoice numbers: `PS-003268` for the sale (Laravel's `Sale` model and the frontend agree) and `CLT-` for its customer payments, from `DocumentSequenceService.next(tx, 'SALE')` (step 07). Store `value` and `number` on the sale.
 
 ## Laravel tests to port (checked 2026-12-02)
 _From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
 
-- [ ] Sale lines (`tests/Feature/Services/Pos/Sale/SaleServiceTest.php`): a "product" (backorder) line whose serial is in stock in this shop becomes a regular sale and marks the serial sold without a backorder; it stays a backorder when the serial is only in **another** shop's stock; an exchange line is never converted, even when its serial is in stock; a product sale of a serial not in stock creates a backorder.
-- [ ] Care on sales (`tests/Feature/SaleCareTest.php`, already referenced above): keep its cases.
+- [x] Ported, except that a serial in another shop's stock is refused (see Decisions). Sale lines (`tests/Feature/Services/Pos/Sale/SaleServiceTest.php`): a "product" (backorder) line whose serial is in stock in this shop becomes a regular sale and marks the serial sold without a backorder; it stays a backorder when the serial is only in **another** shop's stock; an exchange line is never converted, even when its serial is in stock; a product sale of a serial not in stock creates a backorder.
+- [x] Care on sales (`tests/Feature/SaleCareTest.php`, already referenced above): keep its cases.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -156,30 +176,30 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (9)
 
-- [ ] `GET /api/admin/pos/sale-invoice-data/{sale}` (SaleDownloadController@invoiceData)
-- [ ] `POST /api/admin/pos/sale-payment/{sale}` (PurchasePaymentController@salePayment)
-- [ ] `GET /api/admin/pos/sale-transactions` (TransactionController@saleTransaction)
-- [ ] `GET /api/admin/pos/sales` (SaleController@index)
-- [ ] `POST /api/admin/pos/sales` (SaleController@store)
-- [ ] `DELETE /api/admin/pos/sales/{sale}` (SaleController@destroy)
-- [ ] `GET /api/admin/pos/sales/{sale}` (SaleController@show)
-- [ ] `PUT|PATCH /api/admin/pos/sales/{sale}` (SaleController@update)
-- [ ] `PATCH /api/admin/pos/sales/{sale}/update-seller` (SaleController@updateSeller)
+- [x] `GET /api/admin/pos/sale-invoice-data/{sale}` (SaleDownloadController@invoiceData) → `GET /:id` has the data, `GET /:id/invoice` the PDF
+- [x] `POST /api/admin/pos/sale-payment/{sale}` (PurchasePaymentController@salePayment)
+- [x] `GET /api/admin/pos/sale-transactions` (TransactionController@saleTransaction)
+- [x] `GET /api/admin/pos/sales` (SaleController@index)
+- [x] `POST /api/admin/pos/sales` (SaleController@store)
+- [x] `DELETE /api/admin/pos/sales/{sale}` (SaleController@destroy)
+- [x] `GET /api/admin/pos/sales/{sale}` (SaleController@show)
+- [x] `PUT|PATCH /api/admin/pos/sales/{sale}` (SaleController@update)
+- [x] `PATCH /api/admin/pos/sales/{sale}/update-seller` (SaleController@updateSeller)
 
 ### Tables (2)
 
-- [ ] `sale_items`: Pos/Sale/SaleItem
-- [ ] `sales`: Pos/Sale/Sale
+- [x] `sale_items`: Pos/Sale/SaleItem
+- [x] `sales`: Pos/Sale/Sale
 
 ### Permissions (6)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_sales` → `sales:write`
-- [ ] `delete_sales` → `sales:delete`
-- [ ] `download_sale_details` → `sales:export`
-- [ ] `update_sales` → `sales:write`
-- [ ] `update_seller_sales` → `sales:write`
-- [ ] `view_sales` → `sales:read`
+- [x] `create_sales` → `sales:write`
+- [x] `delete_sales` → `sales:delete`
+- [x] `download_sale_details` → `sales:export`
+- [x] `update_sales` → `sales:write`
+- [x] `update_seller_sales` → `sales:write`
+- [x] `view_sales` → `sales:read`
 
 </details>

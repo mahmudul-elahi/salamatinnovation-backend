@@ -198,6 +198,7 @@ model ProductVariant {
   adjustmentItems     StockAdjustmentItem[]
   purchaseItems       PurchaseItem[]
   purchaseReturnItems PurchaseReturnItem[]
+  saleItems           SaleItem[]
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
 

@@ -1,0 +1,185 @@
+import {
+  BadRequestException,
+  Injectable,
+  type OnModuleInit,
+} from '@nestjs/common';
+import { SerialStatus } from '@prisma/client';
+import { isUUID } from 'class-validator';
+import { moneyText } from '../../common/validation/money.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { PricingService } from '../catalog/pricing/pricing.service.js';
+import { VariantUsageRegistry } from '../catalog/variant-usage.registry.js';
+import type { LookupItem, LookupRequest } from '../lookups/lookup-kind.js';
+import { LookupRegistry } from '../lookups/lookup.registry.js';
+import { SaleDrafts } from './services/sale-drafts.service.js';
+
+const contains = (search: string) =>
+  ({ contains: search, mode: 'insensitive' }) as const;
+const FILTERS = { customerId: "Show this customer's price" };
+
+const variantSelect = {
+  id: true,
+  sku: true,
+  name: true,
+  product: { select: { id: true, name: true, tracking: true } },
+} as const;
+
+/** Pickers for the counter; also keeps sold variants from being deleted. */
+@Injectable()
+export class SalesLookups implements OnModuleInit {
+  constructor(
+    private readonly registry: LookupRegistry,
+    private readonly usage: VariantUsageRegistry,
+    private readonly prisma: PrismaService,
+    private readonly pricing: PricingService,
+    private readonly drafts: SaleDrafts,
+  ) {}
+
+  onModuleInit(): void {
+    this.registry.register(
+      {
+        kind: 'pos-variants',
+        description:
+          "Variants to sell, with the selected branch's stock and the price",
+        permission: 'sales:write',
+        filters: FILTERS,
+        find: (request) => this.variants(request),
+      },
+      {
+        kind: 'pos-serials',
+        description:
+          'Units in stock at the selected branch, with the price (scan or type a serial)',
+        permission: 'sales:write',
+        filters: FILTERS,
+        find: (request) => this.serials(request),
+      },
+    );
+    // Back-orders have no stock history yet.
+    this.usage.register(async (variantIds, tx) => {
+      const rows = await tx.saleItem.groupBy({
+        by: ['variantId'],
+        where: { variantId: { in: [...variantIds] } },
+      });
+      return new Map(rows.map((row) => [row.variantId, 'is on a sale']));
+    });
+  }
+
+  private async variants({
+    search,
+    limit,
+    ids,
+    filters,
+    scope,
+  }: LookupRequest): Promise<LookupItem[]> {
+    const branchId = scope.require();
+    const rows = await this.prisma.productVariant.findMany({
+      where: {
+        product: { deletedAt: null },
+        ...(ids
+          ? { id: { in: ids } }
+          : search && {
+              OR: [
+                { sku: contains(search) },
+                { barcode: search },
+                { name: contains(search) },
+                { product: { name: contains(search) } },
+              ],
+            }),
+      },
+      select: {
+        ...variantSelect,
+        stockLevels: { where: { branchId }, select: { quantity: true } },
+      },
+      orderBy: [{ product: { name: 'asc' } }, { sortOrder: 'asc' }],
+      take: limit,
+    });
+    const prices = await this.prices(
+      rows.map((r) => r.id),
+      filters['customerId'],
+    );
+    return rows.map((row) => ({
+      ...describe(row),
+      id: row.id,
+      stock: row.stockLevels[0]?.quantity ?? 0,
+      price: prices.get(row.id)?.price ?? null,
+      mrp: prices.get(row.id)?.maxRetailPrice ?? null,
+    }));
+  }
+
+  private async serials({
+    search,
+    limit,
+    ids,
+    filters,
+    scope,
+  }: LookupRequest): Promise<LookupItem[]> {
+    const branchId = scope.require();
+    const rows = await this.prisma.serialUnit.findMany({
+      where: {
+        branchId,
+        ...(ids
+          ? { id: { in: ids } }
+          : {
+              status: SerialStatus.IN_STOCK,
+              ...(search && {
+                OR: [
+                  { serial: { contains: search.toUpperCase() } },
+                  { variant: { sku: contains(search) } },
+                  { variant: { product: { name: contains(search) } } },
+                ],
+              }),
+            }),
+      },
+      select: {
+        id: true,
+        serial: true,
+        mrp: true,
+        variant: { select: variantSelect },
+      },
+      orderBy: { serial: 'asc' },
+      take: limit,
+    });
+    const prices = await this.prices(
+      rows.map((r) => r.variant.id),
+      filters['customerId'],
+    );
+    return rows.map((row) => {
+      const variant = describe(row.variant);
+      const price = prices.get(row.variant.id);
+      return {
+        ...variant,
+        id: row.id,
+        label: `${row.serial} ${variant.label}`,
+        serial: row.serial,
+        price: price?.price ?? null,
+        mrp: moneyText(row.mrp) ?? price?.maxRetailPrice ?? null,
+      };
+    });
+  }
+
+  private async prices(variantIds: string[], customerId?: string) {
+    if (customerId !== undefined && !isUUID(customerId)) {
+      throw new BadRequestException('customerId must be a UUID.');
+    }
+    return this.pricing.forVariants(variantIds, {
+      customerType: customerId
+        ? await this.drafts.customerType(customerId)
+        : 'RETAIL',
+    });
+  }
+}
+
+const describe = (variant: {
+  id: string;
+  sku: string;
+  name: string | null;
+  product: { id: string; name: string; tracking: string };
+}) => ({
+  label: `${variant.product.name}${variant.name ? ` ${variant.name}` : ''} (${variant.sku})`,
+  variantId: variant.id,
+  sku: variant.sku,
+  variantName: variant.name,
+  productId: variant.product.id,
+  productName: variant.product.name,
+  tracking: variant.product.tracking,
+});

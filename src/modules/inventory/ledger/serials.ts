@@ -33,6 +33,8 @@ export const IN_REASONS: ReadonlySet<StockReason> = new Set([
   StockReason.FOUND,
   StockReason.COUNT_CORRECTION,
   StockReason.PURCHASE_RETURN_UNDONE,
+  StockReason.SALE_UNDONE,
+  StockReason.TRADE_IN,
 ]);
 
 /** Reasons that take units out. */
@@ -44,6 +46,7 @@ export const OUT_REASONS: ReadonlySet<StockReason> = new Set([
   StockReason.LOSS,
   StockReason.COUNT_CORRECTION,
   StockReason.PURCHASE_UNDONE,
+  StockReason.TRADE_IN_UNDONE,
 ]);
 
 /**
@@ -61,10 +64,17 @@ export const RECEIVABLE: Partial<Record<StockReason, readonly SerialStatus[]>> =
     [StockReason.COUNT_CORRECTION]: [SerialStatus.GENERATED, SerialStatus.LOST],
     [StockReason.SALE_RETURN]: [SerialStatus.SOLD],
     [StockReason.PURCHASE_RETURN_UNDONE]: [SerialStatus.RETURNED_TO_SUPPLIER],
+    [StockReason.SALE_UNDONE]: [SerialStatus.SOLD],
+    [StockReason.TRADE_IN]: [
+      SerialStatus.SOLD,
+      SerialStatus.GENERATED,
+      SerialStatus.RETURNED_TO_SUPPLIER,
+    ],
   };
 
 /** Reasons a serial unit may be received for even though it is new. */
 export const NEW_UNIT_REASONS: ReadonlySet<StockReason> = new Set([
+  StockReason.TRADE_IN,
   StockReason.PURCHASE,
   StockReason.OPENING,
   StockReason.FOUND,
@@ -74,7 +84,8 @@ export const NEW_UNIT_REASONS: ReadonlySet<StockReason> = new Set([
 /**
  * A unit's status once it leaves for each reason. Undoing a purchase makes
  * it a label waiting for goods again (Laravel "generated"), or returned to
- * the supplier if it was that before (the ledger looks it up).
+ * the supplier if it was that before (the ledger looks it up). Undoing a
+ * trade-in gives back the status the unit had before it.
  */
 export const STATUS_AFTER_ISSUE: Partial<Record<StockReason, SerialStatus>> = {
   [StockReason.SALE]: SerialStatus.SOLD,
@@ -83,6 +94,7 @@ export const STATUS_AFTER_ISSUE: Partial<Record<StockReason, SerialStatus>> = {
   [StockReason.LOSS]: SerialStatus.LOST,
   [StockReason.COUNT_CORRECTION]: SerialStatus.LOST,
   [StockReason.PURCHASE_UNDONE]: SerialStatus.GENERATED,
+  [StockReason.TRADE_IN_UNDONE]: SerialStatus.GENERATED,
 };
 
 /** The history entry a receipt writes. */
@@ -93,6 +105,8 @@ export const RECEIPT_EVENT: Partial<Record<StockReason, SerialEventType>> = {
   [StockReason.COUNT_CORRECTION]: SerialEventType.COUNT_CORRECTION,
   [StockReason.SALE_RETURN]: SerialEventType.SALE_RETURNED,
   [StockReason.PURCHASE_RETURN_UNDONE]: SerialEventType.PURCHASE_RETURN_UNDONE,
+  [StockReason.SALE_UNDONE]: SerialEventType.SALE_UNDONE,
+  [StockReason.TRADE_IN]: SerialEventType.TRADED_IN,
 };
 
 /** The history entry an issue writes. */
@@ -103,6 +117,7 @@ export const ISSUE_EVENT: Partial<Record<StockReason, SerialEventType>> = {
   [StockReason.LOSS]: SerialEventType.LOST,
   [StockReason.COUNT_CORRECTION]: SerialEventType.COUNT_CORRECTION,
   [StockReason.PURCHASE_UNDONE]: SerialEventType.PURCHASE_UNDONE,
+  [StockReason.TRADE_IN_UNDONE]: SerialEventType.TRADE_IN_UNDONE,
 };
 
 /** Statuses read as words, for messages. */

@@ -83,6 +83,9 @@ model User {
   purchaseReturnsCreated    PurchaseReturn[]           @relation("PurchaseReturnCreatedBy")
   purchaseReturnsDeleted    PurchaseReturn[]           @relation("PurchaseReturnDeletedBy")
   purchaseReturnSettlements PurchaseReturnSettlement[] @relation("PurchaseReturnSettlementCreatedBy")
+  salesSold                 Sale[]                     @relation("SaleSeller")
+  salesCreated              Sale[]                     @relation("SaleCreatedBy")
+  salesDeleted              Sale[]                     @relation("SaleDeletedBy")
   /// Actions this user performed (AuditLog.actor).
   auditLogs                 AuditLog[]
   createdAt                 DateTime                   @default(now())

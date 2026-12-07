@@ -625,6 +625,27 @@ export const PERMISSIONS = [
     description: 'Download purchase return invoices as PDF',
   },
   {
+    name: 'sales:read',
+    module: 'sales',
+    description: 'View sales with their items and payments',
+  },
+  {
+    name: 'sales:write',
+    module: 'sales',
+    description:
+      'Sell at the counter, edit sales and change their seller (taking money needs payments:receive, paying for a trade-in payments:send)',
+  },
+  {
+    name: 'sales:delete',
+    module: 'sales',
+    description: 'Delete sales: the goods come back into stock',
+  },
+  {
+    name: 'sales:export',
+    module: 'sales',
+    description: 'Print sale invoices and receipts',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

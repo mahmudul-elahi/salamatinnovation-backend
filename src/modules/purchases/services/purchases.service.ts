@@ -49,11 +49,13 @@ import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
 import { BranchScope } from '../../branches/branch-scope.js';
 import { DocumentSequenceService } from '../../document-sequences/document-sequence.service.js';
 import { toStockVariant } from '../../inventory/dto/common.dto.js';
+import { BackordersService } from '../../sales/backorders.service.js';
 import { InventoryLedger } from '../../inventory/ledger/inventory-ledger.service.js';
-import type {
-  LedgerSource,
-  PostResult,
-  StockEntry,
+import {
+  type LedgerSource,
+  lockStock,
+  type PostResult,
+  type StockEntry,
 } from '../../inventory/ledger/ledger.js';
 import type {
   CreatePurchaseDto,
@@ -144,6 +146,7 @@ export class PurchasesService implements OnModuleInit {
     private readonly accounting: AccountingSupport,
     private readonly ledger: InventoryLedger,
     private readonly support: PurchaseSupport,
+    private readonly backorders: BackordersService,
   ) {}
 
   /** Supplier payments pay due purchases, oldest first. */
@@ -155,7 +158,7 @@ export class PurchasesService implements OnModuleInit {
 
   async list(
     scope: BranchScope,
-    kind: PurchaseKind,
+    kinds: PurchaseKind[],
     query: PurchaseQueryDto,
   ): Promise<PurchaseListDto> {
     const { from, to } = AccountingSupport.period(query);
@@ -166,7 +169,7 @@ export class PurchasesService implements OnModuleInit {
       ...AccountingSupport.where(
         this.accounting.branches(scope, query.branchId),
       ),
-      kind,
+      kind: { in: kinds },
       deletedAt: null,
       supplierId: query.supplierId,
       paymentStatus: query.paymentStatus,
@@ -234,10 +237,10 @@ export class PurchasesService implements OnModuleInit {
 
   async findById(
     scope: BranchScope,
-    kind: PurchaseKind,
+    kinds: PurchaseKind | PurchaseKind[],
     id: string,
   ): Promise<PurchaseDetailDto> {
-    const row = await this.load(scope, id, kind);
+    const row = await this.load(scope, id, kinds);
     const [allocations, deductions] = await Promise.all([
       this.prisma.paymentAllocation.findMany({
         where: { documentType: PURCHASE_SOURCE, documentId: id },
@@ -307,10 +310,14 @@ export class PurchasesService implements OnModuleInit {
   async load(
     scope: BranchScope,
     id: string,
-    kind?: PurchaseKind,
+    kinds?: PurchaseKind | PurchaseKind[],
   ): Promise<PurchaseRow> {
     const row = await this.row(id);
-    if (!row || !scope.canAccess(row.branchId) || (kind && row.kind !== kind)) {
+    if (
+      !row ||
+      !scope.canAccess(row.branchId) ||
+      (kinds && ![kinds].flat().includes(row.kind))
+    ) {
       throw new NotFoundException('Purchase not found.');
     }
     return row;
@@ -452,17 +459,16 @@ export class PurchasesService implements OnModuleInit {
       const changes = diffLines(
         locked.items,
         draft.lines,
-        (item) =>
-          lineKey({
-            serial: item.serialUnit?.serial ?? null,
-            variantId: item.variantId,
-            quantity: item.quantity,
-            landedCost: decimal(item.landedCost),
-          }),
+        (item) => lineKey({ ...unitOf(item), ...costOf(item) }),
         lineKey,
       );
       const order = new Map(draft.lines.map((line, i) => [line, i + 1]));
       const source = stockSource(locked, user.id);
+      await this.backorders.lock(tx, locked.branchId, changes.added);
+      await lockStock(tx, locked.branchId, [
+        ...changes.added,
+        ...changes.removed.map(unitOf),
+      ]);
       const out = await this.takeOut(tx, source, locked, changes.removed);
       await tx.purchaseItem.deleteMany({
         where: { id: { in: changes.removed.map((item) => item.id) } },
@@ -480,7 +486,7 @@ export class PurchasesService implements OnModuleInit {
       const into = await this.receive(
         tx,
         source,
-        locked,
+        { ...locked, date: draft.date },
         changes.added,
         (line) => order.get(line)!,
       );
@@ -597,6 +603,114 @@ export class PurchasesService implements OnModuleInit {
     return this.findById(scope, PurchaseKind.NORMAL, id);
   }
 
+  /**
+   * Saves a sale's trade-ins as a purchase from the customer, inside the
+   * sale's transaction. `covered` is what the goods sold paid for; the rest
+   * is due to the customer. The sale posts the money. No lines deletes it.
+   */
+  async saveTradeIns(
+    tx: Tx,
+    user: AuthenticatedUser,
+    sale: {
+      id: string;
+      number: string;
+      branchId: string;
+      customerId: string;
+      date: Date;
+    },
+    wanted: WantedLine[],
+    covered: Decimal,
+    paidOut: Decimal,
+  ): Promise<{ id: string | null; touched: PostResult['touched'][] }> {
+    const current = await tx.purchase.findFirst({
+      where: { saleId: sale.id, deletedAt: null },
+      include,
+    });
+    const lines: CostedLine[] = wanted.map((line) => ({
+      ...line,
+      landedCost: line.unitPrice.times(line.quantity),
+    }));
+    const changes = diffLines(
+      current?.items ?? [],
+      lines,
+      (item) => lineKey({ ...unitOf(item), ...costOf(item) }),
+      lineKey,
+    );
+    const touched: PostResult['touched'][] = [];
+    if (current) {
+      touched.push(
+        await this.takeOut(
+          tx,
+          stockSource(current, user.id),
+          current,
+          changes.removed,
+          StockReason.TRADE_IN_UNDONE,
+        ),
+      );
+    }
+    if (lines.length === 0) {
+      if (current) {
+        await tx.purchase.update({
+          where: { id: current.id },
+          data: { deletedAt: new Date(), deletedById: user.id },
+        });
+        await this.record(tx, AuditAction.DELETED, current, null);
+      }
+      return { id: null, touched };
+    }
+    const total = sum(lines.map((l) => l.landedCost));
+    const paid = covered.plus(paidOut);
+    const data = {
+      supplierId: sale.customerId,
+      date: sale.date,
+      note: `Trade-in on ${sale.number}`,
+      subTotal: total.toFixed(4),
+      grandTotal: total.toFixed(4),
+      paidAmount: paid.toFixed(4),
+      paymentStatus: statusFor(total, paid),
+    };
+    let saved: { id: string; number: string };
+    if (current) {
+      await tx.purchaseItem.deleteMany({
+        where: { id: { in: changes.removed.map((item) => item.id) } },
+      });
+      saved = await tx.purchase.update({ where: { id: current.id }, data });
+    } else {
+      const { value, number } = await this.sequences.next(
+        tx,
+        DocumentType.PURCHASE,
+      );
+      saved = await tx.purchase.create({
+        data: {
+          ...data,
+          number,
+          numberValue: value,
+          kind: PurchaseKind.EXCHANGE,
+          saleId: sale.id,
+          branchId: sale.branchId,
+          createdById: user.id,
+        },
+      });
+    }
+    touched.push(
+      await this.receive(
+        tx,
+        stockSource(saved, user.id),
+        { id: saved.id, branchId: sale.branchId, date: sale.date },
+        changes.added,
+        (line) => lines.indexOf(line) + 1,
+        StockReason.TRADE_IN,
+      ),
+    );
+    await this.record(
+      tx,
+      current ? AuditAction.UPDATED : AuditAction.CREATED,
+      current,
+      (await this.row(saved.id, tx))!,
+    );
+    return { id: saved.id, touched };
+  }
+
   async setBill(
     user: AuthenticatedUser,
     scope: BranchScope,
@@ -684,6 +798,7 @@ export class PurchasesService implements OnModuleInit {
     const { grandTotal } = draft.totals;
     const touched = await this.prisma.$transaction(async (tx) => {
       await this.support.lockContacts(tx, [draft.supplierId], [draft.branchId]);
+      await this.backorders.lock(tx, draft.branchId, draft.lines);
       // Before the journal's number, the order payments take them in.
       if (afterPosting) await this.sequences.lock(tx, PAYMENT_SERIES.OUT);
       const { value, number } = await this.sequences.next(
@@ -692,7 +807,12 @@ export class PurchasesService implements OnModuleInit {
           ? DocumentType.PURCHASE
           : DocumentType.UNRECORDED_PURCHASE,
       );
-      const document = { id, number, branchId: draft.branchId };
+      const document = {
+        id,
+        number,
+        branchId: draft.branchId,
+        date: draft.date,
+      };
       const paid = draft.method ? grandTotal : new Decimal(0);
       await tx.purchase.create({
         data: {
@@ -747,9 +867,10 @@ export class PurchasesService implements OnModuleInit {
   private async receive(
     tx: Tx,
     source: LedgerSource,
-    purchase: { id: string; branchId: string },
+    purchase: { id: string; branchId: string; date: Date },
     lines: CostedLine[],
     sortOrder: (line: CostedLine, index: number) => number,
+    reason: StockReason = StockReason.PURCHASE,
   ): Promise<PostResult['touched']> {
     if (lines.length === 0) return new Map();
     const items = lines.map((line) => ({ id: randomUUID(), line }));
@@ -760,7 +881,7 @@ export class PurchasesService implements OnModuleInit {
         kind: 'in',
         branchId: purchase.branchId,
         variantId: line.variantId,
-        reason: StockReason.PURCHASE,
+        reason,
         quantity: line.quantity,
         unitCost: line.landedCost.div(line.quantity),
         serials: line.serial ? [line.serial] : undefined,
@@ -787,6 +908,12 @@ export class PurchasesService implements OnModuleInit {
         sortOrder: sortOrder(line, index),
       })),
     });
+    await this.backorders.complete(
+      tx,
+      source.userId,
+      purchase,
+      lines.flatMap((l) => l.serial ?? []),
+    );
     return touched;
   }
 
@@ -796,8 +923,10 @@ export class PurchasesService implements OnModuleInit {
     source: LedgerSource,
     purchase: PurchaseRow,
     items: ItemRow[],
+    reason: StockReason = StockReason.PURCHASE_UNDONE,
   ): Promise<PostResult['touched']> {
     if (items.length === 0) return new Map();
+    await this.assertNewest(tx, purchase, items);
     const returned = items.find((item) => item.returnedQty > 0);
     if (returned) {
       throw new ConflictException(
@@ -811,7 +940,7 @@ export class PurchasesService implements OnModuleInit {
         kind: 'out',
         branchId: purchase.branchId,
         variantId: item.variantId,
-        reason: StockReason.PURCHASE_UNDONE,
+        reason,
         quantity: item.quantity,
         serialUnitIds: item.serialUnitId ? [item.serialUnitId] : undefined,
         totalCost: decimal(item.landedCost),
@@ -819,6 +948,44 @@ export class PurchasesService implements OnModuleInit {
       })),
     );
     return touched;
+  }
+
+  /**
+   * A unit sold and taken back in trade is on two purchases; only the
+   * newest one holds the goods in stock.
+   */
+  private async assertNewest(
+    tx: Tx,
+    purchase: PurchaseRow,
+    items: ItemRow[],
+  ): Promise<void> {
+    const unitIds = items.flatMap((i) => i.serialUnitId ?? []);
+    if (unitIds.length === 0) return;
+    const ids = new Set(items.map((i) => i.id));
+    const standing = await tx.purchaseItem.findMany({
+      where: {
+        serialUnitId: { in: unitIds },
+        returnedQty: 0,
+        purchase: { deletedAt: null },
+      },
+      select: { id: true, serialUnitId: true },
+    });
+    if (standing.every((item) => ids.has(item.id))) return;
+    const movements = await tx.stockMovement.findMany({
+      where: { sourceLineId: { in: standing.map((i) => i.id) }, quantity: 1 },
+      orderBy: { createdAt: 'desc' },
+      distinct: ['serialUnitId'],
+      select: {
+        sourceLineId: true,
+        serialUnit: { select: { serial: true } },
+      },
+    });
+    const newer = movements.find((m) => !ids.has(m.sourceLineId!));
+    if (newer) {
+      throw new ConflictException(
+        `Serial ${newer.serialUnit!.serial} of ${purchase.number} was sold and taken back in trade since.`,
+      );
+    }
   }
 
   private async post(
@@ -926,6 +1093,15 @@ const stockSource = (
   details: { number: purchase.number },
 });
 
+const unitOf = (item: ItemRow) => ({
+  variantId: item.variantId,
+  serial: item.serialUnit?.serial ?? null,
+});
+const costOf = (item: ItemRow) => ({
+  quantity: item.quantity,
+  landedCost: decimal(item.landedCost),
+});
+
 /** Lines with the same key are the same stock at the same cost. */
 const lineKey = (line: {
   serial: string | null;
@@ -969,7 +1145,7 @@ const readOpen = async (tx: Tx, where: Prisma.Sql): Promise<OpenDocument[]> => {
   >`
     SELECT id, number, "numberValue", date, "grandTotal"::text AS total, "paidAmount"::text AS paid
     FROM purchases
-    WHERE kind = 'NORMAL' AND "deletedAt" IS NULL AND ${where}
+    WHERE kind IN ('NORMAL', 'EXCHANGE') AND "deletedAt" IS NULL AND ${where}
     ORDER BY id
     FOR UPDATE`;
   return rows.map((r) => ({
@@ -998,9 +1174,24 @@ export const settlementSource: SettlementSource = {
       ? Promise.resolve([])
       : readOpen(tx, Prisma.sql`id IN (${Prisma.join(ids)})`),
   setPaid: async (tx, id, paid, paymentStatus) => {
-    await tx.purchase.update({
+    const { sale, grandTotal } = await tx.purchase.update({
       where: { id },
       data: { paidAmount: paid.toFixed(4), paymentStatus },
+      select: {
+        grandTotal: true,
+        sale: { select: { id: true, grandTotal: true } },
+      },
+    });
+    if (!sale) return;
+    // A trade-in worth more than its sale: the sale shows the payout.
+    const payout = decimal(sale.grandTotal).neg();
+    const paidOut = payout.minus(decimal(grandTotal).minus(paid));
+    await tx.sale.update({
+      where: { id: sale.id },
+      data: {
+        paidAmount: paidOut.toFixed(4),
+        paymentStatus: statusFor(payout, paidOut),
+      },
     });
   },
 };

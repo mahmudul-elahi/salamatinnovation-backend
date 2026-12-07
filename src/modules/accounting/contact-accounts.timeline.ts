@@ -19,6 +19,7 @@ import { AccountingSupport } from './services/accounting-support.js';
 /** What each kind of entry did to the contact's account. */
 const EFFECTS: Record<string, TimelineEffect> = {
   [JournalSource.Purchase]: 'billed',
+  [JournalSource.Sale]: 'billed',
   [JournalSource.Expense]: 'billed',
   [JournalSource.OtherIncome]: 'billed',
   [JournalSource.PaymentReceived]: 'paid',

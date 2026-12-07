@@ -115,6 +115,7 @@ model CarePlan {
   description String?
   isActive    Boolean           @default(true)
   products    ProductCarePlan[]
+  saleItems   SaleItem[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 

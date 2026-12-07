@@ -97,6 +97,9 @@ model OrderConfirmationOption { id String @id @default(uuid())  type String  nam
 - The online customer's tabs: `GET /api/contacts/:id/{cart,wishlist,orders,reviews,loyalty-history,sell-requests}` (Laravel `online-contacts/{id}/cart`, `wishlist`, `orders`, `reviews`, `elite-histories`, `sell-device-requests`), read from wherever the storefront data lives (see "Decide first"), with a new `online_customers:read` permission. Online customers are contacts with `isOnline = true` (origin STOREFRONT); their saved addresses already exist (`/api/contacts/:id/addresses`).
 - Register timeline sources for orders and order confirmations with `ContactTimelineRegistry` (see step 11).
 
+### From step 18 (sales)
+- Turn an order into a sale with `SalesService.create()`; add the order link to `Sale`.
+
 ## Tests
 - Unit: state machine (every action from every status, guard included); totals after add/remove/change line.
 - E2e: confirmation → order; approve with serials → sale with payments; cancel after approval → 400; the same IPN twice → processed once; receive amount > grand total → 422.

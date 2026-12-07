@@ -46,6 +46,10 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 ### From step 17 (purchases)
 - Purchases and returns also reverse on their own date when edited or deleted. Refuse that, and new ones dated on a closed day, in `PurchasesService` and `PurchaseReturnsService`. This is the lock on old purchases; correct those with a return.
 
+### From step 18 (sales)
+- Profit: `costTotal` is known once no line has a `pendingSerial`. Care, tax and shipping are in Sales revenue. Back-order costs have their own entry (`SaleCost`), dated when the goods came in.
+- Sales also reverse on their own date; refuse closed days in `SalesService`, and for the entries back-orders post.
+
 ## Tests
 - Unit: Laravel's profit formula on fixtures; coupon allocation across lines (copy `ProfitLossSummaryService::allocateCoupon` cases, rounding included).
 - E2e: daily closing opening + rows = closing; dashboard totals equal the reports for the same range.

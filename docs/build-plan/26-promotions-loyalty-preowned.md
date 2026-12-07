@@ -59,6 +59,9 @@ model SellDeviceRequest { id String @id @default(uuid())  contactId String?  tit
 | `/api/sell-device-requests` list/get/patch/delete | `sell_device_requests:*` | `ecommerce/sell-device-requests*` |
 | Lookup `pre-owned` | signed in | `selected/pre-owned-products` |
 
+### From step 18 (sales)
+- Coupons come off in `saleTotals()` (`sale-math.ts`); add the coupon columns to `Sale`. Offers reach sale prices through `PricingService`. Gifts are `GIFT` lines at price 0; the cashier picks them, gift rules don't add them by themselves.
+
 ## Tests
 - Unit: coupon validation matrix (dates, limit, minimum, scopes, channel); points and tier calculation copied from `PointService`.
 - E2e: completing an order earns points once (twice → once); a coupon past its end date is expired by the job; a pre-owned device sold through POS is marked sold.

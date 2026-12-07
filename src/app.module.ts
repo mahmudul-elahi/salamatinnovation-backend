@@ -49,6 +49,7 @@ import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { AccountingModule } from './modules/accounting/accounting.module.js';
 import { FinanceModule } from './modules/finance/finance.module.js';
 import { PurchasesModule } from './modules/purchases/purchases.module.js';
+import { SalesModule } from './modules/sales/sales.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
@@ -175,6 +176,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     AccountingModule,
     FinanceModule,
     PurchasesModule,
+    SalesModule,
     HealthModule,
   ],
   providers: [

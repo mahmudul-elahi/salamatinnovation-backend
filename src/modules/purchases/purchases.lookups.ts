@@ -9,6 +9,7 @@ import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { LookupItem, LookupRequest } from '../lookups/lookup-kind.js';
 import { LookupRegistry } from '../lookups/lookup.registry.js';
+import { returnable } from './services/purchase-returns.service.js';
 
 const contains = (search: string) =>
   ({ contains: search, mode: 'insensitive' }) as const;
@@ -136,7 +137,7 @@ export class PurchasesLookups implements OnModuleInit {
     const rows = await this.prisma.purchaseItem.findMany({
       where: {
         purchase: { deletedAt: null, kind: PurchaseKind.NORMAL, supplierId },
-        AND: ids ? [chosen] : [available, ...matches],
+        AND: ids ? [chosen] : [available, returnable, ...matches],
       },
       select: {
         id: true,

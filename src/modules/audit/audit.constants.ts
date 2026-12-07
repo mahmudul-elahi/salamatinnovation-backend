@@ -63,6 +63,7 @@ export const AuditEntity = {
   Purchase: 'Purchase',
   /** Goods sent back to a supplier; label = its number, "PR-000007". */
   PurchaseReturn: 'PurchaseReturn',
+  Sale: 'Sale',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

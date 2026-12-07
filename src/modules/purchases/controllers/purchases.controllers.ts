@@ -57,8 +57,18 @@ const BAD_INPUT = {
     'A serial missing or listed twice, a discount above the subtotal, payments above the total, a date in the future, not a supplier, or a payment method not used in the branch.',
 };
 
+/** Trade-ins are listed with purchases; their sale changes them. */
+const WITH_TRADE_INS: PurchaseKind[] = [
+  PurchaseKind.NORMAL,
+  PurchaseKind.EXCHANGE,
+];
+
 /** What supplier and unrecorded purchases share. */
-function purchaseController(kind: PurchaseKind, noun: string) {
+function purchaseController(
+  kind: PurchaseKind,
+  noun: string,
+  shown: PurchaseKind[] = [kind],
+) {
   abstract class BasePurchaseController {
     @Inject(PurchasesService) readonly purchases!: PurchasesService;
     @Inject(DocumentJobsService) readonly documents!: DocumentJobsService;
@@ -76,7 +86,7 @@ function purchaseController(kind: PurchaseKind, noun: string) {
       @CurrentBranch() scope: BranchScope,
       @Query() query: PurchaseQueryDto,
     ) {
-      return this.purchases.list(scope, kind, query);
+      return this.purchases.list(scope, shown, query);
     }
 
     @Delete(':id')
@@ -155,6 +165,7 @@ function purchaseController(kind: PurchaseKind, noun: string) {
 export class PurchasesController extends purchaseController(
   PurchaseKind.NORMAL,
   'purchase',
+  WITH_TRADE_INS,
 ) {
   @Get('transactions')
   @RequirePermissions('purchases:read')
@@ -180,7 +191,7 @@ export class PurchasesController extends purchaseController(
     @CurrentBranch() scope: BranchScope,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.purchases.findById(scope, PurchaseKind.NORMAL, id);
+    return this.purchases.findById(scope, WITH_TRADE_INS, id);
   }
 
   @Post()

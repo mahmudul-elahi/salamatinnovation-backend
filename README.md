@@ -101,6 +101,7 @@ src/
     accounting/           double-entry journal (PostingService), chart of accounts, payments and advances, vouchers, contact ledgers, receivables/payables, transactions, manual entries
     finance/              expenses, other income and their categories, director deposits and withdrawals, directors, cash transfers
     purchases/            purchases from suppliers, unrecorded purchases, purchase returns with refunds and deductions
+    sales/                counter sales: care plans, gifts, back-orders, trade-ins, payments, invoices
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -269,7 +270,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **One contact per phone number.** A customer who also supplies is one contact with both roles (`roles.customer`, `roles.supplier`); the customer and supplier screens are `role=customer` and `role=supplier`. `origin` (the screen it was added from) sets `type` (online customer, offline customer, supplier), which never changes. A supplier needs `businessName` and `address`.
 - **Phones** are accepted in any form (`01712345678`, `+8801712345678`, `8801712345678`, `008801712345678`) and returned as E.164. A number already on file is 409 `PHONE_EXISTS` with the `existing` contact. Look a number up first with `GET /api/contacts/by-phone/:phone`.
 - **Places:** `countryId`, `districtId`, `areaId` from the `countries`, `districts` and `areas` lookups (`areas?districtId=`); an area sets its district. `addressLine` joins the street with the picked parts, skipping parts the street already names; `invoiceAddress` falls back to the default (else latest) saved address.
-- **Timeline:** `items` newest first, each with `dueAfter` (the balance after it; negative is an advance), and `summary` (billed, paid, returned, refunded, due). `types=` limits the sources; `sources` lists those you may see. Purchases, returns, payments and due expenses come from the journal (`accounts`, needs `ledgers:read`); sales and orders join as their steps are built.
+- **Timeline:** `items` newest first, each with `dueAfter` (the balance after it; negative is an advance), and `summary` (billed, paid, returned, refunded, due). `types=` limits the sources; `sources` lists those you may see. Sales, purchases, returns, payments and due expenses come from the journal (`accounts`, needs `ledgers:read`); orders join when their step is built.
 - **Import:** columns Name and Phone (required), Business Name, Secondary Phone, Email, Customer and Supplier (yes/no), Address, Note; up to 5,000 rows. Only new phone numbers are added; the rest come back in `failures` and as a spreadsheet at `failureReportUrl`. **Export:** document kind `contacts.list` (xlsx, csv, pdf) through `POST /api/documents`.
 - **Lookups:** `contacts`, `customers`, `suppliers` (`branchId=`), `partners` (`type=`), `countries`, `districts`, `areas`, for any signed-in user.
 - **Partners** get a code (`PT-000123`). An `APPLICATION` starts `PENDING`; approve it into a dealer, retailer, B2B buyer or franchise (optionally with a tier), or reject it with a reason. Every status, tier and type change is in the partner's `history`. The owner's NID is stored encrypted and shown in full only to `partners:write` holders.
@@ -417,6 +418,24 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Unrecorded purchases** (bought without an invoice) are paid in full at once from a payment method, with no supplier account. The note is required.
 - **A return** makes the supplier owe its total until it is refunded or deducted from what we owe them in that branch. A serial unit goes back from the branch that holds it.
 - **Lookups:** `purchase-variants` (with the last price), `purchase-return-items` (`supplierId=`).
+
+## Sales: the counter
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/sales` list, get, `POST` (Idempotency-Key required), `PUT`, `DELETE` `{ customerId, items: [{ kind?, variantId or serial, quantity?, unitPrice?, discountType?, discountValue?, carePlanId? }], sellerId?, date?, taxPercent? or taxAmount?, shippingCost?, extraCharge?, payments? }` | `sales:read`, `sales:write`, `sales:delete` |
+| `POST /api/sales/quote` (works the sale out, saves nothing) | `sales:write` |
+| `POST /api/sales/:id/payments` (Idempotency-Key required) | `sales:read` and `payments:receive` (`payments:send` when we pay the customer) |
+| `PATCH /api/sales/:id/seller` | `sales:write` |
+| `GET /api/sales/transactions` | `sales:read` |
+| `GET /api/sales/:id/invoice?size=A4\|RECEIPT_80` (PDF) | `sales:export` |
+
+- **A sale** (`src/modules/sales/`) takes its goods out of the selected branch's stock and bills the customer, in one transaction. The server works out every total. Costs show only with `inventory:costs`.
+- **Line kinds:** `STOCK`; `GIFT` (from stock, free); `BACKORDER` (a serial sold before it was bought: the purchase that brings it in, which must be in the same branch, hands it to the sale with its cost); `TRADE_IN` (bought from the customer and deducted).
+- **Trade-ins** are an `EXCHANGE` purchase that only changes with its sale. Worth more than the goods sold, they make `grandTotal` negative: payments then go to the customer.
+- **Editing** moves stock only for lines whose goods changed. A sale with payments can't be deleted until they are voided. Journal reversals carry the sale's own date.
+- **Credit limit:** a sale that leaves the customer owing more than their limit is refused (409).
+- **Lookups:** `pos-variants` (with stock and price) and `pos-serials`, both with `customerId=` for that customer's price.
 
 ## Documents: PDF, Excel, barcodes
 

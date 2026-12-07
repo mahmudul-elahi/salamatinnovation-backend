@@ -38,6 +38,7 @@ export interface UnitInfo {
   variantId: string;
   branchId: string | null;
   status: SerialStatus;
+  mrp: Prisma.Decimal | null;
 }
 
 export interface BranchInfo {
@@ -149,6 +150,7 @@ export class StockSupport {
               variantId: true,
               branchId: true,
               status: true,
+              mrp: true,
             },
           })
         : [];

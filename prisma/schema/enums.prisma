@@ -337,6 +337,12 @@ enum StockReason {
   PURCHASE_UNDONE
   /// Back in: the purchase return was edited or deleted.
   PURCHASE_RETURN_UNDONE
+  /// Back in: the sale was edited or deleted.
+  SALE_UNDONE
+  /// Taken from a customer as part payment.
+  TRADE_IN
+  /// Out again: the sale with the trade-in was edited or deleted.
+  TRADE_IN_UNDONE
 }
 
 /// Where a serial unit stands.
@@ -367,6 +373,9 @@ enum SerialEventType {
   PURCHASE_RETURNED
   PURCHASE_UNDONE
   PURCHASE_RETURN_UNDONE
+  SALE_UNDONE
+  TRADED_IN
+  TRADE_IN_UNDONE
 }
 
 /// Draft → approved (it took effect) or cancelled.
@@ -480,4 +489,18 @@ enum PurchaseKind {
   NORMAL
   /// Bought without an invoice, paid on the spot (UP-).
   UNRECORDED
+  /// A customer's trade-in on a sale (PP-); the sale changes it.
+  EXCHANGE
+}
+
+/// What a line on a sale is (Laravel sale_type).
+enum SaleItemKind {
+  /// From stock (regular).
+  STOCK
+  /// Sold before it was bought (product); a later purchase completes it.
+  BACKORDER
+  /// Given free with the sale.
+  GIFT
+  /// Taken from the customer as part payment (exchange).
+  TRADE_IN
 }

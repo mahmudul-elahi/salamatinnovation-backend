@@ -10,6 +10,7 @@ import {
   DocumentType,
   PaymentStatus,
   Prisma,
+  PurchaseKind,
   StockReason,
   SystemAccount,
 } from '@prisma/client';
@@ -70,6 +71,25 @@ import {
 import { settlementSource, statusFor } from './purchases.service.js';
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * Trade-ins don't go back to the customer, and a unit taken back in trade
+ * no longer goes back to the supplier it first came from.
+ */
+export const returnable = {
+  OR: [
+    { serialUnitId: null },
+    {
+      serialUnit: {
+        purchaseItems: {
+          none: {
+            purchase: { kind: PurchaseKind.EXCHANGE, deletedAt: null },
+          },
+        },
+      },
+    },
+  ],
+} satisfies Prisma.PurchaseItemWhereInput;
 
 /** The source of its stock movements. */
 export const PURCHASE_RETURN_SOURCE = 'PURCHASE_RETURN';
@@ -643,12 +663,13 @@ export class PurchaseReturnsService {
   ): Promise<Draft> {
     const ids = dto.items.map((item) => item.purchaseItemId);
     const rows = await this.prisma.purchaseItem.findMany({
-      where: { id: { in: ids }, purchase: { deletedAt: null } },
+      where: { id: { in: ids }, purchase: { deletedAt: null }, ...returnable },
       include: {
         variant: { select: { sku: true } },
         serialUnit: { select: { branchId: true, serial: true } },
         purchase: {
           select: {
+            kind: true,
             number: true,
             branchId: true,
             supplierId: true,
@@ -694,6 +715,9 @@ export class PurchaseReturnsService {
         note: item.note ?? null,
       };
     });
+    if (rows.some((row) => row.purchase.kind === PurchaseKind.EXCHANGE)) {
+      throw new BadRequestException('A trade-in cannot be returned.');
+    }
     const supplierId =
       current?.supplierId ?? byId.get(ids[0])!.purchase.supplierId;
     if (!supplierId) {

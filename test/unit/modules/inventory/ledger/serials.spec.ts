@@ -7,6 +7,7 @@ import {
   normalizeSerial,
   OUT_REASONS,
   RECEIPT_EVENT,
+  RECEIVABLE,
   randomSerial,
   STATUS_AFTER_ISSUE,
 } from '../../../../../src/modules/inventory/ledger/serials.js';
@@ -49,6 +50,12 @@ describe('serial rules per reason', () => {
       expect(STATUS_AFTER_ISSUE[reason], reason).toBeDefined();
       expect(ISSUE_EVENT[reason], reason).toBeDefined();
     }
+  });
+
+  it('takes sold units back in trade, but never units in stock', () => {
+    expect(RECEIVABLE[StockReason.TRADE_IN]).toContain('SOLD');
+    expect(RECEIVABLE[StockReason.TRADE_IN]).not.toContain('IN_STOCK');
+    expect(RECEIVABLE[StockReason.SALE_UNDONE]).toEqual(['SOLD']);
   });
 
   it('marks sold, returned, damaged and lost units for what happened', () => {

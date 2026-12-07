@@ -42,6 +42,9 @@ model Purchase {
   journalEntry    JournalEntry?              @relation("PurchaseEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
   items           PurchaseItem[]
   deductions      PurchaseReturnSettlement[]
+  /// Trade-ins: the sale they were part payment on.
+  saleId          String?
+  sale            Sale?                      @relation(fields: [saleId], references: [id], onDelete: Restrict)
   createdById     String?
   createdBy       User?                      @relation("PurchaseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   /// Deleted: stock and money are reversed and lists leave it out.
@@ -54,6 +57,7 @@ model Purchase {
   @@index([branchId, kind, date])
   @@index([supplierId, branchId, paymentStatus])
   @@index([paymentMethodId])
+  @@index([saleId])
   @@map("purchases")
 }
 

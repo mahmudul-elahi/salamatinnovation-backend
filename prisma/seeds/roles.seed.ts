@@ -91,6 +91,10 @@ export const DEMO_ROLES = [
       'purchase_returns:write',
       'purchase_returns:delete',
       'purchase_returns:export',
+      'sales:read',
+      'sales:write',
+      'sales:delete',
+      'sales:export',
     ],
   },
   {
@@ -105,7 +109,10 @@ export const DEMO_ROLES = [
       'care_plans:read',
       'gifts:read',
       'inventory:read',
-      // Collects dues and prints the receipt.
+      // Sells, collects dues and prints the receipt.
+      'sales:read',
+      'sales:write',
+      'sales:export',
       'payments:read',
       'payments:receive',
     ],
@@ -187,6 +194,8 @@ export const DEMO_ROLES = [
       'purchases:export',
       'purchase_returns:read',
       'purchase_returns:export',
+      'sales:read',
+      'sales:export',
     ],
   },
   {

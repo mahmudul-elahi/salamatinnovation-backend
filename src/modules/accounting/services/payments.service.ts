@@ -332,7 +332,8 @@ export class PaymentsService {
 
   /**
    * Checks a payment a document makes as it is saved (a purchase paid at
-   * once), before its transaction starts. Then call `createIn()`, and
+   * once), before its transaction starts; the document has checked the
+   * contact's role. Then call `createIn()`, and
    * `announceCreated()` after the commit.
    */
   prepare(
@@ -340,7 +341,7 @@ export class PaymentsService {
     branchId: string,
     input: MoneyMove,
   ): Promise<PreparedMove> {
-    return this.check(user, branchId, input);
+    return this.check(user, branchId, input, false);
   }
 
   /**
@@ -404,6 +405,7 @@ export class PaymentsService {
     user: AuthenticatedUser,
     branchId: string,
     input: MoneyMove,
+    checkRole = true,
   ): Promise<PreparedMove> {
     this.checkRight(user, input.direction);
     const amount = new Decimal(input.amount);
@@ -416,7 +418,7 @@ export class PaymentsService {
       input.direction === PaymentDirection.IN
         ? contact.isCustomer
         : contact.isSupplier || contact.isUsedSeller;
-    if (!fits) {
+    if (checkRole && !fits) {
       throw new BadRequestException(`${contact.name} is not a ${role}.`);
     }
     const method = input.paymentMethodId

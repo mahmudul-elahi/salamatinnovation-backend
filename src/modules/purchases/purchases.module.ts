@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { BackordersModule } from '../sales/backorders.module.js';
 import { PurchaseReturnsController } from './controllers/purchase-returns.controller.js';
 import {
   PurchasesController,
@@ -18,7 +19,7 @@ import { PurchasesService } from './services/purchases.service.js';
  * and goods returned to suppliers, kept in step with stock and the journal.
  */
 @Module({
-  imports: [AccountingModule, InventoryModule],
+  imports: [AccountingModule, InventoryModule, BackordersModule],
   controllers: [
     PurchasesController,
     UnrecordedPurchasesController,
@@ -32,5 +33,6 @@ import { PurchasesService } from './services/purchases.service.js';
     PurchaseInvoiceDocument,
     PurchaseReturnInvoiceDocument,
   ],
+  exports: [PurchasesService, PurchaseSupport],
 })
 export class PurchasesModule {}

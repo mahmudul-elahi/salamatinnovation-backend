@@ -149,6 +149,7 @@ export async function postStock(
   const levels = await lockLevels(tx, entries);
   const branches = await branchCodes(tx, entries);
   const returnedBefore = await returnedBeforePurchase(tx, entries);
+  const beforeTradeIn = await statusBeforeTradeIn(tx, entries);
   const where = (branchId: string | null) =>
     branchId ? (branches.get(branchId) ?? branchId) : 'no branch';
 
@@ -293,6 +294,7 @@ export async function postStock(
           unit.id,
         );
         costs[index] = costs[index].plus(unitCost);
+        const previousStatus = isNew ? SerialStatus.GENERATED : unit.status;
         unit.status = SerialStatus.IN_STOCK;
         unit.branchId = entry.branchId;
         unit.unitCost = unitCost;
@@ -311,7 +313,9 @@ export async function postStock(
           toBranchId: entry.branchId,
           sourceType: source.type,
           sourceId: source.id,
-          details: details(),
+          details: details(
+            entry.reason === StockReason.TRADE_IN ? { previousStatus } : {},
+          ),
           createdById: source.userId,
         });
       }
@@ -352,7 +356,7 @@ export async function postStock(
         costs[index] = costs[index].plus(issued.cost);
         const status = returnedBefore.has(unit.id)
           ? SerialStatus.RETURNED_TO_SUPPLIER
-          : STATUS_AFTER_ISSUE[entry.reason]!;
+          : (beforeTradeIn.get(unit.id) ?? STATUS_AFTER_ISSUE[entry.reason]!);
         unit.status = status;
         unitUpdates.set(unit.id, {
           ...unitUpdates.get(unit.id),
@@ -612,10 +616,59 @@ async function returnedBeforePurchase(
   return new Set(ids.filter((id) => (standing.get(id) ?? 0) > 0));
 }
 
+/** What units whose trade-in is being undone were before it. */
+async function statusBeforeTradeIn(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<Map<string, SerialStatus>> {
+  const ids = entries.flatMap((e) =>
+    e.kind === 'out' && e.reason === StockReason.TRADE_IN_UNDONE
+      ? [...(e.serialUnitIds ?? [])]
+      : [],
+  );
+  if (ids.length === 0) return new Map();
+  const events = await tx.serialEvent.findMany({
+    where: { serialUnitId: { in: ids }, type: SerialEventType.TRADED_IN },
+    orderBy: { seq: 'asc' },
+    select: { serialUnitId: true, details: true },
+  });
+  // The last one per unit stands.
+  return new Map(
+    events.map((e) => [
+      e.serialUnitId,
+      (e.details as { previousStatus: SerialStatus }).previousStatus,
+    ]),
+  );
+}
+
+/**
+ * Locks what several postings in one transaction will touch, in the order
+ * `postStock` uses, so two such documents never wait on each other.
+ */
+export async function lockStock(
+  tx: Tx,
+  branchId: string,
+  lines: readonly { variantId: string; serial: string | null }[],
+): Promise<void> {
+  if (lines.length === 0) return;
+  const serials = lines.flatMap((l) => l.serial ?? []);
+  if (serials.length > 0) {
+    await tx.$queryRaw`
+      SELECT "id" FROM "serial_units" WHERE "serial" = ANY(${serials}::text[])
+      ORDER BY "serial" FOR UPDATE`;
+  }
+  await lockLevels(
+    tx,
+    lines.map(({ variantId }) => ({ kind: 'out', branchId, variantId })),
+  );
+}
+
 /** Makes the level rows that are missing, then locks them all in order. */
 async function lockLevels(
   tx: Tx,
-  entries: readonly StockEntry[],
+  entries: readonly (
+    Pick<StockIn | StockOut, 'kind' | 'branchId' | 'variantId'> | StockMove
+  )[],
 ): Promise<Map<string, LevelState>> {
   const keys = new Set<string>();
   for (const entry of entries) {

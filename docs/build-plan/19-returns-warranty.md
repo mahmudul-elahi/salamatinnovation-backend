@@ -72,6 +72,12 @@ model ProductVerification { id String @id @default(uuid())  name String  phone S
 - A refund in cash is a payment out to a customer; "reduce due" is a posting against `RECEIVABLES`; ⭐ store credit is a customer advance (`CUSTOMER_ADVANCES`), which the next payment uses first.
 - Sale return posting: Dr `SALES_RETURNS` / Cr `RECEIVABLES` (contact); stock back: Dr `INVENTORY` / Cr `COST_OF_GOODS_SOLD`.
 
+### From step 18 (sales)
+- `SaleItem.returnedQty` is yours to raise; sale edits and deletes refuse lines above 0. `cost` is the whole line's cost; a back-order still waiting (`pendingSerial`) has none and can't be returned.
+- A serial can be on several sales (sold, traded in, sold again): return only the newest, as `SalesService.assertNewest()` finds it. A returned line no longer counts there.
+- `warrantyUntil` is on the line. Units that came in as a trade-in stay off supplier returns.
+- Sales are in `SettlementRegistry` (`SALE`). Decide whether care charges are given back.
+
 ## Tests
 - E2e: returning 1 of 2 → a second return of 2 is rejected; refund to cash posts a payment out; faulty return doesn't come back as sellable stock; deleting a return restores the sale; warranty check shows in/out of warranty correctly.
 

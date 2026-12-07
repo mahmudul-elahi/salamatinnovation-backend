@@ -78,6 +78,9 @@ model TelesaleResult { id String @id @default(uuid())  name String  color String
 | `/api/telesales` CRUD, `PATCH /:id/result`, `GET /api/telesales/check-number?phone=` | `telesales:*` | `landlord/telesales*` |
 | `/api/telesale-results` CRUD; lookups `telesale-results`, `telesale-customers` | `telesale_results:*` | `landlord/telesale-results*`, `selected/telesale-*` |
 
+### From step 18 (sales)
+- Book a courier from a sale with its `recipientName`, `recipientPhone`, `address` and `dueAmount` (cash to collect). Sales have no courier field yet.
+
 ## Tests
 - Unit: each adapter's request mapping and status mapping (saved real payloads); fraud risk thresholds.
 - E2e (HTTP mocked): book Pathao from a sale → shipment saved; webhook "delivered" → status updated; the same webhook twice → processed once; check-number finds an existing customer.
