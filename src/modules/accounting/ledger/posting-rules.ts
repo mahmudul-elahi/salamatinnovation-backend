@@ -29,12 +29,12 @@ export const isContactAccount = (key: SystemAccount | null): boolean =>
 /** Money posts 4 decimals at most. */
 const SCALE = 4;
 
-const debit = (
+export const debit = (
   account: AccountRef,
   amount: Decimal,
   extra: Partial<DraftLine> = {},
 ): DraftLine => ({ account, debit: amount, credit: new Decimal(0), ...extra });
-const credit = (
+export const credit = (
   account: AccountRef,
   amount: Decimal,
   extra: Partial<DraftLine> = {},

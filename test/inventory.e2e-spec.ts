@@ -1,14 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { hash } from '@node-rs/bcrypt';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { StockReason } from '@prisma/client';
+import type { Cache } from 'cache-manager';
 import { Decimal } from 'decimal.js';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttler.storage.js';
+import { ACTIVE_IDS_CACHE_KEY } from '../src/modules/branches/branches.service.js';
 import { InventoryLedger } from '../src/modules/inventory/ledger/inventory-ledger.service.js';
 import type { StockEntry } from '../src/modules/inventory/ledger/ledger.js';
 
@@ -128,6 +131,8 @@ describe('Inventory: stock, serials, transfers, adjustments (e2e)', () => {
       });
       ids[key] = branch.id;
     }
+    // Another suite may have cached the branches just before this one.
+    await app.get<Cache>(CACHE_MANAGER).del(ACTIVE_IDS_CACHE_KEY);
 
     const permissions = await prisma.permission.findMany({
       where: {

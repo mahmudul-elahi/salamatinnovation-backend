@@ -63,6 +63,7 @@ model Contact {
 
   journalLines JournalLine[]
   payments     Payment[]
+  moneyEntries MoneyEntry[]
 
   @@index([name])
   @@index([isCustomer, deletedAt])

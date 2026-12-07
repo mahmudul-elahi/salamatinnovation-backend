@@ -30,6 +30,10 @@ model Account {
   /// Made by the app; cannot be changed or removed by hand.
   isSystem        Boolean        @default(false)
   isActive        Boolean        @default(true)
+  /// Logo of an expense or income category.
+  logoFileId      String?        @unique
+  logo            File?          @relation("AccountLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  moneyEntries    MoneyEntry[]
   lines           JournalLine[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -65,8 +69,12 @@ model JournalEntry {
   createdBy    User?         @relation("JournalEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt    DateTime      @default(now())
 
-  payment     Payment? @relation("PaymentEntry")
-  paymentVoid Payment? @relation("PaymentVoidEntry")
+  payment           Payment?           @relation("PaymentEntry")
+  paymentVoid       Payment?           @relation("PaymentVoidEntry")
+  moneyEntry        MoneyEntry?        @relation("MoneyEntryEntry")
+  moneyEntryPayment MoneyEntryPayment? @relation("MoneyEntryPaymentEntry")
+  cashTransferFrom  CashTransfer?      @relation("CashTransferFromEntry")
+  cashTransferTo    CashTransfer?      @relation("CashTransferToEntry")
 
   @@index([branchId, date])
   @@index([sourceType, sourceId])

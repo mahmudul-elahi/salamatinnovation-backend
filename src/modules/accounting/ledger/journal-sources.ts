@@ -18,6 +18,17 @@ export const JournalSource = {
   PaymentVoid: 'PAYMENT_VOID',
   Manual: 'MANUAL',
   ManualReversal: 'MANUAL_REVERSAL',
+  Expense: 'EXPENSE',
+  /** Money paid later for a due expense without a supplier. */
+  ExpensePayment: 'EXPENSE_PAYMENT',
+  ExpensePaymentVoid: 'EXPENSE_PAYMENT_VOID',
+  OtherIncome: 'OTHER_INCOME',
+  DirectorDeposit: 'DIRECTOR_DEPOSIT',
+  DirectorWithdrawal: 'DIRECTOR_WITHDRAWAL',
+  /** The old entry of an expense, income, deposit or withdrawal that was edited or deleted. */
+  MoneyEntryReversal: 'MONEY_ENTRY_REVERSAL',
+  CashTransferOut: 'CASH_TRANSFER_OUT',
+  CashTransferIn: 'CASH_TRANSFER_IN',
 } as const;
 
 export type JournalSourceType =
@@ -31,6 +42,15 @@ export const SOURCE_LABELS: Record<string, string> = {
   PAYMENT_VOID: 'Payment voided',
   MANUAL: 'Journal entry',
   MANUAL_REVERSAL: 'Journal entry reversed',
+  EXPENSE: 'Expense',
+  EXPENSE_PAYMENT: 'Expense paid',
+  EXPENSE_PAYMENT_VOID: 'Expense payment voided',
+  OTHER_INCOME: 'Other income',
+  DIRECTOR_DEPOSIT: 'Director deposit',
+  DIRECTOR_WITHDRAWAL: 'Director withdrawal',
+  MONEY_ENTRY_REVERSAL: 'Entry changed or deleted',
+  CASH_TRANSFER_OUT: 'Cash transfer sent',
+  CASH_TRANSFER_IN: 'Cash transfer received',
 };
 
 export const sourceLabel = (type: string): string =>

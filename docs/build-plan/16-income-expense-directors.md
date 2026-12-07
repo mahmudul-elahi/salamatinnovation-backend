@@ -1,9 +1,35 @@
 # Step 16: Income, expense, investment, directors, cash transfers
 
-**Status:** ⬜ · **Depends on:** 15
+**Status:** ✅ Done (completed 2026-12-07) · **Depends on:** 15
 
 ## Goal
 Expenses and other income with categories, director (owner) deposits and withdrawals, director balances per shop with a profile PDF, and cash transfers between shops.
+
+## What exists
+- **Module** `src/modules/finance/` (`prisma/schema/finance.prisma`, migration `20261207090000_income_expense_directors`): `DirectorBranch`, `MoneyEntry` (one table for expenses `EXP-`, other income `INC-`, director deposits and withdrawals), `MoneyEntryPayment`, `MoneyEntryAttachment`, `CashTransfer`. Pure rules in `money-entry-rules.ts`.
+- **Accounts:** new system accounts `EXPENSES_PAYABLE` (`2300`) and `BRANCH_TRANSFERS` (`1500`); every category is an account under `5900` or `4900`.
+- **API:** `/api/expenses`, `/api/incomes`, `/api/deposits`, `/api/withdrawals` (with attachments), `/api/expense-categories`, `/api/income-categories` (with logo), `/api/directors`, `/api/cash-transfers`; document kinds `expenses.voucher`, `director.profile`; lookups `expense-categories`, `income-categories`, and `directors` with a `branchId` filter. The endpoint list is in the main README.
+- **Permissions:** `expenses|expense_categories|incomes|income_categories|deposits|withdrawals:read|write|delete`, `directors:read|write|delete|export`, `cash_transfers:read|write|approve|cancel|delete`. Audit entities `MoneyEntry`, `MoneyCategory`, `CashTransfer`.
+- **Seed:** `prisma/seeds/finance.seed.ts` (demo only): categories, a director linked to Gulshan, one entry of each kind plus a due bill, a draft cash transfer.
+- **Tests:** unit `test/unit/modules/finance/`, e2e `test/finance.e2e-spec.ts` (15 tests, with parallel payments and approvals).
+
+## Decisions
+These replace the design further down where they differ.
+- **Laravel `incomes` are director withdrawals and `investments` are director deposits.** They are `/api/withdrawals` and `/api/deposits`, the names the frontend uses. `/api/incomes` is real other income (⭐ new).
+- **Laravel income and investment categories were only a director and a shop.** `director_branches` (`PUT /api/directors/:id/branches`) replaces both. The link gives no sign-in access; deposits and withdrawals need it.
+- **Automatic deposits and withdrawals are not rows.** A director's lists, totals and PDF read the standing lines on their current account; `documentId` is null for automatic ones. They change only with their source document.
+- **Deposits and withdrawals need a payment method,** and not one of the director's own. A withdrawal can't be left due, so Laravel `income-payment` is dropped for them.
+- **Expenses:** with a payment method they are paid, without one due. Due with a supplier is owed on *Payables* and can also be settled by supplier payments; due without one is owed on *Expenses payable* and paid by `POST /api/expenses/:id/payments`. Due income needs a customer.
+- **Edits that change money reverse and repost, and deletes reverse, on the entry's own date** (Laravel changed the row in place), so a day's totals stay right. Refused (409) while a due entry has payments. Step 21 must refuse this for closed days.
+- **Categories** can be deleted only while never used; otherwise they are closed.
+- **A cash transfer** posts one entry in each branch through *Branch transfers*, so each branch's books balance. Payment methods default to the branch's only cash method, and are required when there are several.
+- **Directors** are created with the user account rules (invitation, no password). Deleting one is refused while their balance is not 0 or they own an active payment method. `DELETE /api/users/:id` does not check this.
+- **Not built:** a director's profile photo.
+
+## Frontend screens
+- [ ] Deposit and withdrawal forms: add a payment method.
+- [ ] Cash transfer form: add from and to payment methods (works without them only where a branch has one cash method).
+- [ ] Director create form: drop the password; link branches instead of categories.
 
 ## Laravel code to read
 - `Pos/Expense/{ExpenseController, ExpenseCategoryController}.php`: `expenses` (`date, title, expense_category_id, amount, payment_method_id, note, status paid|due, tenant_id, created_by`), `expense-payment/{expense}` (pay a due expense later, `PurchasePaymentController@expensePayment`), `expenses/{expense}/voucher`, `expense-transactions`, `Filters/Landlord/Expense/ExpenseFilter.php`
@@ -101,111 +127,111 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (54)
 
-- [ ] `POST /api/admin/landlord/advance-credit/store` (AdvanceCreditController@store)
-- [ ] `GET /api/admin/landlord/cash-transfers` (CashTransferController@index)
-- [ ] `POST /api/admin/landlord/cash-transfers` (CashTransferController@store)
-- [ ] `DELETE /api/admin/landlord/cash-transfers/{cashTransfer}` (CashTransferController@destroy)
-- [ ] `GET /api/admin/landlord/cash-transfers/{cashTransfer}` (CashTransferController@show)
-- [ ] `POST /api/admin/landlord/cash-transfers/{cashTransfer}/approve` (CashTransferController@approve)
-- [ ] `POST /api/admin/landlord/cash-transfers/{cashTransfer}/cancel` (CashTransferController@cancel)
-- [ ] `DELETE /api/admin/landlord/director-profile-pdf-cleanup/{token}` (DirectorController@pdfCleanup)
-- [ ] `GET /api/admin/landlord/director-profile-pdf-status/{token}` (DirectorController@pdfStatus)
-- [ ] `GET /api/admin/landlord/directors` (DirectorController@index)
-- [ ] `POST /api/admin/landlord/directors` (DirectorController@store)
-- [ ] `DELETE /api/admin/landlord/directors/{director}` (DirectorController@destroy)
-- [ ] `GET /api/admin/landlord/directors/{director}` (DirectorController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/directors/{director}` (DirectorController@update)
-- [ ] `GET /api/admin/landlord/directors/{director}/deposits` (DirectorController@deposit)
-- [ ] `POST /api/admin/landlord/directors/{director}/profile-pdf` (DirectorController@generatePdf)
-- [ ] `GET /api/admin/landlord/directors/{director}/shop-balances` (DirectorController@shopBalances)
-- [ ] `POST /api/admin/landlord/directors/{director}/shop-balances/{tenant}/profile-pdf` (DirectorController@generateShopPdf)
-- [ ] `GET /api/admin/landlord/directors/{director}/statistics` (DirectorController@statistics)
-- [ ] `GET /api/admin/landlord/directors/{director}/withdrawals` (DirectorController@withdrawals)
-- [ ] `GET /api/admin/pos/expense-categories` (ExpenseCategoryController@index)
-- [ ] `POST /api/admin/pos/expense-categories` (ExpenseCategoryController@store)
-- [ ] `DELETE /api/admin/pos/expense-categories/{expense_category}` (ExpenseCategoryController@destroy)
-- [ ] `GET /api/admin/pos/expense-categories/{expense_category}` (ExpenseCategoryController@show)
-- [ ] `PUT|PATCH /api/admin/pos/expense-categories/{expense_category}` (ExpenseCategoryController@update)
-- [ ] `POST /api/admin/pos/expense-payment/{expense}` (PurchasePaymentController@expensePayment)
-- [ ] `GET /api/admin/pos/expense-transactions` (TransactionController@expenseTransaction)
-- [ ] `GET /api/admin/pos/expenses` (ExpenseController@index)
-- [ ] `POST /api/admin/pos/expenses` (ExpenseController@store)
-- [ ] `DELETE /api/admin/pos/expenses/{expense}` (ExpenseController@destroy)
-- [ ] `GET /api/admin/pos/expenses/{expense}` (ExpenseController@show)
-- [ ] `PUT|PATCH /api/admin/pos/expenses/{expense}` (ExpenseController@update)
-- [ ] `GET /api/admin/pos/expenses/{expense}/voucher` (ExpenseController@voucherData)
-- [ ] `GET /api/admin/pos/income-categories` (IncomeCategoryController@index)
-- [ ] `POST /api/admin/pos/income-categories` (IncomeCategoryController@store)
-- [ ] `DELETE /api/admin/pos/income-categories/{income_category}` (IncomeCategoryController@destroy)
-- [ ] `GET /api/admin/pos/income-categories/{income_category}` (IncomeCategoryController@show)
-- [ ] `PUT|PATCH /api/admin/pos/income-categories/{income_category}` (IncomeCategoryController@update)
-- [ ] `POST /api/admin/pos/income-payment/{income}` (PurchasePaymentController@incomePayment)
-- [ ] `GET /api/admin/pos/incomes` (IncomeController@index)
-- [ ] `POST /api/admin/pos/incomes` (IncomeController@store)
-- [ ] `DELETE /api/admin/pos/incomes/{income}` (IncomeController@destroy)
-- [ ] `GET /api/admin/pos/incomes/{income}` (IncomeController@show)
-- [ ] `PUT|PATCH /api/admin/pos/incomes/{income}` (IncomeController@update)
-- [ ] `GET /api/admin/pos/investment-categories` (InvestmentCategoryController@index)
-- [ ] `POST /api/admin/pos/investment-categories` (InvestmentCategoryController@store)
-- [ ] `DELETE /api/admin/pos/investment-categories/{investment_category}` (InvestmentCategoryController@destroy)
-- [ ] `GET /api/admin/pos/investment-categories/{investment_category}` (InvestmentCategoryController@show)
-- [ ] `PUT|PATCH /api/admin/pos/investment-categories/{investment_category}` (InvestmentCategoryController@update)
-- [ ] `GET /api/admin/pos/investments` (InvestmentController@index)
-- [ ] `POST /api/admin/pos/investments` (InvestmentController@store)
-- [ ] `DELETE /api/admin/pos/investments/{investment}` (InvestmentController@destroy)
-- [ ] `GET /api/admin/pos/investments/{investment}` (InvestmentController@show)
-- [ ] `PUT|PATCH /api/admin/pos/investments/{investment}` (InvestmentController@update)
+- [x] `POST /api/admin/landlord/advance-credit/store` (AdvanceCreditController@store) → covered by `POST /api/advances` (step 15)
+- [x] `GET /api/admin/landlord/cash-transfers` (CashTransferController@index)
+- [x] `POST /api/admin/landlord/cash-transfers` (CashTransferController@store)
+- [x] `DELETE /api/admin/landlord/cash-transfers/{cashTransfer}` (CashTransferController@destroy)
+- [x] `GET /api/admin/landlord/cash-transfers/{cashTransfer}` (CashTransferController@show)
+- [x] `POST /api/admin/landlord/cash-transfers/{cashTransfer}/approve` (CashTransferController@approve)
+- [x] `POST /api/admin/landlord/cash-transfers/{cashTransfer}/cancel` (CashTransferController@cancel)
+- [x] `DELETE /api/admin/landlord/director-profile-pdf-cleanup/{token}` (DirectorController@pdfCleanup) → replaced by document jobs (step 09)
+- [x] `GET /api/admin/landlord/director-profile-pdf-status/{token}` (DirectorController@pdfStatus) → replaced by document jobs (step 09)
+- [x] `GET /api/admin/landlord/directors` (DirectorController@index)
+- [x] `POST /api/admin/landlord/directors` (DirectorController@store)
+- [x] `DELETE /api/admin/landlord/directors/{director}` (DirectorController@destroy)
+- [x] `GET /api/admin/landlord/directors/{director}` (DirectorController@show)
+- [x] `PUT|PATCH /api/admin/landlord/directors/{director}` (DirectorController@update)
+- [x] `GET /api/admin/landlord/directors/{director}/deposits` (DirectorController@deposit)
+- [x] `POST /api/admin/landlord/directors/{director}/profile-pdf` (DirectorController@generatePdf) → replaced by document `director.profile`
+- [x] `GET /api/admin/landlord/directors/{director}/shop-balances` (DirectorController@shopBalances) → `GET /api/directors/:id/branch-balances`
+- [x] `POST /api/admin/landlord/directors/{director}/shop-balances/{tenant}/profile-pdf` (DirectorController@generateShopPdf) → replaced by document `director.profile`
+- [x] `GET /api/admin/landlord/directors/{director}/statistics` (DirectorController@statistics)
+- [x] `GET /api/admin/landlord/directors/{director}/withdrawals` (DirectorController@withdrawals)
+- [x] `GET /api/admin/pos/expense-categories` (ExpenseCategoryController@index)
+- [x] `POST /api/admin/pos/expense-categories` (ExpenseCategoryController@store)
+- [x] `DELETE /api/admin/pos/expense-categories/{expense_category}` (ExpenseCategoryController@destroy)
+- [x] `GET /api/admin/pos/expense-categories/{expense_category}` (ExpenseCategoryController@show)
+- [x] `PUT|PATCH /api/admin/pos/expense-categories/{expense_category}` (ExpenseCategoryController@update)
+- [x] `POST /api/admin/pos/expense-payment/{expense}` (PurchasePaymentController@expensePayment)
+- [x] `GET /api/admin/pos/expense-transactions` (TransactionController@expenseTransaction)
+- [x] `GET /api/admin/pos/expenses` (ExpenseController@index)
+- [x] `POST /api/admin/pos/expenses` (ExpenseController@store)
+- [x] `DELETE /api/admin/pos/expenses/{expense}` (ExpenseController@destroy)
+- [x] `GET /api/admin/pos/expenses/{expense}` (ExpenseController@show)
+- [x] `PUT|PATCH /api/admin/pos/expenses/{expense}` (ExpenseController@update)
+- [x] `GET /api/admin/pos/expenses/{expense}/voucher` (ExpenseController@voucherData)
+- [x] `GET /api/admin/pos/income-categories` (IncomeCategoryController@index) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `POST /api/admin/pos/income-categories` (IncomeCategoryController@store) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `DELETE /api/admin/pos/income-categories/{income_category}` (IncomeCategoryController@destroy) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `GET /api/admin/pos/income-categories/{income_category}` (IncomeCategoryController@show) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `PUT|PATCH /api/admin/pos/income-categories/{income_category}` (IncomeCategoryController@update) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `POST /api/admin/pos/income-payment/{income}` (PurchasePaymentController@incomePayment) → dropped: a withdrawal is paid when recorded
+- [x] `GET /api/admin/pos/incomes` (IncomeController@index) → `/api/withdrawals`
+- [x] `POST /api/admin/pos/incomes` (IncomeController@store) → `/api/withdrawals`
+- [x] `DELETE /api/admin/pos/incomes/{income}` (IncomeController@destroy) → `/api/withdrawals`
+- [x] `GET /api/admin/pos/incomes/{income}` (IncomeController@show) → `/api/withdrawals`
+- [x] `PUT|PATCH /api/admin/pos/incomes/{income}` (IncomeController@update) → `/api/withdrawals`
+- [x] `GET /api/admin/pos/investment-categories` (InvestmentCategoryController@index) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `POST /api/admin/pos/investment-categories` (InvestmentCategoryController@store) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `DELETE /api/admin/pos/investment-categories/{investment_category}` (InvestmentCategoryController@destroy) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `GET /api/admin/pos/investment-categories/{investment_category}` (InvestmentCategoryController@show) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `PUT|PATCH /api/admin/pos/investment-categories/{investment_category}` (InvestmentCategoryController@update) → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `GET /api/admin/pos/investments` (InvestmentController@index) → `/api/deposits`
+- [x] `POST /api/admin/pos/investments` (InvestmentController@store) → `/api/deposits`
+- [x] `DELETE /api/admin/pos/investments/{investment}` (InvestmentController@destroy) → `/api/deposits`
+- [x] `GET /api/admin/pos/investments/{investment}` (InvestmentController@show) → `/api/deposits`
+- [x] `PUT|PATCH /api/admin/pos/investments/{investment}` (InvestmentController@update) → `/api/deposits`
 
 ### Tables (8)
 
-- [ ] `advance_credits`: Tenant/Balance/AdvanceCredit
-- [ ] `cash_transfers`: Pos/CashTransfer/CashTransfer
-- [ ] `expense_categories`: Pos/Expense/ExpenseCategory
-- [ ] `expenses`: Pos/Expense/Expense
-- [ ] `income_categories`: Pos/Income/IncomeCategory
-- [ ] `incomes`: Pos/Income/Income
-- [ ] `investment_categories`: Pos/Investment/InvestmentCategory
-- [ ] `investments`: Pos/Investment/Investment
+- [x] `advance_credits`: Tenant/Balance/AdvanceCredit → covered by `POST /api/advances` (step 15)
+- [x] `cash_transfers`: Pos/CashTransfer/CashTransfer
+- [x] `expense_categories`: Pos/Expense/ExpenseCategory → accounts under `5900`
+- [x] `expenses`: Pos/Expense/Expense → `money_entries`
+- [x] `income_categories`: Pos/Income/IncomeCategory → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `incomes`: Pos/Income/Income → withdrawals in `money_entries`
+- [x] `investment_categories`: Pos/Investment/InvestmentCategory → replaced by `director_branches` (`PUT /api/directors/:id/branches`)
+- [x] `investments`: Pos/Investment/Investment → deposits in `money_entries`
 
 ### Permissions (36)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `approve_cash_transfers` → `cash_transfers:approve`
-- [ ] `cancel_cash_transfers` → `cash_transfers:cancel`
-- [ ] `create_cash_transfers` → `cash_transfers:write`
-- [ ] `create_directors` → `directors:write`
-- [ ] `create_expense_categories` → `expense_categories:write`
-- [ ] `create_expenses` → `expenses:write`
-- [ ] `create_income_categories` → `income_categories:write`
-- [ ] `create_income_payment` → `incomes:write`
-- [ ] `create_incomes` → `incomes:write`
-- [ ] `create_investment_categories` → `investment_categories:write`
-- [ ] `create_investments` → `investments:write`
-- [ ] `delete_cash_transfers` → `cash_transfers:delete`
-- [ ] `delete_expense_categories` → `expense_categories:delete`
-- [ ] `delete_expenses` → `expenses:delete`
-- [ ] `delete_income_categories` → `income_categories:delete`
-- [ ] `delete_incomes` → `incomes:delete`
-- [ ] `delete_investment_categories` → `investment_categories:delete`
-- [ ] `delete_investments` → `investments:delete`
-- [ ] `generate_director_profile_pdf` → `directors:export`
-- [ ] `generate_director_shop_profile_pdf` → `directors:export`
-- [ ] `update_directors` → `directors:write`
-- [ ] `update_expense_categories` → `expense_categories:write`
-- [ ] `update_expenses` → `expenses:write`
-- [ ] `update_income_categories` → `income_categories:write`
-- [ ] `update_incomes` → `incomes:write`
-- [ ] `update_investment_categories` → `investment_categories:write`
-- [ ] `update_investments` → `investments:write`
-- [ ] `view_cash_transfers` → `cash_transfers:read`
-- [ ] `view_directors` → `directors:read`
-- [ ] `view_expense_categories` → `expense_categories:read`
-- [ ] `view_expense_voucher` → `expenses:read`
-- [ ] `view_expenses` → `expenses:read`
-- [ ] `view_income_categories` → `income_categories:read`
-- [ ] `view_incomes` → `incomes:read`
-- [ ] `view_investment_categories` → `investment_categories:read`
-- [ ] `view_investments` → `investments:read`
+- [x] `approve_cash_transfers` → `cash_transfers:approve`
+- [x] `cancel_cash_transfers` → `cash_transfers:cancel`
+- [x] `create_cash_transfers` → `cash_transfers:write`
+- [x] `create_directors` → `directors:write`
+- [x] `create_expense_categories` → `expense_categories:write`
+- [x] `create_expenses` → `expenses:write`
+- [x] `create_income_categories` → `income_categories:write` → replaced by `directors:write` and `PUT /api/directors/:id/branches`
+- [x] `create_income_payment` → `incomes:write` → dropped: a withdrawal is paid when recorded
+- [x] `create_incomes` → `incomes:write` → `withdrawals:write`
+- [x] `create_investment_categories` → `investment_categories:write` → replaced by `directors:write` and `PUT /api/directors/:id/branches`
+- [x] `create_investments` → `investments:write` → `deposits:write`
+- [x] `delete_cash_transfers` → `cash_transfers:delete`
+- [x] `delete_expense_categories` → `expense_categories:delete`
+- [x] `delete_expenses` → `expenses:delete`
+- [x] `delete_income_categories` → `income_categories:delete` → replaced by `directors:write` and `PUT /api/directors/:id/branches`
+- [x] `delete_incomes` → `incomes:delete` → `withdrawals:delete`
+- [x] `delete_investment_categories` → `investment_categories:delete` → replaced by `directors:write` and `PUT /api/directors/:id/branches`
+- [x] `delete_investments` → `investments:delete` → `deposits:delete`
+- [x] `generate_director_profile_pdf` → `directors:export`
+- [x] `generate_director_shop_profile_pdf` → `directors:export`
+- [x] `update_directors` → `directors:write`
+- [x] `update_expense_categories` → `expense_categories:write`
+- [x] `update_expenses` → `expenses:write`
+- [x] `update_income_categories` → `income_categories:write` → replaced by `directors:write` and `PUT /api/directors/:id/branches`
+- [x] `update_incomes` → `incomes:write` → `withdrawals:write`
+- [x] `update_investment_categories` → `investment_categories:write` → replaced by `directors:write` and `PUT /api/directors/:id/branches`
+- [x] `update_investments` → `investments:write` → `deposits:write`
+- [x] `view_cash_transfers` → `cash_transfers:read`
+- [x] `view_directors` → `directors:read`
+- [x] `view_expense_categories` → `expense_categories:read`
+- [x] `view_expense_voucher` → `expenses:read`
+- [x] `view_expenses` → `expenses:read`
+- [x] `view_income_categories` → `income_categories:read` → replaced by `directors:read`
+- [x] `view_incomes` → `incomes:read` → `withdrawals:read`
+- [x] `view_investment_categories` → `investment_categories:read` → replaced by `directors:read`
+- [x] `view_investments` → `investments:read` → `deposits:read`
 
 </details>

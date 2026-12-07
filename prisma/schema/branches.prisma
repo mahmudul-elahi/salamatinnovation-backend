@@ -38,6 +38,10 @@ model Branch {
   stockAdjustments StockAdjustment[]
   journalEntries   JournalEntry[]
   payments         Payment[]
+  directors        DirectorBranch[]
+  moneyEntries     MoneyEntry[]
+  cashTransfersOut CashTransfer[]    @relation("CashTransferFrom")
+  cashTransfersIn  CashTransfer[]    @relation("CashTransferTo")
 
   @@index([isActive])
   @@index([type, isActive])

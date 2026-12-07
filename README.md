@@ -99,6 +99,7 @@ src/
     product-content/      specifications (and scraping them), SEO and long descriptions, gallery, care plans, gifts, barcode labels
     inventory/            stock per branch and variant (ledger with weighted average cost), serial/IMEI units and their history, transfers, adjustments, serial labels
     accounting/           double-entry journal (PostingService), chart of accounts, payments and advances, vouchers, contact ledgers, receivables/payables, transactions, manual entries
+    finance/              expenses, other income and their categories, director deposits and withdrawals, directors, cash transfers
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -360,7 +361,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `POST /api/journal`, `POST /api/journal/:id/reverse` | `accounting:write` |
 
 - **The journal** (`src/modules/accounting/ledger/`): every money event is one `JournalEntry` (`JV-000123`) whose `JournalLine`s balance (a CHECK constraint keeps each line one-sided and positive). `PostingService` is the only writer: other modules call `post()` / `reverse()` inside their own transaction and never write lines themselves. Lines carry the entry's branch and date, the contact on the four contact accounts, and the payment method the money went through.
-- **Chart of accounts:** system accounts made on start-up (`1100` payment methods group, `1200` receivables, `1300` supplier advances, `1400` inventory, `2100` payables, `2200` customer advances, `3100` directors group, `3900` opening balances, `4100` sales, `4200` sales returns, `4900` other income group, `5100` cost of goods sold, `5900` expenses group); every payment method gets `1100-000n`, every director (when first needed) `3100-000n`. Groups take no postings.
+- **Chart of accounts:** system accounts made on start-up (`1100` payment methods group, `1200` receivables, `1300` supplier advances, `1400` inventory, `1500` branch transfers, `2100` payables, `2200` customer advances, `2300` expenses payable, `3100` directors group, `3900` opening balances, `4100` sales, `4200` sales returns, `4900` other income group, `5100` cost of goods sold, `5900` expenses group); every payment method gets `1100-000n`, every director (when first needed) `3100-000n`. Groups take no postings.
 - **Balances** come only from lines. A contact's balance (above 0 they owe us) is their lines on receivables, customer advances, payables and supplier advances; ledgers net each entry, so a payment that also used an advance is one row. Laravel's `ledger:reconcile` repair has nothing to repair.
 - **Payments** (Laravel customers-payment, supplier-payment-send): the contact's unused advance in the branch and the new money pay due documents oldest first (date, then number), or the `allocations` sent, the advance first; what is left of the new money becomes an advance. Numbers keep Laravel's series: `CLT-` / `SLT-`, and `ADV-` / `SADV-` when none of the new money paid a document. Money into or out of a director's own payment method posts to the director's current account instead of the method's.
 - **Advances** recorded directly (Laravel advance-credit/store) stay advances until the next payment uses them. Without a payment method no money moves (an advance brought in from before) and the other side is *Opening balances*.
@@ -370,6 +371,29 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Manual entries:** opening dues and balances, corrections, bank charges. Receivables, payables and the advance accounts need the contact; others refuse one. Reversing posts the mirror entry, once; entries from payments are undone by voiding the payment.
 - **Lookups:** `ledger-contacts` (`role=customer|supplier&branchId=`), with balance, receivable, payable and unused advances for users who may see ledgers or take payments.
 - **Events:** `accounting.payment.posted`, `accounting.payment.voided`.
+
+## Finance: expenses, income, directors, cash transfers
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/expenses`, `/api/incomes` CRUD `{ categoryId, title, amount, paymentMethodId?, contactId?, date?, note? }` (POST needs an Idempotency-Key) | `expenses:*`, `incomes:*` |
+| `POST /api/expenses/:id/payments`, `POST /api/incomes/:id/payments` (Idempotency-Key required) | read, and `payments:send` / `payments:receive` |
+| `POST /api/expenses/:id/payments/:paymentId/void` | `expenses:read`, `payments:void` |
+| `GET /api/expenses/transactions`, `GET /api/expenses/:id/voucher` (PDF) | `expenses:read` |
+| `/api/deposits`, `/api/withdrawals` CRUD `{ directorId, title, amount, paymentMethodId, date?, note? }` (POST needs an Idempotency-Key) | `deposits:*`, `withdrawals:*` |
+| `POST`, `DELETE` `/:id/attachments` on all four | the resource's `write` |
+| `/api/expense-categories`, `/api/income-categories` CRUD, `PUT`, `DELETE` `/:id/logo` | `expense_categories:*`, `income_categories:*` |
+| `/api/directors` CRUD, `PUT /api/directors/:id/branches` | `directors:*` |
+| `GET /api/directors/:id/{statistics,branch-balances,deposits,withdrawals}` | `directors:read` |
+| document `director.profile` `{ directorId, branchId? }` | `directors:export` |
+| `/api/cash-transfers` list, create, get, delete, `POST /:id/approve`, `POST /:id/cancel` | `cash_transfers:*` |
+
+- **Entries** (`src/modules/finance/`): one table, `money_entries`, posted through `PostingService`. Changing the money or deleting reverses the journal entry on the entry's own date; the row is soft deleted.
+- **Paid or due:** an expense or income without a payment method is due. Due with a contact is on their ledger, and ordinary payments can settle it; a due expense without one is on *Expenses payable* and paid through its own route. Due income needs a customer. An entry with payments can't change its money or be deleted until they are voided.
+- **Categories** are accounts under `5900` (expenses) and `4900` (other income).
+- **Directors** are users of kind `DIRECTOR`, linked to branches for deposits and withdrawals; the link gives no access. Their balance is their current account: deposits less withdrawals, including the automatic ones from payment methods they own (an expense paid from a director's bKash is a deposit, a customer paying into it a withdrawal).
+- **Cash transfers** post nothing until approved, then one entry in each branch through *Branch transfers*.
+- **Lookups:** `expense-categories`, `income-categories`, `directors` (`branchId=`).
 
 ## Documents: PDF, Excel, barcodes
 

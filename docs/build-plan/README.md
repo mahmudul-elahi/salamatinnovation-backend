@@ -45,7 +45,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 13 | [Product content: specs, SEO, care, gifts, barcodes](13-product-content.md) | ✅ Done (completed 2026-12-05) | 12, 09 |
 | 14 | [Inventory and serials/IMEI](14-inventory-serials.md) | ✅ Done (completed 2026-12-05) | 12 |
 | 15 | [Accounting core: ledger, transactions, payments](15-accounting-core.md) | ✅ Done (completed 2026-12-06) | 07, 11 |
-| 16 | [Income, expense, investment, directors, cash transfers](16-income-expense-directors.md) | ⬜ | 15 |
+| 16 | [Income, expense, investment, directors, cash transfers](16-income-expense-directors.md) | ✅ Done (completed 2026-12-07) | 15 |
 | 17 | [Purchases and purchase returns](17-purchases.md) | ⬜ | 14, 15 |
 | 18 | [Sales checkout (POS)](18-sales-checkout.md) | ⬜ | 17, 16 |
 | 19 | [Sale returns, exchanges, warranty, product verification](19-returns-warranty.md) | ⬜ | 18 |

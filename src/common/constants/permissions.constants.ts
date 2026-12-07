@@ -444,6 +444,145 @@ export const PERMISSIONS = [
     description: 'Post and reverse manual journal entries',
   },
   {
+    name: 'expenses:read',
+    module: 'finance',
+    description: 'View expenses and their payments, and print vouchers',
+  },
+  {
+    name: 'expenses:write',
+    module: 'finance',
+    description:
+      'Record and edit expenses (paying a due one later needs payments:send)',
+  },
+  {
+    name: 'expenses:delete',
+    module: 'finance',
+    description: 'Delete expenses: their money is put back',
+  },
+  {
+    name: 'expense_categories:read',
+    module: 'finance',
+    description: 'View expense categories',
+  },
+  {
+    name: 'expense_categories:write',
+    module: 'finance',
+    description: 'Add, edit and close expense categories',
+  },
+  {
+    name: 'expense_categories:delete',
+    module: 'finance',
+    description: 'Delete expense categories nothing was booked to',
+  },
+  {
+    name: 'incomes:read',
+    module: 'finance',
+    description: 'View income other than sales',
+  },
+  {
+    name: 'incomes:write',
+    module: 'finance',
+    description:
+      'Record and edit income other than sales (collecting a due one later needs payments:receive)',
+  },
+  {
+    name: 'incomes:delete',
+    module: 'finance',
+    description: 'Delete income other than sales',
+  },
+  {
+    name: 'income_categories:read',
+    module: 'finance',
+    description: 'View income categories',
+  },
+  {
+    name: 'income_categories:write',
+    module: 'finance',
+    description: 'Add, edit and close income categories',
+  },
+  {
+    name: 'income_categories:delete',
+    module: 'finance',
+    description: 'Delete income categories nothing was booked to',
+  },
+  {
+    name: 'deposits:read',
+    module: 'finance',
+    description: 'View money directors put into the business',
+  },
+  {
+    name: 'deposits:write',
+    module: 'finance',
+    description: 'Record and edit director deposits',
+  },
+  {
+    name: 'deposits:delete',
+    module: 'finance',
+    description: 'Delete director deposits',
+  },
+  {
+    name: 'withdrawals:read',
+    module: 'finance',
+    description: 'View money directors took out of the business',
+  },
+  {
+    name: 'withdrawals:write',
+    module: 'finance',
+    description: 'Record and edit director withdrawals',
+  },
+  {
+    name: 'withdrawals:delete',
+    module: 'finance',
+    description: 'Delete director withdrawals',
+  },
+  {
+    name: 'directors:read',
+    module: 'finance',
+    description:
+      'View directors and their deposits, withdrawals and balances in your branches',
+  },
+  {
+    name: 'directors:write',
+    module: 'finance',
+    description:
+      'Add and edit directors, and choose the branches they invest in',
+  },
+  {
+    name: 'directors:delete',
+    module: 'finance',
+    description: 'Delete directors whose balance is 0',
+  },
+  {
+    name: 'directors:export',
+    module: 'finance',
+    description: 'Download director profiles as PDF',
+  },
+  {
+    name: 'cash_transfers:read',
+    module: 'finance',
+    description: 'View cash transfers from or to your branches',
+  },
+  {
+    name: 'cash_transfers:write',
+    module: 'finance',
+    description: 'Draft cash transfers to other branches',
+  },
+  {
+    name: 'cash_transfers:approve',
+    module: 'finance',
+    description: 'Approve cash transfers: the money moves between the branches',
+  },
+  {
+    name: 'cash_transfers:cancel',
+    module: 'finance',
+    description: 'Cancel draft cash transfers',
+  },
+  {
+    name: 'cash_transfers:delete',
+    module: 'finance',
+    description: 'Delete draft cash transfers',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

@@ -163,6 +163,8 @@ enum DocumentType {
   PARTNER
   /// Journal entries (JV-000123).
   JOURNAL_ENTRY
+  /// Income other than sales (INC-000123).
+  OTHER_INCOME
 }
 
 /// What a file is for; decides its checks, size limit, copies and who sees it.
@@ -179,6 +181,8 @@ enum FilePurpose {
   PARTY_IMAGE
   /// A contact's or partner's document (price list, trade licence, NID); private.
   PARTY_DOCUMENT
+  /// A bill or receipt on an expense, income, deposit or withdrawal; private.
+  MONEY_ATTACHMENT
 }
 
 /// What kind of content a file holds (media library filter).
@@ -413,6 +417,21 @@ enum SystemAccount {
   COST_OF_GOODS_SOLD
   /// Group of the expense categories (step 16).
   EXPENSES
+  /// Due expenses that have no supplier.
+  EXPENSES_PAYABLE
+  /// Money on its way between branches; 0 over all branches.
+  BRANCH_TRANSFERS
+}
+
+/// What a money entry records (step 16).
+enum MoneyEntryKind {
+  EXPENSE
+  /// Income other than sales.
+  INCOME
+  /// A director puts money into the business.
+  DIRECTOR_DEPOSIT
+  /// A director takes money out.
+  DIRECTOR_WITHDRAWAL
 }
 
 /// Whether a payment settled dues or only gave an advance.

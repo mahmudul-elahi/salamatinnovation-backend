@@ -52,6 +52,9 @@ Every report and statement screen of the Laravel app, with the same filters and 
 - The money columns of Laravel `purchase-stocks` (deposits, expenses, profit) belong here; `GET /api/stock` and `/stock/summary` give counts, cost value and MRP value.
 - Costs: `stock_movements.value` is the change of stock value (sum = `stock_levels.value`); the cost of goods sold is what `InventoryLedger.post()` returns per line, to be stored on sale lines in step 18.
 
+### From step 16 (finance)
+- Expense and income reports: `money_entries` where `deletedAt` is null, or the category accounts under `5900` / `4900`. *Branch transfers* (`1500`) is 0 across all branches together.
+
 ## Tests
 - Unit: each report's query on a small fixture set, with expected totals.
 - Parity: for one real migrated month (step 30), sales, purchases, stock, expense, deposit and withdrawal reports match Laravel's totals per shop.

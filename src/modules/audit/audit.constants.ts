@@ -53,6 +53,12 @@ export const AuditEntity = {
   Payment: 'Payment',
   /** A manual journal entry or its reversal; label = its number, "JV-000012". */
   JournalEntry: 'JournalEntry',
+  /** An expense, other income, deposit or withdrawal; label = its number, "EXP-000012". */
+  MoneyEntry: 'MoneyEntry',
+  /** An expense or income category; label = its name. */
+  MoneyCategory: 'MoneyCategory',
+  /** Money sent between branches; label = its number, "CT-000056". */
+  CashTransfer: 'CashTransfer',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

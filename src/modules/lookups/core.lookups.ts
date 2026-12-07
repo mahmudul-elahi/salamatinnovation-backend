@@ -81,7 +81,9 @@ export class CoreLookups implements OnModuleInit {
       },
       {
         kind: 'directors',
-        description: 'Directors (owners, investors) with an active account',
+        description:
+          'Directors (owners, investors) with an active account; branchId: those whose deposits and withdrawals are recorded there (Laravel category-directors)',
+        filters: { branchId: 'Branch ID' },
         find: (request) => this.directors(request),
       },
     );
@@ -195,12 +197,17 @@ export class CoreLookups implements OnModuleInit {
     search,
     limit,
     ids,
+    filters: { branchId },
   }: LookupRequest): Promise<LookupItem[]> {
+    if (branchId && !isUUID(branchId)) {
+      throw new BadRequestException('branchId must be a UUID.');
+    }
     const rows = await this.prisma.user.findMany({
       where: {
         kind: UserKind.DIRECTOR,
         deletedAt: null,
         isActive: true,
+        ...(branchId && { directorBranches: { some: { branchId } } }),
         ...(ids ? { id: { in: ids } } : search && { name: contains(search) }),
       },
       select: { id: true, name: true, title: true },

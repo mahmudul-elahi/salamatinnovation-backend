@@ -35,6 +35,11 @@ import { PaymentsService } from './services/payments.service.js';
     PaymentVoucherDocument,
     ContactLedgerDocument,
   ],
-  exports: [PostingService, SettlementRegistry, PaymentsService],
+  exports: [
+    PostingService,
+    SettlementRegistry,
+    PaymentsService,
+    AccountingSupport,
+  ],
 })
 export class AccountingModule {}

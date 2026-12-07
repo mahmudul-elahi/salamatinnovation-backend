@@ -40,6 +40,9 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 | `GET /api/closing/statements` | `closing:read` | `closing-statements` |
 | `GET /api/contacts/balances` | `ledgers:read` | `balance-sheets` |
 
+### From step 16 (finance)
+- Editing or deleting an expense, income, deposit or withdrawal reverses on **the entry's own date**. Once days can be closed, refuse both for a closed day (`MoneyEntriesService`), and refuse new entries and cash transfers dated on one.
+
 ## Tests
 - Unit: Laravel's profit formula on fixtures; coupon allocation across lines (copy `ProfitLossSummaryService::allocateCoupon` cases, rounding included).
 - E2e: daily closing opening + rows = closing; dashboard totals equal the reports for the same range.

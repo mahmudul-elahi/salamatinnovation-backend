@@ -43,6 +43,13 @@ export const SYSTEM_ACCOUNTS: SystemAccountDefinition[] = [
     isGroup: false,
   },
   {
+    key: SystemAccount.BRANCH_TRANSFERS,
+    code: '1500',
+    name: 'Transfers between branches',
+    type: AccountType.ASSET,
+    isGroup: false,
+  },
+  {
     key: SystemAccount.PAYABLES,
     code: '2100',
     name: 'Accounts payable',
@@ -53,6 +60,13 @@ export const SYSTEM_ACCOUNTS: SystemAccountDefinition[] = [
     key: SystemAccount.CUSTOMER_ADVANCES,
     code: '2200',
     name: 'Customer advances',
+    type: AccountType.LIABILITY,
+    isGroup: false,
+  },
+  {
+    key: SystemAccount.EXPENSES_PAYABLE,
+    code: '2300',
+    name: 'Expenses payable',
     type: AccountType.LIABILITY,
     isGroup: false,
   },
@@ -146,6 +160,27 @@ export async function systemAccountId(
 }
 
 /**
+ * The next free code under a system group ("5900-0004"). The group row
+ * stays locked until the transaction ends, so codes are never given twice
+ * and checks made after this call (a category's name) hold.
+ */
+export async function nextChild(
+  db: Db,
+  group: SystemAccount,
+): Promise<{ parentId: string; code: string }> {
+  const parentId = await systemAccountId(db, group);
+  const [parent] = await db.$queryRaw<{ code: string }[]>`
+    SELECT code FROM accounts WHERE id = ${parentId} FOR UPDATE`;
+  const [{ last }] = await db.$queryRaw<{ last: number }[]>`
+    SELECT COALESCE(MAX(split_part(code, '-', 2)::int), 0)::int AS last
+    FROM accounts WHERE "parentId" = ${parentId}`;
+  return {
+    parentId,
+    code: `${parent.code}-${String(last + 1).padStart(4, '0')}`,
+  };
+}
+
+/**
  * A child of a system group, made the first time it is needed: the group
  * row is locked while the next code ("1100-0003") is picked, so two
  * requests never make the same account or code.
@@ -161,18 +196,12 @@ async function ensureChild(
     select: { id: true },
   });
   if (found) return found.id;
-  const parentId = await systemAccountId(db, group);
-  const [parent] = await db.$queryRaw<{ code: string }[]>`
-    SELECT code FROM accounts WHERE id = ${parentId} FOR UPDATE`;
+  const { parentId, code } = await nextChild(db, group);
   const again = await db.account.findUnique({
     where: find,
     select: { id: true },
   });
   if (again) return again.id;
-  const [{ last }] = await db.$queryRaw<{ last: number }[]>`
-    SELECT COALESCE(MAX(split_part(code, '-', 2)::int), 0)::int AS last
-    FROM accounts WHERE "parentId" = ${parentId}`;
-  const code = `${parent.code}-${String(last + 1).padStart(4, '0')}`;
   const created = await db.account.create({
     data: make(code, parentId),
     select: { id: true },

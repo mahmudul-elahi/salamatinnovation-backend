@@ -78,6 +78,18 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'parties/documents',
     download: true,
   },
+  MONEY_ATTACHMENT: {
+    // Bills, receipts and slips of expenses, income, deposits, withdrawals.
+    maxBytes: {
+      IMAGE: 20 * MB,
+      PDF: 20 * MB,
+      DOCUMENT: 20 * MB,
+      SPREADSHEET: 20 * MB,
+    },
+    isPublic: false,
+    folder: 'finance/attachments',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */

@@ -1,0 +1,144 @@
+// Expenses, other income, director deposits and withdrawals, and cash
+// transfers between branches (step 16). Every one posts to the journal
+// (accounting.prisma); these tables hold the documents people see. Expense
+// and income categories are accounts under the EXPENSES and OTHER_INCOME
+// groups; a director's balance is their current account.
+
+/// A director linked to a branch: deposits and withdrawals can be recorded
+/// there (Laravel income_categories and investment_categories, which were a
+/// director and a shop). Gives no sign-in access; that is UserBranch.
+model DirectorBranch {
+  directorId String
+  director   User     @relation("DirectorBranches", fields: [directorId], references: [id], onDelete: Cascade)
+  branchId   String
+  branch     Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([directorId, branchId])
+  @@index([branchId])
+  @@map("director_branches")
+}
+
+/// An expense (EXP-), other income (INC-), director deposit (INV-) or
+/// director withdrawal (WTH-).
+model MoneyEntry {
+  id              String                 @id @default(uuid())
+  number          String                 @unique @db.VarChar(30)
+  numberValue     Int
+  kind            MoneyEntryKind
+  branchId        String
+  branch          Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  /// The expense or income category, or the director's current account.
+  accountId       String
+  account         Account                @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  /// Deposits and withdrawals only.
+  directorId      String?
+  director        User?                  @relation("MoneyEntryDirector", fields: [directorId], references: [id], onDelete: Restrict)
+  /// Expenses and income: the supplier to pay or the customer who owes it.
+  contactId       String?
+  contact         Contact?               @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  title           String                 @db.VarChar(191)
+  date            DateTime               @db.Date
+  amount          Decimal                @db.Decimal(15, 4)
+  paidAmount      Decimal                @default(0) @db.Decimal(15, 4)
+  paymentStatus   DocPaymentStatus
+  /// How it was paid when recorded; null when it was left due.
+  paymentMethodId String?
+  paymentMethod   PaymentMethod?         @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  note            String?                @db.VarChar(1000)
+  /// Its entry now (an edit reverses the old one and posts another).
+  journalEntryId  String                 @unique
+  journalEntry    JournalEntry           @relation("MoneyEntryEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  payments        MoneyEntryPayment[]
+  attachments     MoneyEntryAttachment[]
+  createdById     String?
+  createdBy       User?                  @relation("MoneyEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Deleted: its entry is reversed and lists leave it out.
+  deletedAt       DateTime?
+  deletedById     String?
+  deletedBy       User?                  @relation("MoneyEntryDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([kind, branchId, date])
+  @@index([accountId, date])
+  @@index([directorId, date])
+  @@index([contactId, branchId, paymentStatus])
+  @@index([paymentMethodId])
+  @@map("money_entries")
+}
+
+/// Money paid later for a due expense that has no supplier. One with a
+/// supplier is paid by a Payment (payment_allocations).
+model MoneyEntryPayment {
+  id              String        @id @default(uuid())
+  moneyEntryId    String
+  moneyEntry      MoneyEntry    @relation(fields: [moneyEntryId], references: [id], onDelete: Cascade)
+  date            DateTime      @db.Date
+  amount          Decimal       @db.Decimal(15, 4)
+  paymentMethodId String
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  note            String?       @db.VarChar(1000)
+  status          PaymentStatus @default(POSTED)
+  journalEntryId  String        @unique
+  journalEntry    JournalEntry  @relation("MoneyEntryPaymentEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  createdById     String?
+  createdBy       User?         @relation("MoneyEntryPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([moneyEntryId])
+  @@index([paymentMethodId])
+  @@map("money_entry_payments")
+}
+
+/// A bill, receipt or slip kept on an entry.
+model MoneyEntryAttachment {
+  id           String     @id @default(uuid())
+  moneyEntryId String
+  moneyEntry   MoneyEntry @relation(fields: [moneyEntryId], references: [id], onDelete: Cascade)
+  fileId       String     @unique
+  file         File       @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now())
+
+  @@index([moneyEntryId, createdAt])
+  @@map("money_entry_attachments")
+}
+
+/// Money sent between branches (CT-): a draft posts nothing; approval posts
+/// one entry in each branch, through the BRANCH_TRANSFERS account.
+model CashTransfer {
+  id                  String         @id @default(uuid())
+  number              String         @unique @db.VarChar(30)
+  numberValue         Int
+  fromBranchId        String
+  fromBranch          Branch         @relation("CashTransferFrom", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranchId          String
+  toBranch            Branch         @relation("CashTransferTo", fields: [toBranchId], references: [id], onDelete: Restrict)
+  fromPaymentMethodId String
+  fromPaymentMethod   PaymentMethod  @relation("CashTransferFromMethod", fields: [fromPaymentMethodId], references: [id], onDelete: Restrict)
+  toPaymentMethodId   String
+  toPaymentMethod     PaymentMethod  @relation("CashTransferToMethod", fields: [toPaymentMethodId], references: [id], onDelete: Restrict)
+  amount              Decimal        @db.Decimal(15, 4)
+  date                DateTime       @db.Date
+  status              ApprovalStatus @default(DRAFT)
+  note                String?        @db.VarChar(1000)
+  fromEntryId         String?        @unique
+  fromEntry           JournalEntry?  @relation("CashTransferFromEntry", fields: [fromEntryId], references: [id], onDelete: Restrict)
+  toEntryId           String?        @unique
+  toEntry             JournalEntry?  @relation("CashTransferToEntry", fields: [toEntryId], references: [id], onDelete: Restrict)
+  createdById         String?
+  createdBy           User?          @relation("CashTransferCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById        String?
+  approvedBy          User?          @relation("CashTransferApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt          DateTime?
+  cancelledById       String?
+  cancelledBy         User?          @relation("CashTransferCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  cancelledAt         DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([fromBranchId, status, date])
+  @@index([toBranchId, status, date])
+  @@map("cash_transfers")
+}

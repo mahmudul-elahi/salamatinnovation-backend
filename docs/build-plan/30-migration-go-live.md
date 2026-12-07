@@ -103,6 +103,9 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
   - **Redirects:** serve a 301 from old media URLs to the new link, looked up by `legacyUrl`, for links already shared or indexed.
   - Files the import refuses (type not allowed, malware) are reported, not skipped silently.
 - [ ] Import rules from step 05: a Laravel user with several direct work shifts keeps the first as `workShiftId`; `break_times.duration` (text) becomes minutes.
+- [ ] Import rules from step 16:
+  - Laravel `incomes` become director withdrawals and `investments` director deposits. Skip the rows Laravel made automatically (investments with an `expense_id`, incomes from sales and payments into a director's method): the journal entry of the source document already carries them.
+  - `income_categories` and `investment_categories` become `director_branches` (director and shop).
 
 <!-- PARITY -->
 ## Laravel parity checklist

@@ -14,7 +14,7 @@ const BATCH = 500;
  * Deletes, once a day, files nothing will ever use: direct uploads never
  * confirmed, and photos, documents, exports and public images whose record
  * is gone (replaced, deleted, or never saved): logos and banners of
- * settings, payment methods, categories and brands, product thumbnails and
+ * settings, payment methods, expense, income and product categories, brands, product thumbnails and
  * gallery images. Media library files are kept
  * until someone deletes them.
  */
@@ -66,7 +66,10 @@ export class FilesCleanupJob {
               AND NOT EXISTS (SELECT 1 FROM "contact_documents" d WHERE d."fileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "partners" p
                               WHERE p."tradeLicenseFileId" = f."id" OR p."ownerNidFileId" = f."id"))
+          OR (f."purpose" = 'MONEY_ATTACHMENT'
+              AND NOT EXISTS (SELECT 1 FROM "money_entry_attachments" a WHERE a."fileId" = f."id"))
           OR (f."purpose" = 'PUBLIC_IMAGE'
+              AND NOT EXISTS (SELECT 1 FROM "accounts" a WHERE a."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "settings" s WHERE s."value" = to_jsonb(f."id"))
               AND NOT EXISTS (SELECT 1 FROM "categories" c

@@ -9,7 +9,8 @@ export interface DocumentFormat {
 /**
  * How each kind of document is numbered: prefix and six digits, as in
  * Laravel, so staff and migrated records keep the numbers they know.
- * UNRECORDED_PURCHASE, WARRANTY_REQUEST and JOURNAL_ENTRY are new series.
+ * UNRECORDED_PURCHASE, WARRANTY_REQUEST, JOURNAL_ENTRY and OTHER_INCOME are
+ * new series.
  */
 export const DOCUMENT_FORMATS: Record<DocumentType, DocumentFormat> = {
   SALE: { prefix: 'PS-' },
@@ -33,6 +34,7 @@ export const DOCUMENT_FORMATS: Record<DocumentType, DocumentFormat> = {
   WARRANTY_REQUEST: { prefix: 'WR-' },
   PARTNER: { prefix: 'PT-' },
   JOURNAL_ENTRY: { prefix: 'JV-' },
+  OTHER_INCOME: { prefix: 'INC-' },
 };
 
 const DIGITS = 6;

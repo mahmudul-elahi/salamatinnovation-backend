@@ -24,6 +24,6 @@ import { ACCOUNT_INVITE_EMAIL } from './mail/account-invite.mail.js';
   ],
   controllers: [UsersController, RoleMembersController, ProfileController],
   providers: [AccountRulesService, AccountsService, ProfileService],
-  exports: [AccountRulesService],
+  exports: [AccountRulesService, AccountsService],
 })
 export class AccountsModule {}
