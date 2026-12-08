@@ -55,10 +55,18 @@ model Sale {
   orderId String?
   order   Order?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
+  /// Taken at the counter. Sales of an online order leave it to the order.
+  couponId       String?
+  coupon         Coupon? @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  couponCode     String? @db.VarChar(50)
+  /// Part of discountTotal.
+  couponDiscount Decimal @default(0) @db.Decimal(15, 4)
+
   @@index([branchId, date])
   @@index([customerId, branchId, paymentStatus])
   @@index([sellerId, date])
   @@index([orderId])
+  @@index([couponId])
   @@map("sales")
 }
 
@@ -102,6 +110,9 @@ model SaleItem {
   sortOrder      Int              @default(0)
   returnItems    SaleReturnItem[]
   warrantyClaim  WarrantyClaim?
+
+  /// Its share of the coupon; part of discountAmount.
+  couponDiscount Decimal @default(0) @db.Decimal(15, 4)
 
   @@index([saleId, sortOrder])
   @@index([variantId])

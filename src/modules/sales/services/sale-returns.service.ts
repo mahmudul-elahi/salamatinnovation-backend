@@ -83,6 +83,7 @@ import type {
 import { mostRefundable, shareOf } from '../return-math.js';
 import { assertNewestSale, saleSettlement } from './sales.service.js';
 
+import { LoyaltyService } from '../../promotions/services/loyalty.service.js';
 type Tx = Prisma.TransactionClient;
 type Method = Awaited<ReturnType<PurchaseSupport['method']>>;
 
@@ -159,6 +160,7 @@ export class SaleReturnsService {
     private readonly accounting: AccountingSupport,
     private readonly ledger: InventoryLedger,
     private readonly support: PurchaseSupport,
+    private readonly loyalty: LoyaltyService,
   ) {}
 
   // ------------------------------------------------------------------ reads
@@ -898,6 +900,25 @@ export class SaleReturnsService {
         sortOrder: sortOrder(line, index),
       })),
     });
+    // Online orders: points for what came back go, and the other way round.
+    const orders = await tx.sale.findMany({
+      where: {
+        orderId: { not: null },
+        items: {
+          some: {
+            id: {
+              in: [
+                ...lines.map((line) => line.saleItemId),
+                ...undone.flatMap((item) => item.saleItemId ?? []),
+              ],
+            },
+          },
+        },
+      },
+      select: { orderId: true },
+      distinct: ['orderId'],
+    });
+    for (const { orderId } of orders) await this.loyalty.sync(tx, orderId);
     return new Map(
       [branchId].map((branch) => [
         branch,

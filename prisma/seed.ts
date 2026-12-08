@@ -15,6 +15,7 @@ import { seedProductContent } from './seeds/product-content.seed.js';
 import { seedInventory } from './seeds/inventory.seed.js';
 import { seedChartOfAccounts } from './seeds/accounting.seed.js';
 import { seedFinance } from './seeds/finance.seed.js';
+import { seedPromotions } from './seeds/promotions.seed.js';
 import { seedPurchases } from './seeds/purchases.seed.js';
 import { seedAfterSales } from './seeds/after-sales.seed.js';
 import { seedSales } from './seeds/sales.seed.js';
@@ -72,6 +73,7 @@ async function main() {
     await seedSales(prisma);
     await seedAfterSales(prisma);
     await seedOrders(prisma);
+    await seedPromotions(prisma);
     await seedClosing(prisma);
     await seedAttendance(prisma);
     await seedHr(prisma);

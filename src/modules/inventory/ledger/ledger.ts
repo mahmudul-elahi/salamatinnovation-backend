@@ -431,6 +431,7 @@ export async function postStock(
     }
   }
 
+  await checkDevices(tx, entries);
   if (!options.allowNegativeStock) {
     await checkReserved(
       tx,
@@ -469,6 +470,37 @@ const CHOSEN = new Set<StockReason>([
   StockReason.SALE,
   StockReason.PURCHASE_RETURN,
 ]);
+
+const isChosen = (entry: StockEntry) =>
+  entry.kind === 'move' || (entry.kind === 'out' && CHOSEN.has(entry.reason));
+
+/** A used device set aside for an online order is that very unit. */
+async function checkDevices(
+  tx: Tx,
+  entries: readonly StockEntry[],
+): Promise<void> {
+  const serialUnitId = {
+    in: entries
+      .filter(isChosen)
+      .flatMap((e) => (e.kind === 'in' ? [] : (e.serialUnitIds ?? []))),
+  };
+  if (serialUnitId.in.length === 0) return;
+  const taken = await tx.orderItem.findFirst({
+    where: {
+      preOwned: { serialUnitId },
+      order: { deletedAt: null, branchId: { not: null } },
+    },
+    select: {
+      order: { select: { number: true } },
+      preOwned: { select: { serialUnit: { select: { serial: true } } } },
+    },
+  });
+  if (taken) {
+    throw new ConflictException(
+      `Serial ${taken.preOwned!.serialUnit.serial} is set aside for ${taken.order.number}.`,
+    );
+  }
+}
 
 /**
  * Units set aside for online orders stay. The levels are locked, and

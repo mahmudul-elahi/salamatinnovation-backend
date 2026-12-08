@@ -67,36 +67,36 @@ The paths and answers are new, not copies: `tekzo_website` has to be changed to 
 - [x] `GET /api/v1/areas/{id}` → GET /api/storefront/districts/:id/areas
 - [x] `POST /api/webhook/sslcommerz/ipn` → POST /api/webhooks/sslcommerz
 
-## Step 26: coupons, offers, loyalty, EMI, pre-owned, sell-device requests (25)
+## Step 26: coupons, offers, loyalty, EMI, pre-owned, sell-device requests (23)
 
-- [ ] `POST /api/v1/customer/apply-coupon`
-- [ ] `DELETE /api/v1/customer/remove-coupon`
-- [ ] `POST /api/v1/customer/sell-device-requests/upload-image`
-- [ ] `GET /api/v1/customer/sell-device-requests`
-- [ ] `POST /api/v1/customer/sell-device-requests`
-- [ ] `GET /api/v1/customer/sell-device-requests/{sell-device-request}`
-- [ ] `PUT /api/v1/customer/sell-device-requests/{sell-device-request}`
-- [ ] `DELETE /api/v1/customer/sell-device-requests/{sell-device-request}`
-- [ ] `POST /api/v1/customer/gust-check-coupon`
-- [ ] `GET /api/v1/flash-sale-products`
-- [ ] `GET /api/v1/flash-sales`
-- [ ] `GET /api/v1/home-pre-owned-products`
-- [ ] `GET /api/v1/pre-owned-related/{slug}/products`
-- [ ] `GET /api/v1/offers`
-- [ ] `GET /api/v1/offer/{slug}/products`
-- [ ] `GET /api/v1/pre-owneds`
-- [ ] `GET /api/v1/pre-owneds/grouped`
-- [ ] `GET /api/v1/pre-owneds/brands`
-- [ ] `GET /api/v1/pre-owneds/{slug}/products`
+- [x] `POST /api/v1/customer/apply-coupon` → replaced: `couponCode` in POST /api/storefront/me/cart/quote and /me/orders
+- [x] `DELETE /api/v1/customer/remove-coupon` → replaced: leave `couponCode` out
+- [x] `POST /api/v1/customer/sell-device-requests/upload-image` → POST /api/storefront/me/sell-requests/:id/images
+- [x] `GET /api/v1/customer/sell-device-requests` → GET /api/storefront/me/sell-requests
+- [x] `POST /api/v1/customer/sell-device-requests` → POST /api/storefront/me/sell-requests
+- [x] `GET /api/v1/customer/sell-device-requests/{sell-device-request}` → GET /api/storefront/me/sell-requests/:id
+- [x] `PUT /api/v1/customer/sell-device-requests/{sell-device-request}` → PATCH /api/storefront/me/sell-requests/:id
+- [x] `DELETE /api/v1/customer/sell-device-requests/{sell-device-request}` → DELETE /api/storefront/me/sell-requests/:id
+- [x] `POST /api/v1/customer/gust-check-coupon` → POST /api/storefront/quote (`couponCode`)
+- [x] `GET /api/v1/flash-sale-products` → GET /api/storefront/offers/:slug
+- [x] `GET /api/v1/flash-sales` → GET /api/storefront/offers (type FLASH_SALE)
+- [x] `GET /api/v1/home-pre-owned-products` → GET /api/storefront/pre-owned
+- [x] `GET /api/v1/pre-owned-related/{slug}/products` → GET /api/storefront/pre-owned/:id (related)
+- [x] `GET /api/v1/offers` → GET /api/storefront/offers
+- [x] `GET /api/v1/offer/{slug}/products` → GET /api/storefront/offers/:slug
+- [x] `GET /api/v1/pre-owneds` → GET /api/storefront/pre-owned
+- [x] `GET /api/v1/pre-owneds/grouped` → GET /api/storefront/pre-owned/models
+- [x] `GET /api/v1/pre-owneds/brands` → GET /api/storefront/pre-owned/filters
+- [x] `GET /api/v1/pre-owneds/{slug}/products` → GET /api/storefront/pre-owned/models/:slug
+- [x] `GET /api/v1/conditions` → GET /api/storefront/pre-owned/filters
+- [x] `GET /api/v1/storages` → GET /api/storefront/pre-owned/filters
+- [x] `GET /api/v1/emi-list` → GET /api/storefront/emi-plans
+- [x] `GET /api/v1/elite` → GET /api/storefront/elite-tiers, /me/loyalty
+
+## Step 27: home, catalog, search, blog, reviews, careers, content (46)
+
 - [ ] `GET /api/v1/refurbisheds`
 - [ ] `GET /api/v1/refurbished-brands`
-- [ ] `GET /api/v1/conditions`
-- [ ] `GET /api/v1/storages`
-- [ ] `GET /api/v1/emi-list`
-- [ ] `GET /api/v1/elite`
-
-## Step 27: home, catalog, search, blog, reviews, careers, content (44)
-
 - [ ] `GET /api/v1/customer/delivered-products`
 - [ ] `GET /api/v1/customer/delivered-products/{orderListId}`
 - [ ] `GET /api/v1/customer/reviews`

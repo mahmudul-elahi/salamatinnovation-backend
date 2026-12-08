@@ -69,6 +69,7 @@ import {
   AddressListDto,
   AreaListDto,
   CartItemInputDto,
+  CartQuoteDto,
   ChangeCustomerPasswordDto,
   CheckoutDto,
   ConfirmEmailDto,
@@ -382,6 +383,16 @@ export class CustomerController {
   }
 
   // wishlist
+
+  @Post('cart/quote')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'What the ticked items cost with delivery and a coupon',
+  })
+  @ApiOkResponse({ type: QuoteResultDto })
+  quoteCart(@CurrentCustomer() customer: Customer, @Body() dto: CartQuoteDto) {
+    return this.shop.quoteCart(customer.id, dto);
+  }
 
   @Get('wishlist')
   @ApiOperation({ summary: 'My wishlist' })

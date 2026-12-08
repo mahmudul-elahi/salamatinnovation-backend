@@ -11,6 +11,7 @@ import {
   OrderPaymentState,
   OrderSource,
   OrderStatus,
+  SalesChannel,
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import {
@@ -36,11 +37,16 @@ import {
 import { OrderContacts } from '../orders/services/order-contacts.service.js';
 import { OrderPayments } from '../orders/services/order-payments.service.js';
 import { OrdersService, type Tx } from '../orders/services/orders.service.js';
+import {
+  type AppliedCoupon,
+  CouponsService,
+} from '../promotions/services/coupons.service.js';
 import { decimal } from '../purchases/services/purchase-support.js';
 import type { Customer } from './customer.js';
 import { CustomerAccounts } from './customer-accounts.service.js';
 import type {
   CartItemInputDto,
+  CartQuoteDto,
   CheckoutDto,
   CustomerDashboardDto,
   CustomerOrderDto,
@@ -74,6 +80,7 @@ export class Shop {
     private readonly orders: OrdersService,
     private readonly payments: OrderPayments,
     private readonly access: OrderAccess,
+    private readonly coupons: CouponsService,
   ) {}
 
   // --------------------------------------------------------- cart, wishlist
@@ -83,18 +90,20 @@ export class Shop {
     accountId: string,
     dto: CartItemInputDto,
   ): Promise<CartLineDto[]> {
-    const old = await this.prisma.cartItem.findUnique({
-      where: { accountId_variantId: { accountId, variantId: dto.variantId } },
-    });
+    const { variantId, preOwnedId = null } = dto;
+    const lineKey = keyOf(dto);
+    const where = { accountId_lineKey: { accountId, lineKey } };
+    const old = await this.prisma.cartItem.findUnique({ where });
     const line = {
       carePlanId: dto.carePlanId ?? old?.carePlanId ?? null,
       giftVariantId: dto.giftVariantId ?? old?.giftVariantId ?? null,
+      // There is one of a used device, however often it is added.
       quantity: Math.min(
         dto.quantity + (old?.quantity ?? 0),
-        ONLINE_MAX_QUANTITY,
+        preOwnedId && old ? 1 : ONLINE_MAX_QUANTITY,
       ),
     };
-    await this.catalog.accept([{ variantId: dto.variantId, ...line }], {
+    await this.catalog.accept([{ variantId, preOwnedId, ...line }], {
       online: true,
     });
     if (!old) {
@@ -106,8 +115,8 @@ export class Shop {
       }
     }
     await this.prisma.cartItem.upsert({
-      where: { accountId_variantId: { accountId, variantId: dto.variantId } },
-      create: { accountId, variantId: dto.variantId, ...line },
+      where,
+      create: { accountId, variantId, preOwnedId, lineKey, ...line },
       update: { ...line, isSelected: true },
     });
     return this.carts.cart([accountId]);
@@ -129,6 +138,7 @@ export class Shop {
         [
           {
             variantId: item.variantId,
+            preOwnedId: item.preOwnedId,
             quantity: goods.quantity ?? item.quantity,
             carePlanId:
               goods.carePlanId === undefined
@@ -201,22 +211,56 @@ export class Shop {
   /** What these products would cost, delivered there. */
   async quote(dto: QuoteDto): Promise<QuoteResultDto> {
     assertDistinct(dto.items);
+    return this.quoteLines(
+      await this.catalog.price(dto.items, { online: true }),
+      dto,
+    );
+  }
+
+  /** The same for the ticked items of the cart. */
+  async quoteCart(
+    accountId: string,
+    dto: CartQuoteDto,
+  ): Promise<QuoteResultDto> {
+    const cart = await this.carts.lines([accountId], true);
+    return this.quoteLines(
+      cart.map((c) => c.line),
+      dto,
+      accountId,
+    );
+  }
+
+  private async quoteLines(
+    lines: PricedLine[],
+    dto: CartQuoteDto,
+    accountId: string | null = null,
+  ): Promise<QuoteResultDto> {
     const place = await this.geo.check({
       districtId: dto.districtId,
       areaId: dto.areaId,
     });
-    const [lines, shippingCharge] = await Promise.all([
-      this.catalog.price(dto.items, { online: true }),
-      this.catalog.shipping(place),
-    ]);
+    const shippingCharge = await this.catalog.shipping(place);
+    let coupon: AppliedCoupon | null = null;
+    let couponProblem: string | null = null;
+    try {
+      coupon = await this.coupon(dto.couponCode, lines, accountId);
+    } catch (err) {
+      if (!(err instanceof BadRequestException)) throw err;
+      couponProblem = err.message;
+    }
     const totals = orderTotals(lines, {
-      couponDiscount: new Decimal(0),
+      couponDiscount: coupon?.discount ?? new Decimal(0),
       shippingCharge,
     });
     return {
-      items: lines.map(lineDto),
+      items: lines.map((line, i) => ({
+        ...lineDto(line),
+        couponDiscount: (coupon?.shares[i] ?? new Decimal(0)).toFixed(2),
+      })),
       goodsTotal: totals.goodsTotal.toFixed(2),
       careTotal: totals.careTotal.toFixed(2),
+      couponDiscount: totals.couponDiscount.toFixed(2),
+      couponProblem,
       shippingCharge: shippingCharge.toFixed(2),
       grandTotal: totals.grandTotal.toFixed(2),
       bookingTotal: Decimal.min(
@@ -224,6 +268,24 @@ export class Shop {
         totals.grandTotal,
       ).toFixed(2),
     };
+  }
+
+  /** Guests can't use coupons for members; a tier belongs to an account. */
+  private async coupon(
+    code: string | null | undefined,
+    lines: PricedLine[],
+    accountId: string | null,
+  ): Promise<AppliedCoupon | null> {
+    if (!code) return null;
+    return this.coupons.apply(
+      code,
+      lines.map((line) => ({
+        variantId: line.variant.id,
+        preOwnedId: line.preOwnedId,
+        amount: line.lineTotal,
+      })),
+      { channel: SalesChannel.ONLINE, customer: { accountId } },
+    );
   }
 
   /** Orders the ticked items of the cart. */
@@ -239,6 +301,7 @@ export class Shop {
     const problems = lines.flatMap((l) => l.problem ?? []);
     if (problems.length > 0) throw new BadRequestException(problems);
     return this.place(dto, lines, {
+      coupon: await this.coupon(dto.couponCode, lines, customer.id),
       customerId: () => this.accounts.contact(customer),
       accountId: customer.id,
       email: customer.email,
@@ -270,6 +333,7 @@ export class Shop {
         select: { id: true },
       }));
     return this.place(dto, lines, {
+      coupon: await this.coupon(dto.couponCode, lines, null),
       customerId: () =>
         this.contacts.forPhone({
           phone: dto.recipientPhone,
@@ -285,6 +349,7 @@ export class Shop {
     dto: CheckoutDto,
     lines: PricedLine[],
     who: {
+      coupon: AppliedCoupon | null;
       customerId: () => Promise<string>;
       accountId: string | null;
       email: string | null;
@@ -312,7 +377,7 @@ export class Shop {
     }
     const shippingCharge = await this.catalog.shipping(place);
     const { grandTotal } = orderTotals(lines, {
-      couponDiscount: new Decimal(0),
+      couponDiscount: who.coupon?.discount ?? new Decimal(0),
       shippingCharge,
     });
     const customerId = await who.customerId();
@@ -326,6 +391,7 @@ export class Shop {
         email: who.email,
         paymentMethod: dto.paymentMethod,
         bookingTotal: Decimal.min(bookingTotal, grandTotal),
+        coupon: who.coupon,
         shippingCharge,
         recipientName: dto.recipientName,
         recipientPhone: dto.recipientPhone,
@@ -490,6 +556,7 @@ export class Shop {
       items: order.items,
       goodsTotal: order.goodsTotal,
       careTotal: order.careTotal,
+      couponCode: order.couponCode,
       couponDiscount: order.couponDiscount,
       shippingCharge: order.shippingCharge,
       grandTotal: order.grandTotal,
@@ -519,8 +586,12 @@ export class Shop {
   }
 }
 
+/** A used device is a line of its own next to new units of its variant. */
+const keyOf = (item: { variantId: string; preOwnedId?: string | null }) =>
+  item.preOwnedId ?? item.variantId;
+
 function assertDistinct(items: CartItemInputDto[]): void {
-  if (new Set(items.map((i) => i.variantId)).size !== items.length) {
+  if (new Set(items.map(keyOf)).size !== items.length) {
     throw new BadRequestException('Give each product once, with its quantity.');
   }
 }

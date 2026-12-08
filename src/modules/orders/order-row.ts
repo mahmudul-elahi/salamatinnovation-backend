@@ -25,6 +25,13 @@ export const orderInclude = {
     include: {
       variant: { select: stockVariantSelect },
       giftVariant: { select: stockVariantSelect },
+      preOwned: {
+        select: {
+          id: true,
+          serialUnitId: true,
+          serialUnit: { select: { serial: true } },
+        },
+      },
     },
     orderBy: { sortOrder: 'asc' },
   },

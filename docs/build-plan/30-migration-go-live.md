@@ -45,6 +45,12 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 - `tekzo_website` must call this API before `tekzo-api` is switched off; every box in [coverage/storefront-api.md](coverage/storefront-api.md) must be ticked first.
 - Compare the demo delivery charges (70 and 120) with the live ones.
 
+### From step 26 (promotions, used devices)
+- Customer levels become elite tiers, or the coupon's `minTierId`. Coupons for named customers have no match: end them first.
+- Import points with the order that earned them, so a later return takes them back. `contacts.loyaltyPoints` is their sum.
+- Split an imported order's coupon over its lines (`OrderItem.couponDiscount`), or approving it loses the discount.
+- Each `pre_owneds` row needs its serial as a unit in stock. Report the ones without one.
+
 ### From step 24 (payroll)
 - Copy the default payrun type and payrun settings to the `hr` settings. Overtime is on in Laravel's default type and off here. Laravel saves excluded employee statuses but ignores them; here they count.
 - Compare one real month with Laravel's payslips; known differences are in step 24, Decisions.

@@ -324,6 +324,8 @@ enum SeoEntityType {
   PRODUCT
   CATEGORY
   BRAND
+  /// A product's page of used devices; keyed by the product.
+  PRE_OWNED
 }
 
 /// Why a branch's stock changed.
@@ -739,4 +741,31 @@ enum SocialProvider {
   GOOGLE
   FACEBOOK
   APPLE
+}
+
+/// Where a coupon works.
+enum SalesChannel {
+  POS
+  ONLINE
+}
+
+enum OfferType {
+  FLASH_SALE
+  CAMPAIGN
+  REGULAR
+}
+
+enum DeviceCondition {
+  BRAND_NEW
+  LIKE_NEW
+  GOOD
+  FAIR
+  POOR
+}
+
+enum SellRequestStatus {
+  PENDING
+  CONTACTED
+  APPROVED
+  REJECTED
 }

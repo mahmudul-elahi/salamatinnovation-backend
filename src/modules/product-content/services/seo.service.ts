@@ -205,6 +205,7 @@ export class SeoService {
     let found: Entity | null;
     switch (type) {
       case SeoEntityType.PRODUCT:
+      case SeoEntityType.PRE_OWNED:
         found = await this.prisma.product.findFirst({
           where: { id, deletedAt: null },
           select,
@@ -240,7 +241,7 @@ export class SeoService {
   }
 
   private emitChanged(type: SeoEntityType, id: string): void {
-    if (type === SeoEntityType.PRODUCT) {
+    if (type === SeoEntityType.PRODUCT || type === SeoEntityType.PRE_OWNED) {
       this.events.emit(CatalogEvent.ProductChanged, { productId: id });
     } else if (type === SeoEntityType.CATEGORY) {
       this.events.emit(CatalogEvent.CategoryChanged, { categoryId: id });

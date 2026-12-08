@@ -7,7 +7,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 |---|---|---|
 | `queue:work --queue=high-priority,high,default` every minute | 01 | BullMQ workers run all the time (worker container) |
 | `products:sync-search-index --minutes=15` every 10 min | 27 | not needed: outbox worker retries until Meilisearch accepts |
-| `coupons:expire` daily 00:01 | 26 | `@Cron('1 0 * * *')` + `@OnOneInstance` |
+| `coupons:expire` daily 00:01 | 26 | dropped: dates decide |
 | `AssignEmployeeLeavesJob` monthly (commented out) | 23 | `@Cron('5 0 1 * *')` + manual endpoint |
 
 ## Console commands
@@ -17,7 +17,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | `profit-loss:rebuild [--full]` | 21 | not needed: cost stored on each sale line; summary table rebuildable from events |
 | `ledger:reconcile-missing-transactions` | 15 | not needed: double-entry journal |
 | `products:sync-search-index` | 27 | `POST /api/search/reindex` |
-| `coupons:expire` | 26 | cron (above) |
+| `coupons:expire` | 26 | dropped |
 | `app:online-customer` | 11 | one-off data fix for online customers; port only if still needed (read it in step 30) |
 | `app:michael-japan-shift-command` | 30 | one-off purchase with hard-coded serials; **not ported** |
 
@@ -33,7 +33,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | `Report/GenerateProfitLossPdfJob` | 21 | `DocumentJob` kind `profit.report` |
 | `WhatsApp/SendWhatsAppMessageJob`, `Messenger/SendMessengerMessageJob`, `Instagram/SendInstagramMessageJob` | 29 | `chat-outbound` queue |
 | `WhatsApp/FetchWhatsAppInboundMediaJob` | 29 | `chat-inbound` queue (media download) |
-| `ExpireCouponsJob` | 26 | cron |
+| `ExpireCouponsJob` | 26 | dropped |
 
 ## Emails, notifications, events, observers
 | Laravel | Step | NestJS |
@@ -46,7 +46,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | `Notifications/Hrm/AnnouncementNotification`, `EventNotification`, `LeaveStatusNotification` | 23 | `NotificationsService.notify` |
 | `Notifications/Hrm/AttendanceRequestStatusNotification` | 22 | `NotificationsService.notify` |
 | `Events/Chat/ChatMessageReceived`, `ChatMessageStatusUpdated`, `ChatConversationAssigned` + `routes/channels.php` | 29 | gateway events and rooms |
-| `Observers/OrderObserver` (points on Complete) | 26 | `order.completed` listener |
+| `Observers/OrderObserver` (points on Complete) | 26 | `LoyaltyService.sync` |
 | `Observers/ProductObserver` (search index) | 27 | `product.changed` listener → outbox |
 | `Helpers/Traits/RevalidatesFrontendTrait` (storefront cache refresh on 18 models) | 27 | outbox topic `storefront.revalidate` |
 

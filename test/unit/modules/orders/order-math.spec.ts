@@ -1,14 +1,11 @@
 import { Decimal } from 'decimal.js';
 import {
-  netLines,
   orderLine,
   orderTotals,
-  splitMoney,
 } from '../../../../src/modules/orders/order-math.js';
 import { split } from '../../../../src/modules/orders/services/order-approval.service.js';
 
 const d = (value: string | number) => new Decimal(value);
-const texts = (values: Decimal[]) => values.map((v) => v.toFixed(2));
 
 describe('order math', () => {
   it('charges a care plan on the discounted line', () => {
@@ -33,7 +30,7 @@ describe('order math', () => {
     ).toThrow('greater than the unit price');
   });
 
-  it('adds up, and caps the coupon at the lines', () => {
+  it('adds up, and caps the coupon at the goods', () => {
     const lines = [{ lineTotal: d(100), careCharge: d(6) }];
     const totals = (couponDiscount: number) =>
       orderTotals(lines, {
@@ -41,39 +38,8 @@ describe('order math', () => {
         shippingCharge: d(70),
       });
     expect(totals(10).grandTotal.toFixed(2)).toBe('166.00');
-    expect(totals(500).couponDiscount.toFixed(2)).toBe('106.00');
-    expect(totals(500).grandTotal.toFixed(2)).toBe('70.00');
-  });
-
-  it('splits money to the paisa, never above a weight', () => {
-    expect(texts(splitMoney(d(100), [d(1), d(1), d(1)]))).toEqual([
-      '33.33',
-      '33.34',
-      '33.33',
-    ]);
-    expect(texts(splitMoney(d('0.02'), [d('0.01'), d('0.01'), d(0)]))).toEqual([
-      '0.01',
-      '0.01',
-      '0.00',
-    ]);
-    expect(texts(splitMoney(d(5), [d(0), d(0)]))).toEqual(['0.00', '0.00']);
-  });
-
-  it('takes the coupon off the goods first, then the care plans', () => {
-    const lines = [
-      { lineTotal: d(60), careCharge: d(6) },
-      { lineTotal: d(40), careCharge: d(0) },
-    ];
-    const net = (coupon: number) =>
-      netLines(lines, d(coupon)).map((l) => texts([l.goods, l.care]));
-    expect(net(10)).toEqual([
-      ['54.00', '6.00'],
-      ['36.00', '0.00'],
-    ]);
-    expect(net(103)).toEqual([
-      ['0.00', '3.00'],
-      ['0.00', '0.00'],
-    ]);
+    expect(totals(500).couponDiscount.toFixed(2)).toBe('100.00');
+    expect(totals(500).grandTotal.toFixed(2)).toBe('76.00');
   });
 });
 
@@ -92,8 +58,7 @@ describe('splitting an approved order into sales', () => {
   };
   const row = (more: object = {}, couponDiscount = d(100)) =>
     ({
-      items: [{ ...item, ...more }],
-      couponDiscount,
+      items: [{ ...item, couponDiscount, ...more }],
     }) as unknown as Parameters<typeof split>[0];
 
   it('gives each branch its lines, adding up exactly', () => {

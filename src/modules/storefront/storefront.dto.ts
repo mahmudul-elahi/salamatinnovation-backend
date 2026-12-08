@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import {
   ApiProperty,
   ApiPropertyOptional,
@@ -47,6 +48,7 @@ import {
   OrderItemDto,
   OrderItemInputDto,
 } from '../orders/dto/order.dto.js';
+import { toCouponCode } from '../promotions/dto/coupon.dto.js';
 import { ONLINE_MAX_QUANTITY } from '../orders/services/order-catalog.service.js';
 
 const toEmail = ({ value }: { value: unknown }) =>
@@ -232,7 +234,7 @@ export class CartItemInputDto extends OmitType(OrderItemInputDto, [
 }
 
 export class UpdateCartItemDto extends PartialType(
-  OmitType(CartItemInputDto, ['variantId'] as const),
+  OmitType(CartItemInputDto, ['variantId', 'preOwnedId'] as const),
   UPDATE_DTO_OPTIONS,
 ) {
   @ApiPropertyOptional({ description: 'Part of the next checkout' })
@@ -249,6 +251,15 @@ export class SelectCartDto {
 
 // -------------------------------------------------------------------- orders
 
+const CouponField = () =>
+  applyDecorators(
+    ApiPropertyOptional({ type: String, nullable: true, example: 'EID10' }),
+    IsOptional(),
+    Transform(toCouponCode),
+    IsString(),
+    MaxLength(50),
+  );
+
 class PayingDto extends DeliveryDto {
   @ApiProperty({ enum: OrderPaymentMethod, enumName: 'OrderPaymentMethod' })
   @IsEnum(OrderPaymentMethod)
@@ -261,6 +272,9 @@ class PayingDto extends DeliveryDto {
   @IsOptionalNotNull()
   @IsBoolean()
   bookingOnly?: boolean;
+
+  @CouponField()
+  couponCode?: string | null;
 }
 
 /** The ticked items of the cart. */
@@ -283,15 +297,8 @@ export class GuestOrderDto extends PayingDto {
   email?: string | null;
 }
 
-export class QuoteDto {
-  @ApiProperty({ type: [CartItemInputDto] })
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(20)
-  @ValidateNested({ each: true })
-  @Type(() => CartItemInputDto)
-  items!: CartItemInputDto[];
-
+/** The ticked items of the cart. */
+export class CartQuoteDto {
   @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
   @IsInt()
@@ -301,6 +308,19 @@ export class QuoteDto {
   @IsOptional()
   @IsInt()
   areaId?: number | null;
+
+  @CouponField()
+  couponCode?: string | null;
+}
+
+export class QuoteDto extends CartQuoteDto {
+  @ApiProperty({ type: [CartItemInputDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CartItemInputDto)
+  items!: CartItemInputDto[];
 }
 
 class QuoteLineDto extends OmitType(OrderItemDto, [
@@ -319,6 +339,13 @@ export class QuoteResultDto {
   @ApiProperty({ type: [QuoteLineDto] }) items!: QuoteLineDto[];
   @ApiProperty() goodsTotal!: string;
   @ApiProperty() careTotal!: string;
+  @ApiProperty() couponDiscount!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Why the coupon does not work; the totals are without it',
+  })
+  couponProblem!: string | null;
   @ApiProperty() shippingCharge!: string;
   @ApiProperty() grandTotal!: string;
   @ApiProperty({ description: 'To pay when booking only; 0: not offered' })
@@ -380,6 +407,7 @@ export class CustomerOrderDto {
   @ApiProperty({ type: [OrderItemDto] }) items!: OrderItemDto[];
   @ApiProperty() goodsTotal!: string;
   @ApiProperty() careTotal!: string;
+  @ApiProperty({ type: String, nullable: true }) couponCode!: string | null;
   @ApiProperty() couponDiscount!: string;
   @ApiProperty() shippingCharge!: string;
   @ApiProperty() grandTotal!: string;

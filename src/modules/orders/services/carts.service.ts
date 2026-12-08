@@ -66,6 +66,7 @@ export class Carts {
 
 export const lineDto = (line: PricedLine) => ({
   variant: toStockVariant(line.variant),
+  preOwnedId: line.preOwnedId,
   quantity: line.quantity,
   unitPrice: line.unitPrice.toFixed(2),
   unitDiscount: line.unitDiscount.toFixed(2),

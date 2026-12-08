@@ -825,7 +825,98 @@ export const PERMISSIONS = [
   {
     name: 'online_customers:read',
     module: 'orders',
-    description: "See an online customer's orders, cart and wishlist",
+    description:
+      "See an online customer's orders, cart, wishlist, points and devices offered",
+  },
+  {
+    name: 'coupons:read',
+    module: 'promotions',
+    description: 'View coupons and who used them',
+  },
+  {
+    name: 'coupons:write',
+    module: 'promotions',
+    description: 'Create and change coupons',
+  },
+  {
+    name: 'coupons:delete',
+    module: 'promotions',
+    description: 'Delete coupons nobody used',
+  },
+  {
+    name: 'offers:read',
+    module: 'promotions',
+    description: 'View offers and their products',
+  },
+  {
+    name: 'offers:write',
+    module: 'promotions',
+    description: 'Create and change offers; they change selling prices',
+  },
+  {
+    name: 'offers:delete',
+    module: 'promotions',
+    description: 'Delete offers',
+  },
+  {
+    name: 'elites:read',
+    module: 'promotions',
+    description: 'View the elite tiers',
+  },
+  {
+    name: 'elites:write',
+    module: 'promotions',
+    description: 'Create and change elite tiers',
+  },
+  {
+    name: 'elites:delete',
+    module: 'promotions',
+    description: 'Delete elite tiers',
+  },
+  {
+    name: 'emi_banks:read',
+    module: 'promotions',
+    description: 'View EMI banks and their charges',
+  },
+  {
+    name: 'emi_banks:write',
+    module: 'promotions',
+    description: 'Create and change EMI banks',
+  },
+  {
+    name: 'emi_banks:delete',
+    module: 'promotions',
+    description: 'Delete EMI banks',
+  },
+  {
+    name: 'pre_owned:read',
+    module: 'pre_owned',
+    description: 'View used devices for sale',
+  },
+  {
+    name: 'pre_owned:write',
+    module: 'pre_owned',
+    description: 'List used devices for sale, with their price and photos',
+  },
+  {
+    name: 'pre_owned:delete',
+    module: 'pre_owned',
+    description: 'Take used devices off the list for good',
+  },
+  {
+    name: 'sell_device_requests:read',
+    module: 'pre_owned',
+    description: 'View devices customers offer us',
+  },
+  {
+    name: 'sell_device_requests:write',
+    module: 'pre_owned',
+    description: 'Answer them: status and note',
+  },
+  {
+    name: 'sell_device_requests:delete',
+    module: 'pre_owned',
+    description: 'Delete them',
   },
   {
     name: 'sale_returns:export',

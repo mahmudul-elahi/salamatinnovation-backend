@@ -107,6 +107,8 @@ src/
     dashboard/            dashboard totals and charts, trading result, income statement
     orders/               online and phone orders, gateways, webhooks, order confirmations, carts
     storefront/           the website's API: customer accounts, cart, checkout, guest orders
+    promotions/           coupons, timed offers, elite tiers and points, EMI plans
+    pre-owned/            used devices for sale, devices customers want to sell us
     closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
     attendance/           punches, breaks, correction requests, monthly attendance report
     leave/                leave types, yearly allowances, leave requests
@@ -502,6 +504,35 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Order confirmations** are phone and social media orders. Saving one raises a confirmed order; edits reach it only while it is still confirmed.
 - Gateways and sign-in keys: `PATCH /api/settings/orders`. Delivery charges: `PATCH /api/settings/delivery`. `cancelUnpaidAfterMinutes` cancels unpaid online orders (off by default).
 
+## Promotions: coupons, offers, elite tiers, EMI
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/coupons`, `GET /:id/uses` | `coupons:read`, `:write`, `:delete` |
+| `/api/offers`, `PUT`, `DELETE /:id/banner` | `offers:read`, `:write`, `:delete` |
+| `/api/elite-tiers`, `PUT`, `DELETE /:id/images/:key` | `elites:read`, `:write`, `:delete` |
+| `/api/emi-banks`, `PUT`, `DELETE /:id/logo` | `emi_banks:read`, `:write`, `:delete` |
+| `GET /api/contacts/:id/loyalty` | `online_customers:read` |
+
+- **Coupons** work online, at the counter (`channels`) or both, between two dates (the last day counts). They can be for some products, categories (with those below), brands or used devices, and for an elite tier and above.
+- **Using one:** send `couponCode` with a quote, an order or a sale. Each line gets its share, which also lowers what a return can refund. Care charges and delivery are not discounted.
+- **Limits** count orders and sales that are not cancelled or deleted. A used coupon keeps its code, discount, minimum and products; make a new one instead.
+- **Offers** replace a product's own discount while they run, at the counter and online: a special price, a percentage or an amount. The highest `priority` wins. `items` in a save replaces the old list.
+- **Points** come from completed storefront orders: the product's `purchasePoint` times the quantity. Returning goods takes them back, undoing the return gives them again. The tier follows the points.
+
+## Used devices
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/pre-owned`, `POST /:id/images`, `PUT /:id/images/order`, `DELETE /:id/images/:imageId` | `pre_owned:read`, `:write`, `:delete` |
+| `GET`, `PUT /api/seo/pre-owned/:productId` | `seo:read`, `:write` |
+| `/api/sell-device-requests` (list, read, answer, delete) | `sell_device_requests:read`, `:write`, `:delete` |
+| `GET /api/contacts/:id/sell-requests` | `online_customers:read` |
+
+- **A used device is a serial unit in stock** with its own price, photos, details, care plans and gifts. It is sold when its serial is sold, and for sale again when it comes back.
+- **The first order gets it.** Nobody else can order it until that order is cancelled, and approval takes only that serial. The website does not count listed units as new stock.
+- **Sell requests** can be changed by the customer until staff answer. Buying the device is a normal purchase.
+
 ## Storefront API
 
 For the website, under `/api/storefront`. Customers are not staff users: their token works only here, for 60 days.
@@ -511,10 +542,13 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 | `POST /auth/register`, `/login`, `/social/:provider`, `/forgot-password`, `/reset-password` | anyone |
 | `/me`, `/me/dashboard`, `/me/password`, `/me/email`, `/me/social-accounts`, `/me/addresses`, `/me/cart`, `/me/wishlist`, `/me/orders` | the customer |
 | `GET /order-options`, `/districts`, `/districts/:id/areas`; `POST /quote`, `/orders` | anyone |
+| `GET /coupons`, `/offers`, `/offers/:slug`, `/elite-tiers`, `/emi-plans?amount=`, `/pre-owned`, `/pre-owned/:id`, `/pre-owned/models`, `/pre-owned/models/:slug`, `/pre-owned/filters` | anyone |
+| `POST /me/cart/quote`, `GET /me/loyalty`, `/me/sell-requests` and their `/images` | the customer |
 | `GET /orders/:number?token=`, `/orders/:number/invoice?token=`, `POST /orders/:number/pay` | whoever has the order's token |
 | `GET /order-tracking/:number`; `POST /warranty-requests`, `/product-verifications`, `/product-verifications/search` | anyone |
 
 - **Checkout** (`POST /me/orders`) orders the ticked cart lines; `POST /orders` is the guest version. Prices, gifts and delivery always come from the server. Both answer with `paymentUrl` for online payments; `bookingOnly` pays only the booking amount.
+- **Coupons:** both quotes take `couponCode`. One that can't be used does not fail the quote: `couponProblem` says why. Ordering with it does fail.
 - **After paying,** the customer lands on `{storefrontUrl}/order/successful`, `failed` or `canceled`, with `invoice` and `token`.
 - **Guest orders** join an account once its email address is confirmed.
 

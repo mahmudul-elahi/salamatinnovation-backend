@@ -14,8 +14,8 @@ const BATCH = 500;
  * Deletes, once a day, files nothing will ever use: direct uploads never
  * confirmed, and photos, documents, exports and public images whose record
  * is gone (replaced, deleted, or never saved): logos and banners of
- * settings, payment methods, expense, income and product categories, brands, product thumbnails and
- * gallery images. Media library files are kept
+ * settings, payment methods, expense, income and product categories, brands,
+ * offers, tiers and EMI banks, and photos of products and used devices. Media library files are kept
  * until someone deletes them.
  */
 @Injectable()
@@ -90,7 +90,13 @@ export class FilesCleanupJob {
                               WHERE f."id" IN (b."logoFileId", b."secondaryLogoFileId",
                                                b."infoBannerFileId", b."shopBannerFileId"))
               AND NOT EXISTS (SELECT 1 FROM "products" p WHERE p."thumbnailFileId" = f."id")
-              AND NOT EXISTS (SELECT 1 FROM "product_images" i WHERE i."fileId" = f."id"))
+              AND NOT EXISTS (SELECT 1 FROM "product_images" i WHERE i."fileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "offers" o WHERE o."bannerFileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "elite_tiers" t
+                              WHERE f."id" IN (t."logoFileId", t."bannerFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "emi_banks" b WHERE b."logoFileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "pre_owned_images" i WHERE i."fileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "sell_request_images" i WHERE i."fileId" = f."id"))
         )
       ORDER BY f."createdAt"
       LIMIT ${BATCH}`;

@@ -72,6 +72,11 @@ model Contact {
   orders           Order[]
   customerAccounts CustomerAccount[]
 
+  /// What its loyalty entries add up to.
+  loyaltyPoints  Int            @default(0)
+  loyaltyEntries LoyaltyEntry[]
+  sellRequests   SellRequest[]
+
   @@index([name])
   @@index([isCustomer, deletedAt])
   @@index([isSupplier, deletedAt])

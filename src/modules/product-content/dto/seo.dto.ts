@@ -10,19 +10,22 @@ import {
 } from 'class-validator';
 import { TagsField, trimToNull } from '../../catalog/dto/catalog-fields.js';
 
-/** `product`, `category` or `brand` in the URL (Laravel spelling). */
+/** `product`, `category`, `brand` or `pre-owned` in the URL. */
 export const toSeoEntityType = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.toUpperCase() : value;
+  typeof value === 'string' ? value.toUpperCase().replace('-', '_') : value;
 
 export class SeoParamsDto {
-  @ApiProperty({ enum: ['product', 'category', 'brand'] })
+  @ApiProperty({ enum: ['product', 'category', 'brand', 'pre-owned'] })
   @Transform(toSeoEntityType)
   @IsEnum(SeoEntityType, {
-    message: 'entityType must be product, category or brand',
+    message: 'entityType must be product, category, brand or pre-owned',
   })
   entityType!: SeoEntityType;
 
-  @ApiProperty({ description: 'The product, category or brand ID' })
+  @ApiProperty({
+    description:
+      'The product, category or brand ID; for pre-owned, the product ID',
+  })
   @IsUUID()
   entityId!: string;
 }

@@ -8,6 +8,7 @@ import {
   PartnerStatus,
   PartnerType,
   SaleItemKind,
+  SalesChannel,
   SerialStatus,
   TrackingMode,
 } from '@prisma/client';
@@ -18,6 +19,11 @@ import { PricingService } from '../../catalog/pricing/pricing.service.js';
 import type { CustomerType } from '../../catalog/pricing/selling-price.js';
 import { STATUS_WORDS } from '../../inventory/ledger/serials.js';
 import { StockSupport } from '../../inventory/services/stock-support.js';
+import { devicePrice } from '../../pre-owned/pre-owned.rules.js';
+import {
+  type AppliedCoupon,
+  CouponsService,
+} from '../../promotions/services/coupons.service.js';
 import type { SaleLineInputDto, UpdateSaleDto } from '../dto/sale.dto.js';
 import {
   type LineAmounts,
@@ -42,6 +48,8 @@ export interface SaleLine extends LineAmounts {
   unitPrice: Decimal;
   discountType: DiscountType | null;
   discountValue: Decimal;
+  /** Its share of the coupon; part of discountAmount. */
+  couponDiscount: Decimal;
   carePlanId: string | null;
   carePlanName: string | null;
   warrantyUntil: Date | null;
@@ -49,6 +57,7 @@ export interface SaleLine extends LineAmounts {
 }
 
 export interface WorkedOutSale {
+  coupon: AppliedCoupon | null;
   lines: SaleLine[];
   charges: SaleCharges;
   totals: SaleTotals;
@@ -61,6 +70,11 @@ export interface OwnUnit {
   serialUnitId: string | null;
 }
 
+function salePrice(device: Parameters<typeof devicePrice>[0]): string {
+  const { unitPrice, unitDiscount } = devicePrice(device);
+  return unitPrice.minus(unitDiscount).toFixed(2);
+}
+
 /**
  * Turns what the cashier sent into lines with units, prices and totals.
  * The ledger checks stock again, under lock, when the sale is saved.
@@ -71,6 +85,7 @@ export class SaleDrafts {
     private readonly prisma: PrismaService,
     private readonly stock: StockSupport,
     private readonly pricing: PricingService,
+    private readonly coupons: CouponsService,
   ) {}
 
   /** A contact that is an active dealer or B2B partner pays their price. */
@@ -101,17 +116,65 @@ export class SaleDrafts {
       | 'taxAmount'
       | 'shippingCost'
       | 'extraCharge'
+      | 'couponCode'
     >,
     own: OwnUnit[] = [],
+    /** The coupon the sale already has. */
+    agreedCoupon: string | null = null,
   ): Promise<WorkedOutSale> {
     const lines = await this.lines(branchId, date, dto, own);
+    const coupon = dto.couponCode
+      ? await this.useCoupon(
+          dto.couponCode,
+          lines,
+          dto.customerId,
+          dto.couponCode === agreedCoupon,
+        )
+      : null;
     const charges: SaleCharges = {
       taxPercent: dto.taxPercent ? new Decimal(dto.taxPercent) : null,
       taxAmount: new Decimal(dto.taxAmount ?? 0),
       shippingCost: new Decimal(dto.shippingCost ?? 0),
       extraCharge: new Decimal(dto.extraCharge ?? 0),
     };
-    return { lines, charges, totals: saleTotals(lines, charges) };
+    return { lines, coupon, charges, totals: saleTotals(lines, charges) };
+  }
+
+  /**
+   * Takes the coupon off the lines themselves, so returns and reports see
+   * the real price. Care plans cost what they did without it.
+   */
+  private async useCoupon(
+    code: string,
+    lines: SaleLine[],
+    contactId: string,
+    agreed: boolean,
+  ): Promise<AppliedCoupon> {
+    const sold = lines.filter(
+      (l) => l.kind === SaleItemKind.STOCK || l.kind === SaleItemKind.BACKORDER,
+    );
+    const devices = await this.prisma.preOwned.findMany({
+      where: {
+        serialUnitId: { in: sold.flatMap((l) => l.serialUnitId ?? []) },
+      },
+      select: { id: true, serialUnitId: true },
+    });
+    const coupon = await this.coupons.apply(
+      code,
+      sold.map((line) => ({
+        variantId: line.variantId,
+        preOwnedId: devices.find((d) => d.serialUnitId === line.serialUnitId)
+          ?.id,
+        amount: line.lineTotal,
+      })),
+      { channel: SalesChannel.POS, customer: { contactId }, agreed },
+    );
+    sold.forEach((line, i) => {
+      line.couponDiscount = coupon.shares[i];
+      line.discountAmount = line.discountAmount.plus(coupon.shares[i]);
+      line.lineTotal = line.lineTotal.minus(coupon.shares[i]);
+    });
+    return coupon;
   }
 
   private async lines(
@@ -141,7 +204,7 @@ export class SaleDrafts {
     const variants = await this.stock.variants(
       variantIds.map((variantId, i) => ({ variantId, label: `items[${i}]` })),
     );
-    const [prices, details, branches] = await Promise.all([
+    const [prices, details, branches, devices] = await Promise.all([
       this.customerType(customerId).then((customerType) =>
         this.pricing.forVariants([...variants.keys()], { customerType }),
       ),
@@ -163,6 +226,23 @@ export class SaleDrafts {
         },
       }),
       this.prisma.branch.findMany({ select: { id: true, name: true } }),
+      this.prisma.preOwned.findMany({
+        where: {
+          serialUnit: { serial: { in: serials.flatMap((s) => s ?? []) } },
+        },
+        select: {
+          serialUnitId: true,
+          price: true,
+          discountType: true,
+          discountValue: true,
+          carePlans: {
+            where: { carePlan: { isActive: true } },
+            select: {
+              carePlan: { select: { id: true, name: true, percent: true } },
+            },
+          },
+        },
+      }),
     ]);
     const products = new Map(details.map((d) => [d.id, d.product]));
     const seen = new Set<string>();
@@ -240,13 +320,21 @@ export class SaleDrafts {
       }
 
       const price = prices.get(variantId);
-      const unitPrice = this.price(item, kind, price?.price, label);
+      // A used device has a price and care plans of its own.
+      const device = devices.find((d) => d.serialUnitId === serialUnitId);
+      const unitPrice = this.price(
+        item,
+        kind,
+        device ? salePrice(device) : price?.price,
+        label,
+      );
       const product = products.get(variantId)!;
       const plain =
         kind === SaleItemKind.STOCK || kind === SaleItemKind.BACKORDER;
       const care = item.carePlanId
-        ? product.carePlans.find((c) => c.carePlan.id === item.carePlanId)
-            ?.carePlan
+        ? (device ?? product).carePlans.find(
+            (c) => c.carePlan.id === item.carePlanId,
+          )?.carePlan
         : null;
       if (item.carePlanId && (!plain || !care)) {
         throw new BadRequestException(
@@ -275,6 +363,7 @@ export class SaleDrafts {
         unitPrice,
         discountType,
         discountValue,
+        couponDiscount: new Decimal(0),
         carePlanId: item.agreedCare?.id ?? care?.id ?? null,
         carePlanName: item.agreedCare?.name ?? care?.name ?? null,
         warrantyUntil:

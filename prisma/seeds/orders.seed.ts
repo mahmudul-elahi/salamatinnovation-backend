@@ -126,7 +126,9 @@ export async function seedOrders(prisma: PrismaClient): Promise<void> {
         emailVerifiedAt: new Date(),
         passwordHash,
         contactId: contact.id,
-        cart: { create: { variantId: variant.id, quantity: 1 } },
+        cart: {
+          create: { variantId: variant.id, lineKey: variant.id, quantity: 1 },
+        },
         wishlist: { create: { variantId: variant.id } },
       },
     });

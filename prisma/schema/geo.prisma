@@ -25,6 +25,8 @@ model District {
 
   orders Order[]
 
+  sellRequests SellRequest[]
+
   @@map("districts")
 }
 

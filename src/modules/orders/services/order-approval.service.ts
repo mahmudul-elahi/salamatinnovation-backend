@@ -7,8 +7,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DiscountType, OrderStatus, SaleItemKind } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
-import { sum } from '../../accounting/ledger/allocation.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { splitMoney, sum } from '../../accounting/ledger/allocation.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
+import { normalizeSerial } from '../../inventory/ledger/serials.js';
 import { StockSupport } from '../../inventory/services/stock-support.js';
 import { decimal } from '../../purchases/services/purchase-support.js';
 import type {
@@ -21,7 +23,6 @@ import type {
   ApproveOrderDto,
   OrderDetailDto,
 } from '../dto/order.dto.js';
-import { netLines, splitMoney } from '../order-math.js';
 import { type OrderRow, unbooked } from '../order-row.js';
 import { STATUS_LABELS } from '../order-status.js';
 import { ORDER_STATUS_EVENT, type OrderStatusEvent } from '../orders.events.js';
@@ -46,6 +47,7 @@ interface SalePart {
 @Injectable()
 export class OrderApproval {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly payments: OrderPayments,
     private readonly sales: SalesService,
@@ -71,6 +73,7 @@ export class OrderApproval {
     }
 
     const parts = split(row, dto);
+    await this.assertNewUnits(row, dto);
     const [first] = parts.keys();
     parts.get(first)!.total = parts
       .get(first)!
@@ -119,6 +122,29 @@ export class OrderApproval {
       to: OrderStatus.APPROVED,
     } satisfies OrderStatusEvent);
     return this.orders.findById(id);
+  }
+
+  /** A used device goes only to whoever ordered that device. */
+  private async assertNewUnits(
+    row: OrderRow,
+    dto: ApproveOrderDto,
+  ): Promise<void> {
+    const ordered = row.items.flatMap(
+      (i) => i.preOwned?.serialUnit.serial ?? [],
+    );
+    const given = dto.items
+      .flatMap((i) => [...i.units, ...(i.gifts ?? [])])
+      .flatMap((u) => (u.serial ? [normalizeSerial(u.serial)] : []))
+      .filter((serial) => !ordered.includes(serial));
+    const used = await this.prisma.preOwned.findFirst({
+      where: { serialUnit: { serial: { in: given } } },
+      select: { serialUnit: { select: { serial: true } } },
+    });
+    if (used) {
+      throw new BadRequestException(
+        `Serial ${used.serialUnit.serial} is listed as a used device; the customer ordered a new one.`,
+      );
+    }
   }
 
   /** Money received, put towards the sales in turn. */
@@ -171,7 +197,7 @@ function assertApprovable(row: OrderRow): void {
 
 /** The sale lines per branch. */
 export function split(
-  row: Pick<OrderRow, 'items' | 'couponDiscount'>,
+  row: Pick<OrderRow, 'items'>,
   dto: Pick<ApproveOrderDto, 'items'>,
 ): Map<string, SalePart> {
   const byItem = new Map(dto.items.map((i) => [i.itemId, i]));
@@ -182,13 +208,6 @@ export function split(
   ) {
     throw new BadRequestException('Give the units of every line, once each.');
   }
-  const net = netLines(
-    row.items.map((i) => ({
-      lineTotal: decimal(i.lineTotal),
-      careCharge: decimal(i.careCharge),
-    })),
-    decimal(row.couponDiscount),
-  );
   const parts = new Map<string, SalePart>();
   const add = (branchId: string, line: SaleLineInputDto, amount: Decimal) => {
     const part = parts.get(branchId) ?? { items: [], total: new Decimal(0) };
@@ -196,9 +215,15 @@ export function split(
     part.total = part.total.plus(amount);
     parts.set(branchId, part);
   };
-  row.items.forEach((item, i) => {
+  for (const item of row.items) {
     const { units, gifts = [] } = byItem.get(item.id)!;
     const { sku } = item.variant;
+    const device = item.preOwned?.serialUnit.serial;
+    if (device && normalizeSerial(units[0].serial ?? '') !== device) {
+      throw new BadRequestException(
+        `${sku}: the customer ordered the used device with serial ${device}.`,
+      );
+    }
     if (count(units) !== item.quantity) {
       throw new BadRequestException(
         `${sku}: the order has ${item.quantity}, you gave ${count(units)}.`,
@@ -213,8 +238,12 @@ export function split(
       );
     }
     const weights = units.map((u) => new Decimal(u.quantity ?? 1));
-    const goods = splitMoney(net[i].goods, weights);
-    const care = splitMoney(net[i].care, weights);
+    // The coupon's share comes off, so returns and reports see the real price.
+    const goods = splitMoney(
+      decimal(item.lineTotal).minus(decimal(item.couponDiscount)),
+      weights,
+    );
+    const care = splitMoney(decimal(item.careCharge), weights);
     units.forEach((unit, u) => {
       const unitPrice = decimal(item.unitPrice);
       add(
@@ -242,7 +271,7 @@ export function split(
         new Decimal(0),
       );
     }
-  });
+  }
   return parts;
 }
 

@@ -46,6 +46,7 @@ import {
 } from '../../accounting/dto/common.dto.js';
 import { toNote } from '../../finance/dto/money-entry.dto.js';
 import { StockVariantDto } from '../../inventory/dto/common.dto.js';
+import { toCouponCode } from '../../promotions/dto/coupon.dto.js';
 import { ORDER_ACTIONS, type OrderAction } from '../order-status.js';
 
 /** Most units of one line. */
@@ -135,6 +136,17 @@ export class UpdateOrderDto extends PartialType(
   @IsOptionalNotNull()
   @IsMoney()
   shippingCharge?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Another coupon; null takes it off',
+  })
+  @IsOptional()
+  @Transform(toCouponCode)
+  @IsString()
+  @MaxLength(50)
+  couponCode?: string | null;
 }
 
 export class OrderItemInputDto {
@@ -165,10 +177,20 @@ export class OrderItemInputDto {
   @IsOptional()
   @IsUUID()
   giftVariantId?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'This used device of the variant (quantity 1), with its own price, care plans and gifts',
+  })
+  @IsOptional()
+  @IsUUID()
+  preOwnedId?: string | null;
 }
 
 export class UpdateOrderItemDto extends PartialType(
-  OrderItemInputDto,
+  OmitType(OrderItemInputDto, ['preOwnedId'] as const),
   UPDATE_DTO_OPTIONS,
 ) {}
 
@@ -316,6 +338,10 @@ export class OrderItemDto {
   @ApiProperty({ description: 'The regular price' }) unitPrice!: string;
   @ApiProperty({ description: 'Off each unit' }) unitDiscount!: string;
   @ApiProperty({ description: 'Without the care plan' }) lineTotal!: string;
+  @ApiProperty({ description: 'Its share of the coupon; not in lineTotal' })
+  couponDiscount!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'A used device' })
+  preOwnedId!: string | null;
   @ApiProperty({ type: String, nullable: true }) carePlanId!: string | null;
   @ApiProperty({ type: String, nullable: true }) carePlanName!: string | null;
   @ApiProperty() careCharge!: string;
@@ -459,6 +485,7 @@ export class OrderListDto implements PaginatedResult<OrderDto> {
 
 export class CartLineDto extends OmitType(OrderItemDto, [
   'purchasePoint',
+  'couponDiscount',
 ] as const) {
   @ApiProperty() isSelected!: boolean;
   @ApiProperty({

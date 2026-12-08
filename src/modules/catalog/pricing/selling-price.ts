@@ -12,11 +12,11 @@ export interface PriceInput {
   discountFixed?: Amount;
 }
 
-/** A running offer's discount on one variant (step 26). */
+/** What a running offer does to one variant; PRICE: it sells for `amount`. */
 export interface OfferDiscount {
   offerId: string;
   title: string;
-  type: 'PERCENT' | 'FIXED';
+  type: 'PERCENT' | 'FIXED' | 'PRICE';
   amount: Amount;
 }
 
@@ -45,7 +45,10 @@ export function sellingPrice(
     discount =
       offer.type === 'PERCENT'
         ? regular.times(dec(offer.amount)).dividedBy(100)
-        : dec(offer.amount);
+        : offer.type === 'FIXED'
+          ? dec(offer.amount)
+          : // An MRP lowered since is the most it costs.
+            Decimal.max(regular.minus(dec(offer.amount)), 0);
   } else if (dec(price.discountPercent).gt(0)) {
     discount = regular.times(dec(price.discountPercent)).dividedBy(100);
   } else {

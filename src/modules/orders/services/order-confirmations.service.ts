@@ -216,6 +216,7 @@ export class OrderConfirmations {
                   carePercent,
                 }).careCharge.toFixed(4),
                 giftVariantId: old.giftVariantId,
+                preOwnedId: line.quantity === 1 ? old.preOwnedId : null,
               }),
               orderId: order.id,
             };

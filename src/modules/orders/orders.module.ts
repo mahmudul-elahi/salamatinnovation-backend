@@ -5,6 +5,7 @@ import { CatalogModule } from '../catalog/catalog.module.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { EmailTemplatesModule } from '../email-templates/email-templates.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { PromotionsModule } from '../promotions/promotions.module.js';
 import { SalesModule } from '../sales/sales.module.js';
 import { BkashGateway } from './gateways/bkash.gateway.js';
 import { SslCommerzGateway } from './gateways/sslcommerz.gateway.js';
@@ -43,6 +44,7 @@ import { UnpaidOrdersJob } from './unpaid-orders.job.js';
     CatalogModule,
     ContactsModule,
     InventoryModule,
+    PromotionsModule,
     SalesModule,
   ],
   controllers: [

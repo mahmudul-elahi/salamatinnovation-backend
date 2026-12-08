@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
+import { PromotionsModule } from '../promotions/promotions.module.js';
 import { PurchasesModule } from '../purchases/purchases.module.js';
 import { BackordersModule } from './backorders.module.js';
 import { SaleInvoiceDocument } from './documents/sale-invoice.document.js';
@@ -24,6 +25,7 @@ import { SalesService } from './services/sales.service.js';
     CatalogModule,
     PurchasesModule,
     BackordersModule,
+    PromotionsModule,
   ],
   controllers: [SalesController, SaleReturnsController],
   providers: [

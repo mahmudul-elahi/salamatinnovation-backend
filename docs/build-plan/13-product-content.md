@@ -97,7 +97,7 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 - [x] `GET /api/admin/ecommerce/gift-products` (GiftProductController@index) → `GET /api/gift-rules`
 - [x] `POST /api/admin/ecommerce/gift-products` (GiftProductController@store) → `POST /api/gift-rules`
-- [x] `GET /api/admin/ecommerce/gift-products-by-pre-owned/{preOwnedId}` (GiftProductController@getByPreOwned) → moved to step 26 (pre-owned items)
+- [x] `GET /api/admin/ecommerce/gift-products-by-pre-owned/{preOwnedId}` (GiftProductController@getByPreOwned) → GET /api/pre-owned/:id (gifts; step 26)
 - [x] `GET /api/admin/ecommerce/gift-products-by-product/{productId}` (GiftProductController@getByProduct) → `GET /api/gift-rules/by-product/:productId`
 - [x] `PATCH /api/admin/ecommerce/gift-products/{giftProduct}/status` (GiftProductController@statusToggle) → `PATCH /api/gift-rules/:id/status` (sets `isActive`)
 - [x] `DELETE /api/admin/ecommerce/gift-products/{gift_product}` (GiftProductController@destroy) → `DELETE /api/gift-rules/:id`
@@ -139,7 +139,7 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [x] `barcodes` (legacy (no migration)): Pos/Product/Barcode → `product_variants.barcode` (step 12); serial barcodes in step 14
 - [x] `cares`: Pos/Care/Care → `care_plans`
 - [x] `gift_product_variants`: Product/GiftProductVariant → `gift_rule_items`
-- [x] `gift_products`: Product/GiftProduct → `gift_rules` (pre-owned in step 26)
+- [x] `gift_products`: Product/GiftProduct → `gift_rules`, `pre_owned_gifts` (step 26)
 - [x] `long_descriptions`: Pos/Description/LongDescription → `seo_meta.longDescription` per storefront
 - [x] `product_cares`: Pos/Product/ProductCare → `product_care_plans`
 - [x] `product_images` (legacy (no migration)): Pos/Product/ProductImage → `product_images`

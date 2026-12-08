@@ -74,6 +74,8 @@ import {
   PurchasesService,
   statusFor,
 } from '../../purchases/services/purchases.service.js';
+import { CouponsService } from '../../promotions/services/coupons.service.js';
+import { LoyaltyService } from '../../promotions/services/loyalty.service.js';
 import { BackordersService, SALE_SOURCE } from '../backorders.service.js';
 import type {
   CreateSaleDto,
@@ -162,6 +164,8 @@ export class SalesService implements OnModuleInit {
     private readonly purchases: PurchasesService,
     private readonly backorders: BackordersService,
     private readonly drafts: SaleDrafts,
+    private readonly coupons: CouponsService,
+    private readonly loyalty: LoyaltyService,
   ) {}
 
   /** Money received pays due sales, oldest first. */
@@ -308,6 +312,7 @@ export class SalesService implements OnModuleInit {
         discountType: item.discountType,
         discountValue: moneyText(item.discountValue)!,
         discountAmount: moneyText(item.discountAmount)!,
+        couponDiscount: moneyText(item.couponDiscount)!,
         lineTotal: moneyText(item.lineTotal)!,
         carePlanId: item.carePlanId,
         carePlanName: item.carePlanName,
@@ -434,7 +439,7 @@ export class SalesService implements OnModuleInit {
 
   /** What a sale would come to, without saving it. */
   async quote(scope: BranchScope, dto: UpdateSaleDto): Promise<SaleQuoteDto> {
-    const { lines, charges, totals } = await this.drafts.workOut(
+    const { lines, coupon, charges, totals } = await this.drafts.workOut(
       scope.require(),
       await this.accounting.documentDate(dto.date),
       dto,
@@ -448,12 +453,15 @@ export class SalesService implements OnModuleInit {
         mrp: line.mrp,
         unitPrice: line.unitPrice.toFixed(2),
         discountAmount: line.discountAmount.toFixed(2),
+        couponDiscount: line.couponDiscount.toFixed(2),
         lineTotal: line.lineTotal.toFixed(2),
         carePlanName: line.carePlanName,
         careCharge: line.careCharge.toFixed(2),
       })),
       subTotal: totals.subTotal.toFixed(2),
       discountTotal: totals.discountTotal.toFixed(2),
+      couponCode: coupon?.code ?? null,
+      couponDiscount: (coupon?.discount ?? ZERO).toFixed(2),
       careTotal: totals.careTotal.toFixed(2),
       taxPercent: moneyText(charges.taxPercent),
       taxAmount: totals.taxAmount.toFixed(2),
@@ -581,6 +589,7 @@ export class SalesService implements OnModuleInit {
             createdById: user.id,
           },
         });
+        await this.claimCoupon(tx, id, draft);
         const sale = { id, number, branchId };
         result.push(await this.sell(tx, user, sale, draft.lines));
         const exchange = await this.tradeIn(tx, user, sale, draft, ZERO);
@@ -712,6 +721,10 @@ export class SalesService implements OnModuleInit {
           paymentStatus: statusFor(grandTotal.abs(), paid),
         },
       });
+      if (draft.coupon?.id !== locked.couponId || newCustomer) {
+        await this.claimCoupon(tx, id, draft);
+      }
+      await this.loyalty.sync(tx, locked.orderId);
       await this.post(tx, user, locked, draft);
       if (
         grandTotal
@@ -766,6 +779,7 @@ export class SalesService implements OnModuleInit {
         where: { id },
         data: { deletedAt: new Date(), deletedById: user.id },
       });
+      await this.loyalty.sync(tx, locked.orderId);
       await this.record(tx, AuditAction.DELETED, locked, null);
       return result;
     });
@@ -866,8 +880,23 @@ export class SalesService implements OnModuleInit {
       customerId: dto.customerId,
       sellerId,
       date,
-      ...(await this.drafts.workOut(branchId, date, dto, current?.items)),
+      ...(await this.drafts.workOut(
+        branchId,
+        date,
+        dto,
+        current?.items,
+        current?.couponCode,
+      )),
     };
+  }
+
+  private async claimCoupon(
+    tx: Tx,
+    saleId: string,
+    { coupon, customerId }: Draft,
+  ): Promise<void> {
+    if (!coupon) return;
+    await this.coupons.claim(tx, coupon.id, { contactId: customerId }, saleId);
   }
 
   /** Two people selling one serial ahead at once: the second gets a 409. */
@@ -1268,6 +1297,7 @@ const itemColumns = (line: SaleLine) => ({
   discountType: line.discountType,
   discountValue: line.discountValue.toFixed(4),
   discountAmount: line.discountAmount.toFixed(4),
+  couponDiscount: line.couponDiscount.toFixed(4),
   lineTotal: line.lineTotal.toFixed(4),
   carePlanId: line.carePlanId,
   carePlanName: line.carePlanName,
@@ -1277,7 +1307,7 @@ const itemColumns = (line: SaleLine) => ({
 });
 
 const columns = (
-  { customerId, sellerId, date, charges, totals }: Draft,
+  { customerId, sellerId, date, coupon, charges, totals }: Draft,
   dto: UpdateSaleDto,
 ) => ({
   customerId,
@@ -1285,6 +1315,9 @@ const columns = (
   date,
   subTotal: totals.subTotal.toFixed(4),
   discountTotal: totals.discountTotal.toFixed(4),
+  couponId: coupon?.id ?? null,
+  couponCode: coupon?.code ?? null,
+  couponDiscount: (coupon?.discount ?? ZERO).toFixed(4),
   careTotal: totals.careTotal.toFixed(4),
   taxPercent: charges.taxPercent?.toFixed(2) ?? null,
   taxAmount: totals.taxAmount.toFixed(4),
@@ -1352,12 +1385,14 @@ export const saleSettlement: SettlementSource = {
 export function saleAmounts(
   row: Omit<
     Prisma.SaleGetPayload<object>,
-    'customerId' | 'journalEntryId' | 'deletedById' | 'orderId'
+    'customerId' | 'journalEntryId' | 'deletedById' | 'orderId' | 'couponId'
   >,
 ) {
   return {
     subTotal: moneyText(row.subTotal)!,
     discountTotal: moneyText(row.discountTotal)!,
+    couponCode: row.couponCode,
+    couponDiscount: moneyText(row.couponDiscount)!,
     careTotal: moneyText(row.careTotal)!,
     taxPercent: moneyText(row.taxPercent),
     taxAmount: moneyText(row.taxAmount)!,

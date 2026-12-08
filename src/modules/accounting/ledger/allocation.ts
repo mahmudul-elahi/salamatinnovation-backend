@@ -139,3 +139,25 @@ function chosen(
 
 export const sum = (values: Decimal[]): Decimal =>
   values.reduce((total, v) => total.plus(v), new Decimal(0));
+
+/**
+ * Splits an amount by weight into parts of whole paisa that add up to it
+ * exactly. An amount no larger than the weights' sum never gives a part
+ * larger than its weight.
+ */
+export function splitMoney(total: Decimal, weights: Decimal[]): Decimal[] {
+  const all = sum(weights);
+  if (all.isZero()) return weights.map(() => new Decimal(0));
+  let before = new Decimal(0);
+  let given = new Decimal(0);
+  return weights.map((weight) => {
+    before = before.plus(weight);
+    const upTo = total
+      .times(before)
+      .div(all)
+      .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const part = upTo.minus(given);
+    given = upTo;
+    return part;
+  });
+}

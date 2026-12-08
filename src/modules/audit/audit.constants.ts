@@ -72,6 +72,15 @@ export const AuditEntity = {
   OrderConfirmationOption: 'OrderConfirmationOption',
   /** A storefront customer's sign-in account; label = name and email or phone. */
   CustomerAccount: 'CustomerAccount',
+  /** Label = the code. */
+  Coupon: 'Coupon',
+  Offer: 'Offer',
+  EliteTier: 'EliteTier',
+  EmiBank: 'EmiBank',
+  /** Label = product and serial. */
+  PreOwned: 'PreOwned',
+  /** Label = "SDR-000012". */
+  SellRequest: 'SellRequest',
   WarrantyPolicy: 'WarrantyPolicy',
   WarrantyRequest: 'WarrantyRequest',
   WarrantyClaim: 'WarrantyClaim',

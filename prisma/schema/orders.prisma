@@ -55,10 +55,15 @@ model Order {
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
+  couponId       String?
+  coupon         Coupon?        @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  loyaltyEntries LoyaltyEntry[]
+
   @@index([status, createdAt])
   @@index([customerId, createdAt])
   @@index([accountId, createdAt])
   @@index([email])
+  @@index([couponId])
   @@map("orders")
 }
 
@@ -87,9 +92,16 @@ model OrderItem {
   giftVariant   ProductVariant? @relation("OrderItemGift", fields: [giftVariantId], references: [id], onDelete: Restrict)
   sortOrder     Int             @default(0)
 
+  /// A used device: that unit and no other, quantity 1.
+  preOwnedId     String?
+  preOwned       PreOwned? @relation(fields: [preOwnedId], references: [id], onDelete: Restrict)
+  /// Its share of the coupon; not part of lineTotal.
+  couponDiscount Decimal   @default(0) @db.Decimal(15, 4)
+
   @@index([orderId, sortOrder])
   @@index([variantId])
   @@index([giftVariantId])
+  @@index([preOwnedId])
   @@map("order_items")
 }
 
@@ -258,6 +270,8 @@ model CustomerAccount {
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
 
+  sellRequests SellRequest[]
+
   @@index([contactId])
   @@map("customer_accounts")
 }
@@ -307,8 +321,14 @@ model CartItem {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
-  @@unique([accountId, variantId])
+  preOwnedId String?
+  preOwned   PreOwned? @relation(fields: [preOwnedId], references: [id], onDelete: Cascade)
+  /// preOwnedId, else variantId: each once in a cart.
+  lineKey    String
+
+  @@unique([accountId, lineKey])
   @@index([variantId])
+  @@index([preOwnedId])
   @@map("cart_items")
 }
 

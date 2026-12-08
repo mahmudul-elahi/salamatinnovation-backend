@@ -86,6 +86,13 @@ model File {
   attendanceOutSelfie   AttendanceSession?    @relation("SelfieOut")
   hrAttachment          HrAttachment?
 
+  offerBanner      Offer?            @relation("OfferBanner")
+  eliteTierLogo    EliteTier?        @relation("EliteTierLogo")
+  eliteTierBanner  EliteTier?        @relation("EliteTierBanner")
+  emiBankLogo      EmiBank?          @relation("EmiBankLogo")
+  preOwnedImage    PreOwnedImage?    @relation("PreOwnedImageFile")
+  sellRequestImage SellRequestImage? @relation("SellRequestImageFile")
+
   @@index([folderId])
   @@index([purpose, status, createdAt])
   @@index([status, createdAt])

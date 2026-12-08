@@ -21,8 +21,11 @@ export class AppliedOfferDto {
   @ApiProperty()
   title!: string;
 
-  @ApiProperty({ enum: ['PERCENT', 'FIXED'] })
-  type!: 'PERCENT' | 'FIXED';
+  @ApiProperty({
+    enum: ['PERCENT', 'FIXED', 'PRICE'],
+    description: 'Off the MRP, or the price itself',
+  })
+  type!: 'PERCENT' | 'FIXED' | 'PRICE';
 
   @ApiProperty({ example: '20.00' })
   amount!: string;
@@ -57,7 +60,7 @@ export class VariantPricingDto {
   @ApiProperty({
     type: AppliedOfferDto,
     nullable: true,
-    description: 'The running offer whose discount applies (step 26)',
+    description: 'The running offer that sets the price',
   })
   offer!: AppliedOfferDto | null;
 

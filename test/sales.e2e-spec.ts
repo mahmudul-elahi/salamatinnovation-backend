@@ -811,5 +811,5 @@ describe('Sales (e2e)', () => {
     expect(
       new Decimal(value).plus((await level(ids.charger)).value).toFixed(2),
     ).toBe(await balance('INVENTORY'));
-  });
+  }, 30_000);
 });

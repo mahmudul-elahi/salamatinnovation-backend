@@ -91,6 +91,8 @@ model SerialUnit {
   saleReturnItems     SaleReturnItem[]
   warrantyClaims      WarrantyClaim[]
 
+  preOwned PreOwned?
+
   @@index([variantId, branchId, status])
   @@index([status, createdAt])
   @@index([branchId, status])

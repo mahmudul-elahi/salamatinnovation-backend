@@ -1,6 +1,27 @@
 # Step 26: Coupons, offers, loyalty (elite), EMI, pre-owned, sell-device requests
 
-**Status:** ⬜ · **Depends on:** 25
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 25
+
+## What exists
+- `src/modules/promotions/`: coupons, offers, elite tiers, points, EMI banks.
+- `src/modules/pre-owned/`: used devices for sale, sell-device requests.
+- `prisma/schema/promotions.prisma`, migration `20261214100000_promotions`. Coupons and used devices also in carts, orders and sales.
+- Website routes in `src/modules/storefront/promotions.controllers.ts`.
+- See the README sections "Promotions" and "Used devices". The design below is the original plan; where they differ, the code and this part are right.
+
+## Decisions
+Different from Laravel:
+- **Customer levels are the elite tiers.** A coupon can need a tier (`minTierId`) instead of a list of customers or levels. Guests can't use such a coupon. On the website an account counts only points from its own orders; staff and the counter use all of the contact's points.
+- **No expiry job.** Dates decide whether a coupon or offer works, so it stops on time even if a job fails.
+- **No log of coupon uses.** Uses are counted from orders and sales, so a cancelled order gives its use back. Resuming it does not check the limits again.
+- **No separate validate, apply or remove routes.** The quotes take `couponCode`.
+- **Used devices match a coupon for everything or one naming them**, not one for their product, category or brand.
+- **Points are taken back on returns.** Laravel kept them. As in Laravel, counter sales and phone orders earn none. Points can't be changed by hand or spent.
+- **"Sold" is the serial's own status**, not a flag staff set. `isActive` hides a device.
+- **Device SEO is per product**, as in Laravel. Conditions and storages are attribute values.
+- **Photos of a device offered to us:** at most 10, of 5 MB each (Laravel 10 MB); at most 10 open requests per customer.
+
+Not built here: the best public coupon on the product page and refurbished products (27).
 
 ## Goal
 Promotions (coupons, timed offers), the elite loyalty programme, EMI bank options, the pre-owned (used device) catalogue, and customers' "sell my device" requests.
@@ -77,9 +98,9 @@ model SellDeviceRequest { id String @id @default(uuid())  contactId String?  tit
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] Offers have a type (`Flash Sale`, `Campaign`, `Regular`) and an optional **offer price per variant** (`specialPrice`); the frontend shows discount amount and % against MRP.
-- [ ] EMI banks: per-bank tenure rates (`3 Months`… with charge %, enabled), gateway key, status.
-- [ ] Elite tiers: name, tagline, points needed, logo, banner, benefit list.
+- [x] Offers have a type (`Flash Sale`, `Campaign`, `Regular`) and an optional **offer price per variant** (`specialPrice`); the frontend shows discount amount and % against MRP.
+- [x] EMI banks: per-bank tenure rates (`3 Months`… with charge %, enabled), gateway key, status.
+- [x] Elite tiers: name, tagline, points needed, logo, banner, benefit list.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -88,102 +109,102 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (42)
 
-- [ ] `GET /api/admin/ecommerce/coupons` (CouponController@index)
-- [ ] `POST /api/admin/ecommerce/coupons` (CouponController@store)
-- [ ] `PATCH /api/admin/ecommerce/coupons/status-update/{coupon}` (CouponController@statusUpdate)
-- [ ] `DELETE /api/admin/ecommerce/coupons/{coupon}` (CouponController@destroy)
-- [ ] `GET /api/admin/ecommerce/coupons/{coupon}` (CouponController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/coupons/{coupon}` (CouponController@update)
-- [ ] `GET /api/admin/ecommerce/elites` (EliteController@index)
-- [ ] `POST /api/admin/ecommerce/elites` (EliteController@store)
-- [ ] `DELETE /api/admin/ecommerce/elites/{elite}` (EliteController@destroy)
-- [ ] `GET /api/admin/ecommerce/elites/{elite}` (EliteController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/elites/{elite}` (EliteController@update)
-- [ ] `GET /api/admin/ecommerce/emi-banks` (EmiBankController@index)
-- [ ] `POST /api/admin/ecommerce/emi-banks` (EmiBankController@store)
-- [ ] `DELETE /api/admin/ecommerce/emi-banks/{emi_bank}` (EmiBankController@destroy)
-- [ ] `GET /api/admin/ecommerce/emi-banks/{emi_bank}` (EmiBankController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/emi-banks/{emi_bank}` (EmiBankController@update)
-- [ ] `GET /api/admin/ecommerce/offer-products` (OfferProductController@index)
-- [ ] `POST /api/admin/ecommerce/offer-products` (OfferProductController@store)
-- [ ] `DELETE /api/admin/ecommerce/offer-products/{offer_product}` (OfferProductController@destroy)
-- [ ] `GET /api/admin/ecommerce/offer-products/{offer_product}` (OfferProductController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/offer-products/{offer_product}` (OfferProductController@update)
-- [ ] `GET /api/admin/ecommerce/offers` (OfferController@index)
-- [ ] `POST /api/admin/ecommerce/offers` (OfferController@store)
-- [ ] `DELETE /api/admin/ecommerce/offers/{offer}` (OfferController@destroy)
-- [ ] `GET /api/admin/ecommerce/offers/{offer}` (OfferController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/offers/{offer}` (OfferController@update)
-- [ ] `GET /api/admin/ecommerce/pre-owned-product-seos` (PreOwnedProductSeoController@index)
-- [ ] `GET /api/admin/ecommerce/pre-owned-product-seos/{product}` (PreOwnedProductSeoController@show)
-- [ ] `PATCH /api/admin/ecommerce/pre-owned-product-seos/{product}` (PreOwnedProductSeoController@update)
-- [ ] `GET /api/admin/ecommerce/pre-owned-products` (PreOwnedProductController@index)
-- [ ] `POST /api/admin/ecommerce/pre-owned-products` (PreOwnedProductController@store)
-- [ ] `GET /api/admin/ecommerce/pre-owned-products/{preOwned}/care` (PreOwnedCareController@index)
-- [ ] `POST /api/admin/ecommerce/pre-owned-products/{preOwned}/care` (PreOwnedCareController@store)
-- [ ] `PATCH /api/admin/ecommerce/pre-owned-products/{preOwned}/price` (PreOwnedProductController@updatePrice)
-- [ ] `PATCH /api/admin/ecommerce/pre-owned-products/{preOwned}/status` (PreOwnedProductController@statusUpdate)
-- [ ] `DELETE /api/admin/ecommerce/pre-owned-products/{pre_owned_product}` (PreOwnedProductController@destroy)
-- [ ] `GET /api/admin/ecommerce/pre-owned-products/{pre_owned_product}` (PreOwnedProductController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/pre-owned-products/{pre_owned_product}` (PreOwnedProductController@update)
-- [ ] `GET /api/admin/ecommerce/sell-device-requests` (SellDeviceRequestController@index)
-- [ ] `DELETE /api/admin/ecommerce/sell-device-requests/{sellDeviceRequest}` (SellDeviceRequestController@destroy)
-- [ ] `GET /api/admin/ecommerce/sell-device-requests/{sellDeviceRequest}` (SellDeviceRequestController@show)
-- [ ] `PATCH /api/admin/ecommerce/sell-device-requests/{sellDeviceRequest}` (SellDeviceRequestController@update)
+- [x] `GET /api/admin/ecommerce/coupons` (CouponController@index) → GET /api/coupons
+- [x] `POST /api/admin/ecommerce/coupons` (CouponController@store) → POST /api/coupons
+- [x] `PATCH /api/admin/ecommerce/coupons/status-update/{coupon}` (CouponController@statusUpdate) → PATCH /api/coupons/:id (isActive)
+- [x] `DELETE /api/admin/ecommerce/coupons/{coupon}` (CouponController@destroy) → DELETE /api/coupons/:id
+- [x] `GET /api/admin/ecommerce/coupons/{coupon}` (CouponController@show) → GET /api/coupons/:id
+- [x] `PUT|PATCH /api/admin/ecommerce/coupons/{coupon}` (CouponController@update) → PATCH /api/coupons/:id
+- [x] `GET /api/admin/ecommerce/elites` (EliteController@index) → GET /api/elite-tiers
+- [x] `POST /api/admin/ecommerce/elites` (EliteController@store) → POST /api/elite-tiers
+- [x] `DELETE /api/admin/ecommerce/elites/{elite}` (EliteController@destroy) → DELETE /api/elite-tiers/:id
+- [x] `GET /api/admin/ecommerce/elites/{elite}` (EliteController@show) → GET /api/elite-tiers/:id
+- [x] `PUT|PATCH /api/admin/ecommerce/elites/{elite}` (EliteController@update) → PATCH /api/elite-tiers/:id
+- [x] `GET /api/admin/ecommerce/emi-banks` (EmiBankController@index) → GET /api/emi-banks
+- [x] `POST /api/admin/ecommerce/emi-banks` (EmiBankController@store) → POST /api/emi-banks
+- [x] `DELETE /api/admin/ecommerce/emi-banks/{emi_bank}` (EmiBankController@destroy) → DELETE /api/emi-banks/:id
+- [x] `GET /api/admin/ecommerce/emi-banks/{emi_bank}` (EmiBankController@show) → GET /api/emi-banks/:id
+- [x] `PUT|PATCH /api/admin/ecommerce/emi-banks/{emi_bank}` (EmiBankController@update) → PATCH /api/emi-banks/:id
+- [x] `GET /api/admin/ecommerce/offer-products` (OfferProductController@index) → replaced by `items` in /api/offers
+- [x] `POST /api/admin/ecommerce/offer-products` (OfferProductController@store) → replaced by `items` in /api/offers
+- [x] `DELETE /api/admin/ecommerce/offer-products/{offer_product}` (OfferProductController@destroy) → replaced by `items` in /api/offers
+- [x] `GET /api/admin/ecommerce/offer-products/{offer_product}` (OfferProductController@show) → replaced by `items` in /api/offers
+- [x] `PUT|PATCH /api/admin/ecommerce/offer-products/{offer_product}` (OfferProductController@update) → replaced by `items` in /api/offers
+- [x] `GET /api/admin/ecommerce/offers` (OfferController@index) → GET /api/offers
+- [x] `POST /api/admin/ecommerce/offers` (OfferController@store) → POST /api/offers
+- [x] `DELETE /api/admin/ecommerce/offers/{offer}` (OfferController@destroy) → DELETE /api/offers/:id
+- [x] `GET /api/admin/ecommerce/offers/{offer}` (OfferController@show) → GET /api/offers/:id
+- [x] `PUT|PATCH /api/admin/ecommerce/offers/{offer}` (OfferController@update) → PATCH /api/offers/:id
+- [x] `GET /api/admin/ecommerce/pre-owned-product-seos` (PreOwnedProductSeoController@index) → GET /api/pre-owned, then /api/seo/pre-owned/:productId
+- [x] `GET /api/admin/ecommerce/pre-owned-product-seos/{product}` (PreOwnedProductSeoController@show) → GET /api/seo/pre-owned/:productId
+- [x] `PATCH /api/admin/ecommerce/pre-owned-product-seos/{product}` (PreOwnedProductSeoController@update) → PUT /api/seo/pre-owned/:productId
+- [x] `GET /api/admin/ecommerce/pre-owned-products` (PreOwnedProductController@index) → GET /api/pre-owned
+- [x] `POST /api/admin/ecommerce/pre-owned-products` (PreOwnedProductController@store) → POST /api/pre-owned
+- [x] `GET /api/admin/ecommerce/pre-owned-products/{preOwned}/care` (PreOwnedCareController@index) → GET /api/pre-owned/:id
+- [x] `POST /api/admin/ecommerce/pre-owned-products/{preOwned}/care` (PreOwnedCareController@store) → PATCH /api/pre-owned/:id (care plans)
+- [x] `PATCH /api/admin/ecommerce/pre-owned-products/{preOwned}/price` (PreOwnedProductController@updatePrice) → PATCH /api/pre-owned/:id (price)
+- [x] `PATCH /api/admin/ecommerce/pre-owned-products/{preOwned}/status` (PreOwnedProductController@statusUpdate) → PATCH /api/pre-owned/:id (isActive; sold follows the serial)
+- [x] `DELETE /api/admin/ecommerce/pre-owned-products/{pre_owned_product}` (PreOwnedProductController@destroy) → DELETE /api/pre-owned/:id
+- [x] `GET /api/admin/ecommerce/pre-owned-products/{pre_owned_product}` (PreOwnedProductController@show) → GET /api/pre-owned/:id
+- [x] `PUT|PATCH /api/admin/ecommerce/pre-owned-products/{pre_owned_product}` (PreOwnedProductController@update) → PATCH /api/pre-owned/:id
+- [x] `GET /api/admin/ecommerce/sell-device-requests` (SellDeviceRequestController@index) → GET /api/sell-device-requests
+- [x] `DELETE /api/admin/ecommerce/sell-device-requests/{sellDeviceRequest}` (SellDeviceRequestController@destroy) → DELETE /api/sell-device-requests/:id
+- [x] `GET /api/admin/ecommerce/sell-device-requests/{sellDeviceRequest}` (SellDeviceRequestController@show) → GET /api/sell-device-requests/:id
+- [x] `PATCH /api/admin/ecommerce/sell-device-requests/{sellDeviceRequest}` (SellDeviceRequestController@update) → PATCH /api/sell-device-requests/:id
 
 ### Tables (22)
 
-- [ ] `contact_elite_histories` (storefront (tekzo-api)): Ecommerce/Elite/ContactEliteHistory
-- [ ] `coupon_customer_scopes`: Coupon/CouponCustomerScope
-- [ ] `coupon_product`
-- [ ] `coupon_product_scopes`: Coupon/CouponProductScope
-- [ ] `coupon_products` (legacy (no migration), not in live DB): Coupon/CouponProduct
-- [ ] `customer_coupon_logs`: Coupon/CustomerCouponLog
-- [ ] `customer_levels`: Coupon/CustomerLevel
-- [ ] `elites`: Ecommerce/Elite/Elite
-- [ ] `emi_banks`: Ecommerce/Emi/EmiBank
-- [ ] `emi_tenures`: Ecommerce/Emi/EmiTenure
-- [ ] `new_coupons`: Coupon/NewCoupon
-- [ ] `offer_products`: Ecommerce/Offer/OfferProduct
-- [ ] `offers`: Ecommerce/Offer/Offer
-- [ ] `point_transactions` (storefront (tekzo-api)): Ecommerce/Elite/PointTransaction
-- [ ] `pre_owned_attributes`: PreOwned/PreOwnedAttribute
-- [ ] `pre_owned_cares`: PreOwned/PreOwnedCare
-- [ ] `pre_owned_images`: PreOwned/PreOwnedImage
-- [ ] `pre_owned_product_seos`: PreOwned/PreOwnedProductSeo
-- [ ] `pre_owneds`: PreOwned/PreOwned
-- [ ] `sell_device_request_features` (storefront (tekzo-api)): SellDeviceRequest/SellDeviceRequestFeature
-- [ ] `sell_device_request_images` (storefront (tekzo-api)): SellDeviceRequest/SellDeviceRequestImage
-- [ ] `sell_device_requests` (storefront (tekzo-api)): SellDeviceRequest/SellDeviceRequest
+- [x] `contact_elite_histories` (storefront (tekzo-api)): Ecommerce/Elite/ContactEliteHistory → dropped: the tier follows the points
+- [x] `coupon_customer_scopes`: Coupon/CouponCustomerScope → `coupons.minTierId`
+- [x] `coupon_product` → `coupon_targets`
+- [x] `coupon_product_scopes`: Coupon/CouponProductScope → `coupon_targets`
+- [x] `coupon_products` (legacy (no migration), not in live DB): Coupon/CouponProduct → dropped: not in the live database
+- [x] `customer_coupon_logs`: Coupon/CustomerCouponLog → replaced by `couponId` on orders and sales
+- [x] `customer_levels`: Coupon/CustomerLevel → `elite_tiers`
+- [x] `elites`: Ecommerce/Elite/Elite → `elite_tiers`
+- [x] `emi_banks`: Ecommerce/Emi/EmiBank → `emi_banks`
+- [x] `emi_tenures`: Ecommerce/Emi/EmiTenure → `emi_tenures`
+- [x] `new_coupons`: Coupon/NewCoupon → `coupons`
+- [x] `offer_products`: Ecommerce/Offer/OfferProduct → `offer_items`
+- [x] `offers`: Ecommerce/Offer/Offer → `offers`
+- [x] `point_transactions` (storefront (tekzo-api)): Ecommerce/Elite/PointTransaction → `loyalty_entries`
+- [x] `pre_owned_attributes`: PreOwned/PreOwnedAttribute → `pre_owned_attributes`
+- [x] `pre_owned_cares`: PreOwned/PreOwnedCare → `pre_owned_care_plans`
+- [x] `pre_owned_images`: PreOwned/PreOwnedImage → `pre_owned_images`
+- [x] `pre_owned_product_seos`: PreOwned/PreOwnedProductSeo → `seo_meta` (`PRE_OWNED`)
+- [x] `pre_owneds`: PreOwned/PreOwned → `pre_owned`
+- [x] `sell_device_request_features` (storefront (tekzo-api)): SellDeviceRequest/SellDeviceRequestFeature → `sell_requests.features`
+- [x] `sell_device_request_images` (storefront (tekzo-api)): SellDeviceRequest/SellDeviceRequestImage → `sell_request_images`
+- [x] `sell_device_requests` (storefront (tekzo-api)): SellDeviceRequest/SellDeviceRequest → `sell_requests`
 
 ### Permissions (25)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_coupons` → `coupons:write`
-- [ ] `create_elites` → `elites:write`
-- [ ] `create_emi_banks` → `emi_banks:write`
-- [ ] `create_offers` → `offers:write`
-- [ ] `create_pre_owned_products` → `pre_owned:write`
-- [ ] `delete_coupons` → `coupons:delete`
-- [ ] `delete_elites` → `elites:delete`
-- [ ] `delete_emi_banks` → `emi_banks:delete`
-- [ ] `delete_offers` → `offers:delete`
-- [ ] `delete_pre_owned_products` → `pre_owned:delete`
-- [ ] `delete_sell_device_requests` → `sell_device_requests:delete`
-- [ ] `status_update_coupons` → `coupons:write`
-- [ ] `update_coupons` → `coupons:write`
-- [ ] `update_elites` → `elites:write`
-- [ ] `update_emi_banks` → `emi_banks:write`
-- [ ] `update_offers` → `offers:write`
-- [ ] `update_pre_owned_products` → `pre_owned:write`
-- [ ] `update_sell_device_requests` → `sell_device_requests:write`
-- [ ] `update_status_pre_owned_products` → `pre_owned:write`
-- [ ] `view_coupons` → `coupons:read`
-- [ ] `view_elites` → `elites:read`
-- [ ] `view_emi_banks` → `emi_banks:read`
-- [ ] `view_offers` → `offers:read`
-- [ ] `view_pre_owned_products` → `pre_owned:read`
-- [ ] `view_sell_device_requests` → `sell_device_requests:read`
+- [x] `create_coupons` → `coupons:write`
+- [x] `create_elites` → `elites:write`
+- [x] `create_emi_banks` → `emi_banks:write`
+- [x] `create_offers` → `offers:write`
+- [x] `create_pre_owned_products` → `pre_owned:write`
+- [x] `delete_coupons` → `coupons:delete`
+- [x] `delete_elites` → `elites:delete`
+- [x] `delete_emi_banks` → `emi_banks:delete`
+- [x] `delete_offers` → `offers:delete`
+- [x] `delete_pre_owned_products` → `pre_owned:delete`
+- [x] `delete_sell_device_requests` → `sell_device_requests:delete`
+- [x] `status_update_coupons` → `coupons:write`
+- [x] `update_coupons` → `coupons:write`
+- [x] `update_elites` → `elites:write`
+- [x] `update_emi_banks` → `emi_banks:write`
+- [x] `update_offers` → `offers:write`
+- [x] `update_pre_owned_products` → `pre_owned:write`
+- [x] `update_sell_device_requests` → `sell_device_requests:write`
+- [x] `update_status_pre_owned_products` → `pre_owned:write`
+- [x] `view_coupons` → `coupons:read`
+- [x] `view_elites` → `elites:read`
+- [x] `view_emi_banks` → `emi_banks:read`
+- [x] `view_offers` → `offers:read`
+- [x] `view_pre_owned_products` → `pre_owned:read`
+- [x] `view_sell_device_requests` → `sell_device_requests:read`
 
 </details>

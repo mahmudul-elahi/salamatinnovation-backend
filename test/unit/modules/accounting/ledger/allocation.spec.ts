@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type OpenDocument,
   planAllocation,
+  splitMoney,
 } from '../../../../../src/modules/accounting/ledger/allocation.js';
 
 const d = (value: Decimal.Value) => new Decimal(value);
@@ -198,5 +199,23 @@ describe('planAllocation (Laravel applyCustomerPayment)', () => {
         1000,
       );
     });
+  });
+});
+
+describe('splitMoney', () => {
+  const texts = (values: Decimal[]) => values.map((v) => v.toFixed(2));
+
+  it('splits money to the paisa, never above a weight', () => {
+    expect(texts(splitMoney(d(100), [d(1), d(1), d(1)]))).toEqual([
+      '33.33',
+      '33.34',
+      '33.33',
+    ]);
+    expect(texts(splitMoney(d('0.02'), [d('0.01'), d('0.01'), d(0)]))).toEqual([
+      '0.01',
+      '0.01',
+      '0.00',
+    ]);
+    expect(texts(splitMoney(d(5), [d(0), d(0)]))).toEqual(['0.00', '0.00']);
   });
 });

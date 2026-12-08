@@ -1,0 +1,295 @@
+// Promotions (step 26): coupons, offers, the elite loyalty programme and EMI
+// plans; and used devices, sold by us or offered to us.
+
+/// Uses are the orders and sales that carry it; there is no separate log.
+model Coupon {
+  id               String         @id @default(uuid())
+  /// Upper case.
+  code             String         @unique @db.VarChar(50)
+  discountType     DiscountType
+  discountValue    Decimal        @db.Decimal(15, 4)
+  /// Goods (without care plans and delivery) must come to this.
+  minPurchase      Decimal?       @db.Decimal(15, 4)
+  /// Whole days in the company's time zone; the end day is included.
+  startDate        DateTime       @db.Date
+  endDate          DateTime       @db.Date
+  usageLimit       Int?
+  /// Null: no limit.
+  perCustomerLimit Int?           @default(1)
+  /// Shown on the storefront; a private code has to be known.
+  isPublic         Boolean        @default(false)
+  channels         SalesChannel[]
+  isActive         Boolean        @default(true)
+  /// Only for customers of this tier and above.
+  minTierId        String?
+  minTier          EliteTier?     @relation(fields: [minTierId], references: [id], onDelete: Restrict)
+  /// None: everything.
+  targets          CouponTarget[]
+  orders           Order[]
+  sales            Sale[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([isPublic, isActive, endDate])
+  @@index([minTierId])
+  @@map("coupons")
+}
+
+/// What a coupon is for: one of these is set. Restrict, because a coupon
+/// that lost its last target would be for everything.
+model CouponTarget {
+  id         String    @id @default(uuid())
+  couponId   String
+  coupon     Coupon    @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product?  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// With the categories below it.
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brandId    String?
+  brand      Brand?    @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  preOwnedId String?
+  preOwned   PreOwned? @relation(fields: [preOwnedId], references: [id], onDelete: Restrict)
+
+  @@index([couponId])
+  @@index([productId])
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([preOwnedId])
+  @@map("coupon_targets")
+}
+
+model Offer {
+  id           String      @id @default(uuid())
+  title        String      @db.VarChar(255)
+  slug         String      @unique @db.VarChar(255)
+  description  String?
+  bannerFileId String?     @unique
+  banner       File?       @relation("OfferBanner", fields: [bannerFileId], references: [id], onDelete: SetNull)
+  type         OfferType
+  startsAt     DateTime
+  endsAt       DateTime
+  /// Of the running offers on a variant, the highest sets its price.
+  priority     Int         @default(0)
+  isActive     Boolean     @default(true)
+  items        OfferItem[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([isActive, startsAt, endsAt])
+  @@map("offers")
+}
+
+/// A discount off the MRP, or a price; with neither, the variant is only
+/// shown with the offer.
+model OfferItem {
+  id             String         @id @default(uuid())
+  offerId        String
+  offer          Offer          @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  variantId      String
+  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  discountType   DiscountType?
+  discountAmount Decimal?       @db.Decimal(15, 4)
+  specialPrice   Decimal?       @db.Decimal(15, 4)
+  sortOrder      Int            @default(0)
+
+  @@unique([offerId, variantId])
+  @@index([variantId])
+  @@map("offer_items")
+}
+
+/// A level of the loyalty programme, reached with points.
+model EliteTier {
+  id           String   @id @default(uuid())
+  name         String   @unique @db.VarChar(100)
+  tagline      String?  @db.VarChar(255)
+  logoFileId   String?  @unique
+  logo         File?    @relation("EliteTierLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  bannerFileId String?  @unique
+  banner       File?    @relation("EliteTierBanner", fields: [bannerFileId], references: [id], onDelete: SetNull)
+  benefits     String[]
+  minPoints    Int      @unique
+  coupons      Coupon[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("elite_tiers")
+}
+
+/// Points an order gave or took back; they add up to Contact.loyaltyPoints.
+model LoyaltyEntry {
+  id           String   @id @default(uuid())
+  contactId    String
+  contact      Contact  @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  orderId      String?
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  points       Int
+  balanceAfter Int
+  /// The tier these points lifted the customer to, by its name then.
+  tierReached  String?  @db.VarChar(100)
+  note         String?  @db.VarChar(500)
+  createdAt    DateTime @default(now())
+
+  @@index([contactId, createdAt])
+  @@index([orderId])
+  @@map("loyalty_entries")
+}
+
+model EmiBank {
+  id         String      @id @default(uuid())
+  name       String      @unique @db.VarChar(150)
+  /// The bank's key at the payment gateway.
+  gatewayKey String?     @db.VarChar(100)
+  logoFileId String?     @unique
+  logo       File?       @relation("EmiBankLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  isActive   Boolean     @default(true)
+  tenures    EmiTenure[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@map("emi_banks")
+}
+
+model EmiTenure {
+  bankId     String
+  bank       EmiBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  months     Int
+  /// Percent of the price, for the whole period.
+  chargeRate Decimal @db.Decimal(7, 4)
+  isActive   Boolean @default(true)
+
+  @@id([bankId, months])
+  @@map("emi_tenures")
+}
+
+/// A used device for sale: one serial unit with a price and photos of its
+/// own. Whether it is sold is the unit's status.
+model PreOwned {
+  id               String              @id @default(uuid())
+  serialUnitId     String              @unique
+  serialUnit       SerialUnit          @relation(fields: [serialUnitId], references: [id], onDelete: Restrict)
+  price            Decimal             @db.Decimal(15, 4)
+  discountType     DiscountType?
+  discountValue    Decimal             @default(0) @db.Decimal(15, 4)
+  bookingAmount    Decimal?            @db.Decimal(15, 4)
+  purchasePoint    Int                 @default(0)
+  batteryHealth    String?             @db.VarChar(100)
+  hasBox           Boolean             @default(false)
+  chargingTime     String?             @db.VarChar(100)
+  officialWarranty String?             @db.VarChar(255)
+  description      String?
+  isActive         Boolean             @default(true)
+  /// The first is the thumbnail.
+  images           PreOwnedImage[]
+  attributes       PreOwnedAttribute[]
+  carePlans        PreOwnedCarePlan[]
+  gifts            PreOwnedGift[]
+  couponTargets    CouponTarget[]
+  orderItems       OrderItem[]
+  cartItems        CartItem[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([isActive, createdAt])
+  @@map("pre_owned")
+}
+
+model PreOwnedImage {
+  id         String   @id @default(uuid())
+  preOwnedId String
+  preOwned   PreOwned @relation(fields: [preOwnedId], references: [id], onDelete: Cascade)
+  fileId     String   @unique
+  file       File     @relation("PreOwnedImageFile", fields: [fileId], references: [id], onDelete: Restrict)
+  sortOrder  Int      @default(0)
+
+  @@index([preOwnedId, sortOrder])
+  @@map("pre_owned_images")
+}
+
+/// What customers filter on: condition, storage, region…
+model PreOwnedAttribute {
+  preOwnedId       String
+  preOwned         PreOwned       @relation(fields: [preOwnedId], references: [id], onDelete: Cascade)
+  attributeValueId String
+  attributeValue   AttributeValue @relation(fields: [attributeValueId], references: [id], onDelete: Restrict)
+
+  @@id([preOwnedId, attributeValueId])
+  @@index([attributeValueId])
+  @@map("pre_owned_attributes")
+}
+
+model PreOwnedCarePlan {
+  preOwnedId String
+  preOwned   PreOwned @relation(fields: [preOwnedId], references: [id], onDelete: Cascade)
+  carePlanId String
+  carePlan   CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+
+  @@id([preOwnedId, carePlanId])
+  @@index([carePlanId])
+  @@map("pre_owned_care_plans")
+}
+
+/// The customer picks one of these, free with the device.
+model PreOwnedGift {
+  preOwnedId String
+  preOwned   PreOwned       @relation(fields: [preOwnedId], references: [id], onDelete: Cascade)
+  variantId  String
+  variant    ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@id([preOwnedId, variantId])
+  @@index([variantId])
+  @@map("pre_owned_gifts")
+}
+
+/// A customer offers us their used device.
+model SellRequest {
+  id                 String             @id @default(uuid())
+  /// SDR-000012.
+  seq                Int                @unique @default(autoincrement())
+  accountId          String?
+  account            CustomerAccount?   @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  contactId          String?
+  contact            Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  phone              String             @db.VarChar(20)
+  title              String             @db.VarChar(120)
+  categoryId         String?
+  category           Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brandId            String?
+  brand              Brand?             @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  districtId         Int?
+  district           District?          @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  model              String             @db.VarChar(191)
+  condition          DeviceCondition
+  ram                String?            @db.VarChar(50)
+  storage            String?            @db.VarChar(50)
+  color              String?            @db.VarChar(50)
+  isExchangePossible Boolean            @default(false)
+  askingPrice        Decimal            @db.Decimal(15, 4)
+  isNegotiable       Boolean            @default(false)
+  videoUrl           String?            @db.VarChar(500)
+  description        String?            @db.VarChar(2000)
+  /// [{ "name": "Battery", "value": "87%" }]
+  features           Json               @default("[]")
+  status             SellRequestStatus  @default(PENDING)
+  adminNote          String?            @db.VarChar(2000)
+  images             SellRequestImage[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([accountId, createdAt])
+  @@index([contactId])
+  @@map("sell_requests")
+}
+
+model SellRequestImage {
+  id        String      @id @default(uuid())
+  requestId String
+  request   SellRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fileId    String      @unique
+  file      File        @relation("SellRequestImageFile", fields: [fileId], references: [id], onDelete: Restrict)
+  sortOrder Int         @default(0)
+
+  @@index([requestId, sortOrder])
+  @@map("sell_request_images")
+}

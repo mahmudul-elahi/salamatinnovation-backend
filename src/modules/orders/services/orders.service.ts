@@ -13,6 +13,8 @@ import {
   OrderStatus,
   Prisma,
   SaleItemKind,
+  SalesChannel,
+  SerialStatus,
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import { createPaginatedResult } from '../../../common/pagination/paginated-result.interface.js';
@@ -20,6 +22,7 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import type { Plain } from '../../../common/types/plain.js';
 import { moneyText } from '../../../common/validation/money.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { sum } from '../../accounting/ledger/allocation.js';
 import { AccountingSupport } from '../../accounting/services/accounting-support.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
@@ -29,6 +32,12 @@ import { GeoService } from '../../geo/geo.service.js';
 import { toStockVariant } from '../../inventory/dto/common.dto.js';
 import { lockStockIn } from '../../inventory/ledger/ledger.js';
 import { StockSupport } from '../../inventory/services/stock-support.js';
+import { deviceIsFree, usedUnits } from '../../pre-owned/pre-owned.rules.js';
+import {
+  type AppliedCoupon,
+  CouponsService,
+} from '../../promotions/services/coupons.service.js';
+import { LoyaltyService } from '../../promotions/services/loyalty.service.js';
 import { decimal } from '../../purchases/services/purchase-support.js';
 import type {
   DeliveryDto,
@@ -79,6 +88,7 @@ export interface PlaceOrder extends Omit<DeliveryDto, 'customerNote'> {
   customerNote?: string | null;
   shippingCharge: Decimal;
   bookingTotal?: Decimal;
+  coupon?: AppliedCoupon | null;
   lines: PricedLine[];
   createdById: string | null;
 }
@@ -98,6 +108,8 @@ export class OrdersService {
     private readonly catalog: OrderCatalog,
     private readonly geo: GeoService,
     private readonly stock: StockSupport,
+    private readonly coupons: CouponsService,
+    private readonly loyalty: LoyaltyService,
     private readonly events: EventEmitter2,
   ) {}
 
@@ -206,7 +218,7 @@ export class OrdersService {
 
   /** The order, locked until the transaction ends. */
   async lock(tx: Tx, id: string): Promise<OrderRow> {
-    await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR NO KEY UPDATE`;
     return this.load(id, tx);
   }
 
@@ -244,6 +256,8 @@ export class OrdersService {
         unitPrice: moneyText(item.unitPrice)!,
         unitDiscount: moneyText(item.unitDiscount)!,
         lineTotal: moneyText(item.lineTotal)!,
+        couponDiscount: moneyText(item.couponDiscount)!,
+        preOwnedId: item.preOwnedId,
         carePlanId: item.carePlanId,
         carePlanName: item.carePlanName,
         careCharge: moneyText(item.careCharge)!,
@@ -306,8 +320,13 @@ export class OrdersService {
       districtId: input.districtId,
       areaId: input.areaId,
     });
+    await this.holdDevices(
+      tx,
+      input.lines.flatMap((l) => l.preOwnedId ?? []),
+    );
+    const { coupon } = input;
     const totals = orderTotals(input.lines, {
-      couponDiscount: new Decimal(0),
+      couponDiscount: coupon?.discount ?? new Decimal(0),
       shippingCharge: input.shippingCharge,
     });
     const { value, number } = await this.sequences.next(tx, DocumentType.ORDER);
@@ -322,6 +341,8 @@ export class OrdersService {
         email: input.email,
         paymentMethod: input.paymentMethod,
         bookingTotal: (input.bookingTotal ?? new Decimal(0)).toFixed(4),
+        couponId: coupon?.id,
+        couponCode: coupon?.code,
         ...totalColumns(totals),
         shippingCharge: input.shippingCharge.toFixed(4),
         recipientName: input.recipientName,
@@ -331,13 +352,30 @@ export class OrdersService {
         areaId: place.areaId,
         customerNote: input.customerNote,
         createdById: input.createdById,
-        items: { create: input.lines.map(itemColumns) },
+        items: {
+          create: input.lines.map((line, i) => ({
+            ...itemColumns(line, i),
+            couponDiscount: (coupon?.shares[i] ?? new Decimal(0)).toFixed(4),
+          })),
+        },
         history: {
           create: { to: input.status, byId: input.createdById },
         },
       },
       select: { id: true },
     });
+    if (coupon) {
+      await this.coupons.claim(
+        tx,
+        coupon.id,
+        {
+          contactId: input.customerId,
+          accountId: input.accountId,
+          email: input.email,
+        },
+        id,
+      );
+    }
     const row = await this.load(id, tx);
     await this.record(tx, AuditAction.CREATED, null, row);
     return row;
@@ -353,10 +391,11 @@ export class OrdersService {
 
   /** Notes can change any time; the rest until it becomes a sale. */
   async update(id: string, dto: UpdateOrderDto): Promise<OrderDetailDto> {
-    const { note, customerNote, shippingCharge, ...delivery } = dto;
+    const { note, customerNote, shippingCharge, couponCode, ...delivery } = dto;
     return this.change(id, async (tx, row) => {
       if (
         shippingCharge !== undefined ||
+        couponCode !== undefined ||
         Object.values(delivery).some((value) => value !== undefined)
       ) {
         assertOpen(row);
@@ -379,7 +418,12 @@ export class OrdersService {
         where: { id },
         data: { ...delivery, ...place, note, customerNote, shippingCharge },
       });
-      if (shippingCharge !== undefined) await this.retotal(tx, id);
+      if (couponCode !== undefined && couponCode !== row.couponCode) {
+        await this.setCoupon(tx, row, couponCode);
+      }
+      if (shippingCharge !== undefined || couponCode !== undefined) {
+        await this.retotal(tx, id);
+      }
     });
   }
 
@@ -387,6 +431,7 @@ export class OrdersService {
     return this.change(id, async (tx, row) => {
       assertOpen(row);
       const [line] = await this.catalog.accept([dto], { online: false });
+      await this.holdDevices(tx, dto.preOwnedId ? [dto.preOwnedId] : []);
       const last = Math.max(0, ...row.items.map((i) => i.sortOrder));
       await tx.orderItem.create({
         data: { ...itemColumns(line, last + 1), orderId: id },
@@ -410,9 +455,16 @@ export class OrdersService {
       const item = ownItem(row, itemId);
       const request = {
         variantId: dto.variantId ?? item.variantId,
+        preOwnedId: item.preOwnedId,
         quantity: dto.quantity ?? item.quantity,
       };
       const swapped = request.variantId !== item.variantId;
+      if (swapped && item.preOwnedId) {
+        throw new BadRequestException(
+          'A used device is not swapped for something else; add that as a line and remove this one.',
+        );
+      }
+      const options = { online: false, orderId: id };
       const carePlanId =
         dto.carePlanId !== undefined ? dto.carePlanId : item.carePlanId;
       const giftVariantId =
@@ -424,9 +476,9 @@ export class OrdersService {
         giftVariantId: dto.giftVariantId,
       };
       const [, withCare, withGift] = await Promise.all([
-        this.catalog.accept([{ ...request, ...asked }], { online: false }),
-        this.catalog.price([{ ...request, carePlanId }], { online: false }),
-        this.catalog.price([{ ...request, giftVariantId }], { online: false }),
+        this.catalog.accept([{ ...request, ...asked }], options),
+        this.catalog.price([{ ...request, carePlanId }], options),
+        this.catalog.price([{ ...request, giftVariantId }], options),
       ]);
       const line = {
         ...withCare[0],
@@ -492,16 +544,27 @@ export class OrdersService {
     });
   }
 
-  /** Totals from the saved lines; what is set aside follows them. */
+  /**
+   * Totals from the saved lines; the coupon and what is set aside follow
+   * them. Refused when the coupon no longer fits.
+   */
   async retotal(tx: Tx, id: string): Promise<void> {
     const row = await this.load(id, tx);
+    const shares = await this.couponShares(tx, row);
+    for (const [i, item] of row.items.entries()) {
+      if (shares[i].eq(item.couponDiscount.toString())) continue;
+      await tx.orderItem.update({
+        where: { id: item.id },
+        data: { couponDiscount: shares[i].toFixed(4) },
+      });
+    }
     const totals = orderTotals(
       row.items.map((i) => ({
         lineTotal: decimal(i.lineTotal),
         careCharge: decimal(i.careCharge),
       })),
       {
-        couponDiscount: decimal(row.couponDiscount),
+        couponDiscount: sum(shares),
         shippingCharge: decimal(row.shippingCharge),
       },
     );
@@ -578,6 +641,14 @@ export class OrdersService {
             data: { bookedAt: null },
           });
         }
+        // Cancelled: its used devices may be promised to someone else now.
+        if (!OPEN_STATUSES.includes(row.status) && OPEN_STATUSES.includes(to)) {
+          await this.holdDevices(
+            tx,
+            row.items.flatMap((i) => i.preOwnedId ?? []),
+            id,
+          );
+        }
         await this.setStatus(tx, row, to, byId, note);
         await after?.(tx, row);
         return { orderId: id, from: row.status, to };
@@ -608,6 +679,7 @@ export class OrdersService {
       },
       tx,
     );
+    await this.loyalty.sync(tx, row.id);
   }
 
   async reserveIn(
@@ -671,6 +743,78 @@ export class OrdersService {
     return this.toDetail(saved);
   }
 
+  /** Gives the order another coupon (as for a new order), or none. */
+  private async setCoupon(
+    tx: Tx,
+    row: OrderRow,
+    code: string | null,
+  ): Promise<void> {
+    const { id } = row;
+    let couponId: string | null = null;
+    if (code) {
+      const customer = {
+        contactId: row.customerId,
+        email: row.email,
+      };
+      const coupon = await this.coupons.apply(
+        code,
+        basket(row),
+        { channel: SalesChannel.ONLINE, customer },
+        tx,
+      );
+      couponId = coupon.id;
+      await this.coupons.claim(tx, couponId, customer, id);
+    }
+    await tx.order.update({
+      where: { id },
+      data: { couponId, couponCode: code },
+    });
+    await tx.orderItem.updateMany({
+      where: { orderId: id },
+      data: { couponDiscount: 0 },
+    });
+  }
+
+  private async couponShares(tx: Tx, row: OrderRow): Promise<Decimal[]> {
+    if (!row.couponId) {
+      return row.items.map((i) =>
+        Decimal.min(decimal(i.couponDiscount), decimal(i.lineTotal)),
+      );
+    }
+    try {
+      const { shares } = await this.coupons.apply(
+        row.couponCode!,
+        basket(row),
+        { channel: SalesChannel.ONLINE, agreed: true },
+        tx,
+      );
+      return shares;
+    } catch (err) {
+      if (!(err instanceof BadRequestException)) throw err;
+      throw new ConflictException(
+        `${err.message} Take it off the order first (couponCode: null).`,
+      );
+    }
+  }
+
+  /** Locks used devices until the order is saved; 409 if one is taken. */
+  private async holdDevices(
+    tx: Tx,
+    ids: string[],
+    orderId?: string,
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    await tx.$queryRaw`
+      SELECT id FROM pre_owned WHERE id IN (${Prisma.join(ids)})
+      ORDER BY id FOR NO KEY UPDATE`;
+    const free = await tx.preOwned.count({
+      where: { id: { in: ids }, AND: [deviceIsFree(orderId)] },
+    });
+    if (free < new Set(ids).size) {
+      throw new ConflictException('A used device is no longer available.');
+    }
+  }
+
   /**
    * Sets the lines (as saved now) and their gifts aside in a branch, or a
    * 409 when it has too few. Pre-orders have nothing to set aside yet.
@@ -686,17 +830,38 @@ export class OrdersService {
         quantity: true,
         variant: { select: { id: true, sku: true, isPreorder: true } },
         giftVariant: { select: { id: true, sku: true, isPreorder: true } },
+        preOwned: {
+          select: {
+            serialUnit: {
+              select: { serial: true, branchId: true, status: true },
+            },
+          },
+        },
       },
     });
+    for (const { preOwned } of items) {
+      const unit = preOwned?.serialUnit;
+      if (
+        unit &&
+        (unit.branchId !== branchId || unit.status !== SerialStatus.IN_STOCK)
+      ) {
+        throw new ConflictException(
+          `The used device ${unit.serial} is not in this branch's stock.`,
+        );
+      }
+    }
     const wanted = new Map<string, { sku: string; quantity: number }>();
-    for (const { quantity, variant, giftVariant } of items) {
+    for (const { quantity, variant, giftVariant, preOwned } of items) {
       for (const goods of [variant, giftVariant]) {
-        if (!goods || goods.isPreorder) continue;
+        const isDevice = goods === variant && preOwned;
+        if (!goods || (goods.isPreorder && !isDevice)) continue;
         const { quantity: before = 0 } = wanted.get(goods.id) ?? {};
         wanted.set(goods.id, { sku: goods.sku, quantity: before + quantity });
       }
     }
     const variantIds = [...wanted.keys()];
+    // First, so its own used devices count as set aside below.
+    await tx.order.update({ where: { id }, data: { branchId } });
     // Rows of the old branch go; only the new one's stock needs the lock.
     await tx.stockReservation.deleteMany({ where: { orderId: id } });
     await lockStockIn(
@@ -705,20 +870,21 @@ export class OrdersService {
     );
     if (!(await this.stock.allowNegativeStock())) {
       const where = { branchId, variantId: { in: variantIds } };
-      const [levels, others] = await Promise.all([
+      const [levels, others, used] = await Promise.all([
         tx.stockLevel.findMany({ where }),
         tx.stockReservation.groupBy({
           by: ['variantId'],
           where,
           _sum: { quantity: true },
         }),
+        usedUnits(tx, variantIds, { id: branchId }),
       ]);
       for (const [variantId, { sku, quantity }] of wanted) {
         const inStock =
           levels.find((l) => l.variantId === variantId)?.quantity ?? 0;
         const taken =
           others.find((o) => o.variantId === variantId)?._sum.quantity ?? 0;
-        const free = Math.max(inStock - taken, 0);
+        const free = Math.max(inStock - taken - (used.get(variantId) ?? 0), 0);
         if (free < quantity) {
           throw new ConflictException(
             `This branch has ${free} of ${sku} free; the order needs ${quantity}.`,
@@ -734,7 +900,6 @@ export class OrdersService {
         quantity,
       })),
     });
-    await tx.order.update({ where: { id }, data: { branchId } });
   }
 
   private async salesLeft(tx: Tx, row: OrderRow): Promise<SalesLeft> {
@@ -772,6 +937,13 @@ export class OrdersService {
     );
   }
 }
+
+const basket = (row: OrderRow) =>
+  row.items.map((item) => ({
+    variantId: item.variantId,
+    preOwnedId: item.preOwnedId,
+    amount: decimal(item.lineTotal),
+  }));
 
 export function assertOpen(row: OrderRow): void {
   if (!OPEN_STATUSES.includes(row.status)) {
@@ -814,6 +986,7 @@ const snapshot = (row: OrderRow): AuditSnapshot => ({
     .map((i) =>
       [
         `${i.quantity} x ${i.variant.sku} at ${decimal(i.unitPrice).minus(decimal(i.unitDiscount)).toFixed(2)}`,
+        i.preOwned && `used ${i.preOwned.serialUnit.serial}`,
         i.carePlanName,
         i.giftVariant && `gift ${i.giftVariant.sku}`,
       ]
@@ -821,6 +994,7 @@ const snapshot = (row: OrderRow): AuditSnapshot => ({
         .join(', '),
     )
     .join('; '),
+  coupon: row.couponCode,
   couponDiscount: moneyText(row.couponDiscount),
   shippingCharge: moneyText(row.shippingCharge),
   grandTotal: moneyText(row.grandTotal),

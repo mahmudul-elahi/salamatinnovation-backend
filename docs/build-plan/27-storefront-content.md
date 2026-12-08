@@ -52,6 +52,10 @@ Everything staff edit for the storefront website: shop pages and the block page 
 - Reviews are allowed for goods of completed orders. Contact tab `reviews` (`online_customers:read`).
 - Customer profile picture, and "devices" on the customer dashboard.
 
+### From step 26 (promotions, used devices)
+- Refurbished products: `GET /refurbisheds` and `/refurbished-brands` are listed under this step in [coverage/storefront-api.md](coverage/storefront-api.md).
+- Show the best public coupon on the product page. Prices come from `PricingService`, which includes running offers: an offer starting or ending changes prices without any product being saved, so search results must not keep old ones.
+
 ## Tests
 - E2e: saving a slider writes a `storefront.revalidate` outbox row and the worker posts it (mock server); a product change produces a Meilisearch document identical to a fixture taken from `tekzo-api`; page blocks round-trip; the public blocks endpoint works without login.
 

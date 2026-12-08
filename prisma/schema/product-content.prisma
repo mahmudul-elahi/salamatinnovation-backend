@@ -122,6 +122,8 @@ model CarePlan {
   orderItems OrderItem[]
   cartItems  CartItem[]
 
+  preOwned PreOwnedCarePlan[]
+
   @@map("care_plans")
 }
 

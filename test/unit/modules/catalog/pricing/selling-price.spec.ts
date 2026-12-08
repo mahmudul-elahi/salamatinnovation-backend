@@ -69,6 +69,16 @@ describe('sellingPrice (Laravel VariantSellingPriceService)', () => {
     ).toBe('3299.00');
   });
 
+  it('sells for the price an offer names, never above the MRP', () => {
+    const own = { ...base, discountFixed: d('700') };
+    expect(sellingPrice(own, offer('PRICE', '2500')).toFixed(2)).toBe(
+      '2500.00',
+    );
+    expect(sellingPrice(own, offer('PRICE', '4500')).toFixed(2)).toBe(
+      '3999.00',
+    );
+  });
+
   it('uses the fixed discount when the percent is 0', () => {
     expect(
       sellingPrice({

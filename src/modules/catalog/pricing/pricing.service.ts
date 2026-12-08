@@ -11,8 +11,8 @@ import {
 } from './selling-price.js';
 
 /**
- * The running offers on some variants at a moment, best first (step 26
- * provides it). Each variant maps to the offer that applies to it.
+ * The running offers on some variants at a moment, from the offers module.
+ * Each variant maps to the offer that applies to it.
  */
 export type OfferSource = (
   variantIds: readonly string[],
@@ -35,7 +35,7 @@ export class PricingService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Called once by the offers module (step 26). */
+  /** Called once by the offers module. */
   useOfferSource(source: OfferSource): void {
     if (this.offerSource) throw new Error('An offer source is already set');
     this.offerSource = source;

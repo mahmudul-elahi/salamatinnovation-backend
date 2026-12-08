@@ -34,6 +34,7 @@ import {
   UserRefDto,
 } from '../../accounting/dto/common.dto.js';
 import { StockVariantDto } from '../../inventory/dto/common.dto.js';
+import { toCouponCode } from '../../promotions/dto/coupon.dto.js';
 import {
   PayPurchaseDto,
   PurchasePaymentInputDto,
@@ -158,6 +159,19 @@ export class CreateSaleDto {
   @ValidateNested({ each: true })
   @Type(() => SaleLineInputDto)
   items!: SaleLineInputDto[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'EID10',
+    description:
+      'One that works at the counter. Comes off the lines, after their own discounts. A change without it takes it off.',
+  })
+  @IsOptional()
+  @Transform(toCouponCode)
+  @IsString()
+  @MaxLength(50)
+  couponCode?: string | null;
 
   @ApiPropertyOptional({
     type: String,
@@ -304,6 +318,9 @@ export class SaleInvoiceQueryDto {
 class SaleAmountsDto {
   @ApiProperty({ description: 'After line discounts' }) subTotal!: string;
   @ApiProperty() discountTotal!: string;
+  @ApiProperty({ type: String, nullable: true }) couponCode!: string | null;
+  @ApiProperty({ description: 'Part of discountTotal' })
+  couponDiscount!: string;
   @ApiProperty() careTotal!: string;
   @ApiProperty({ type: String, nullable: true }) taxPercent!: string | null;
   @ApiProperty() taxAmount!: string;
@@ -326,7 +343,9 @@ export class SaleQuoteLineDto {
   @ApiProperty() quantity!: number;
   @ApiProperty({ type: String, nullable: true }) mrp!: string | null;
   @ApiProperty() unitPrice!: string;
-  @ApiProperty() discountAmount!: string;
+  @ApiProperty({ description: 'With its share of the coupon' })
+  discountAmount!: string;
+  @ApiProperty() couponDiscount!: string;
   @ApiProperty() lineTotal!: string;
   @ApiProperty({ type: String, nullable: true }) carePlanName!: string | null;
   @ApiProperty() careCharge!: string;

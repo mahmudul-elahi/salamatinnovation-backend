@@ -55,6 +55,8 @@ import { LeaveModule } from './modules/leave/leave.module.js';
 import { ClosingModule } from './modules/closing/closing.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { FinanceModule } from './modules/finance/finance.module.js';
+import { PreOwnedModule } from './modules/pre-owned/pre-owned.module.js';
+import { PromotionsModule } from './modules/promotions/promotions.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { PurchasesModule } from './modules/purchases/purchases.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
@@ -190,6 +192,8 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     AccountingModule,
     FinanceModule,
     PurchasesModule,
+    PromotionsModule,
+    PreOwnedModule,
     SalesModule,
     AfterSalesModule,
     OrdersModule,

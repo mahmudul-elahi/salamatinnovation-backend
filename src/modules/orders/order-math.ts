@@ -32,17 +32,14 @@ export function orderLine(line: OrderLineTerms) {
   };
 }
 
-/** A coupon never takes off more than the lines come to. */
 export function orderTotals(
   lines: { lineTotal: Decimal; careCharge: Decimal }[],
   charges: { couponDiscount: Decimal; shippingCharge: Decimal },
 ) {
   const goodsTotal = sum(lines.map((l) => l.lineTotal));
   const careTotal = sum(lines.map((l) => l.careCharge));
-  const couponDiscount = Decimal.min(
-    charges.couponDiscount,
-    goodsTotal.plus(careTotal),
-  );
+  // Never more than the goods come to.
+  const couponDiscount = Decimal.min(charges.couponDiscount, goodsTotal);
   const grandTotal = goodsTotal
     .plus(careTotal)
     .minus(couponDiscount)
@@ -51,48 +48,4 @@ export function orderTotals(
     throw new BadRequestException('The total is too large.');
   }
   return { goodsTotal, careTotal, couponDiscount, grandTotal };
-}
-
-/**
- * Splits an amount by weight into parts of whole paisa that add up to it
- * exactly. An amount no larger than the weights' sum never gives a part
- * larger than its weight.
- */
-export function splitMoney(total: Decimal, weights: Decimal[]): Decimal[] {
-  const all = sum(weights);
-  if (all.isZero()) return weights.map(() => new Decimal(0));
-  let before = new Decimal(0);
-  let given = new Decimal(0);
-  return weights.map((weight) => {
-    before = before.plus(weight);
-    const upTo = money(total.times(before).div(all));
-    const part = upTo.minus(given);
-    given = upTo;
-    return part;
-  });
-}
-
-/**
- * What each line is sold for once the coupon is spread over the goods (and
- * over the care plans, for what the goods can't take), so returns and
- * reports see the real price.
- */
-export function netLines(
-  lines: { lineTotal: Decimal; careCharge: Decimal }[],
-  couponDiscount: Decimal,
-): { goods: Decimal; care: Decimal }[] {
-  const goodsTotal = sum(lines.map((l) => l.lineTotal));
-  const offGoods = Decimal.min(couponDiscount, goodsTotal);
-  const goods = splitMoney(
-    offGoods,
-    lines.map((l) => l.lineTotal),
-  );
-  const care = splitMoney(
-    couponDiscount.minus(offGoods),
-    lines.map((l) => l.careCharge),
-  );
-  return lines.map((line, i) => ({
-    goods: line.lineTotal.minus(goods[i]),
-    care: line.careCharge.minus(care[i]),
-  }));
 }
