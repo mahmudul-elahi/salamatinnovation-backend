@@ -721,6 +721,72 @@ export const PERMISSIONS = [
     description: "Download today's statements as PDF, Excel or CSV",
   },
   {
+    name: 'dashboard:read',
+    module: 'dashboard',
+    description:
+      'See the dashboard: totals, charts, best-selling products and customers',
+  },
+  {
+    name: 'profit:read',
+    module: 'reports',
+    description:
+      'See profit: the trading result, profit per sale line and the income statement',
+  },
+  {
+    name: 'profit:export',
+    module: 'reports',
+    description:
+      'Download profit reports (with reports:export or statements:export)',
+  },
+  {
+    name: 'closing:read',
+    module: 'closing',
+    description:
+      'See the daily closing and the money each payment method should hold',
+  },
+  {
+    name: 'closing:export',
+    module: 'closing',
+    description:
+      'Print the closing report of a day and download the daily closing',
+  },
+  {
+    name: 'closing:write',
+    module: 'closing',
+    description: 'Count the money at the end of the day and submit it',
+  },
+  {
+    name: 'closing:approve',
+    module: 'closing',
+    description:
+      'Lock a submitted day: nothing up to that day can be added or changed',
+  },
+  {
+    name: 'closing:reopen',
+    module: 'closing',
+    description: 'Reopen the last locked day',
+  },
+  {
+    name: 'bank_records:read',
+    module: 'closing',
+    description: 'View bank deposits, withdrawals and transfers',
+  },
+  {
+    name: 'bank_records:write',
+    module: 'closing',
+    description: 'Record and change bank deposits, withdrawals and transfers',
+  },
+  {
+    name: 'bank_records:delete',
+    module: 'closing',
+    description: 'Delete bank records that are not reconciled',
+  },
+  {
+    name: 'bank_records:reconcile',
+    module: 'closing',
+    description: 'Mark bank records as found on the bank statement, or undo it',
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

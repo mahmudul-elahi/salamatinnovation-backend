@@ -18,7 +18,7 @@ These replace the design further down where they differ.
 - **Landed cost:** discount, tax and shipping are spread over the lines by value and add up to the total exactly. Stock takes the landed cost; `unitPrice` stays what the invoice says.
 - **Edits** (`PUT`) undo and redo only the lines that changed, and reverse and repost the journal entry on the purchase's own date. A line counts as changed when its landed cost changes, so new shipping or discount touches every line. Refused (409) when goods on a changed line were sold, moved or returned, when the total falls below what is paid, or when the supplier changes while it has payments.
 - **Deleting** is refused while a purchase has payments (void them first) or goods that left. Laravel deleted the payments with it.
-- **Locking old purchases** is left to the daily closing (step 21); until then any purchase can be edited.
+- **Locking old purchases** is done by the daily closing (step 21): a purchase on a locked day can't be changed.
 - **Unrecorded purchases** post Dr Inventory / Cr the payment method, with no contact. The "cash supplier" was not used: a contact needs a real, unique phone. Only the note and where it was bought can be edited, and the goods can't go on a supplier return.
 - **Returns** go to one supplier. A serial unit goes back from the branch that holds it, a quantity from the branch that bought it. What the supplier gives less than the goods cost goes to cost of goods sold.
 - **Settling a return** is a separate action: `payments` (money back) or `deductions` (off what we owe in that branch, oldest purchase first). Returns are not in `SettlementRegistry`, because the supplier pays us on the payable side.

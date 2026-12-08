@@ -104,6 +104,8 @@ src/
     sales/                counter sales: care plans, gifts, back-orders, trade-ins, payments, invoices; sale returns with refunds and deductions
     after-sales/          warranty policies, requests and claims by serial; product verification requests
     reports/              one report engine: each report is a definition with a query; daily statements; PDF, Excel and CSV
+    dashboard/            dashboard totals and charts, trading result, income statement
+    closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -480,13 +482,43 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `GET /api/statements`, `GET /api/statements/:key` (today only) | `statements:read` and the report's own |
 | `POST /api/documents` `{ kind: "reports" or "statements", format, params: { report, filters?, columns? } }` | `reports:export` or `statements:export`, and the report's own |
 
-- **Reports:** `sales`, `sale-returns`, `purchases`, `purchase-returns`, `sales-by-product`, `sales-by-brand`, `sales-by-category`, `suppliers`, `stock`, `stock-levels`, `stock-transfers`, `damages`, `cash-transfers`, `expenses`, `deposits`, `withdrawals`, `transactions`, `balances`.
-- **The report's own permission** is the read permission of its records: `sales` needs `sales:read`, `balances` needs `ledgers:read`.
+- **Reports:** `sales`, `sale-returns`, `purchases`, `purchase-returns`, `sales-by-product`, `sales-by-brand`, `sales-by-category`, `suppliers`, `stock`, `stock-levels`, `stock-transfers`, `damages`, `cash-transfers`, `expenses`, `deposits`, `withdrawals`, `transactions`, `balances`, `daily-closing`, `contact-balances`, `profit`, `profit-by-invoice`, `profit-by-product`, `profit-by-brand`, `profit-by-category`, `profit-by-seller`.
+- **The report's own permission** is the read permission of its records: `sales` needs `sales:read`, `balances` needs `ledgers:read`, the profit reports `profit:read`. Files of the profit reports also need `profit:export`, of `daily-closing` `closing:export`.
 - **Statements** are the same rows for today, so a cashier can see the day's sales without the history. `stock-levels` shows what is in hand now.
 - **The answer** has `report.columns` (build the table from them), `items`, `totals` over every matching row, and `meta`.
 - **Filters** that take ids or statuses accept several, separated by commas. An unknown filter is refused (400). Branches: `branchId`, else `X-Branch-Id`, else all of yours.
 - **Files** hold up to 5,000 rows as PDF, 50,000 as Excel or CSV. `columns` picks the optional columns.
 - **Adding a report:** write a `ReportDefinition` in `src/modules/reports/definitions/`; its query returns `id` and one column per `columns` key. Totals, order, pages and files come with it.
+
+## Dashboard and profit
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/dashboard/{statistics,trade,payments,top-products,top-customers}` | `dashboard:read` |
+| `GET /api/profit/{trading-result,income-statement}` | `profit:read` |
+| reports and statements `profit`, `profit-by-*` | `profit:read` |
+
+- **Period:** `range` (`TOTAL`, `TODAY`, `LAST_7_DAYS`, `THIS_WEEK`, `LAST_WEEK`, `THIS_MONTH`, `LAST_MONTH`, `THIS_YEAR`, `LAST_YEAR`) or `from` and `to`. Weeks start on Monday. Charts go by day, month or year and leave no period out.
+- **Trading result** is the old POS's formula: (sales + purchase returns) - (purchases + sale returns + expenses). It counts stock that is not sold yet as a loss, and a trade-in twice (off the sale, and as a purchase). Use it to compare with the old figures.
+- **Income statement** is the real profit, from the journal: sales, returns, cost of goods, other income, expenses.
+- **`profit`** has a row per line sold and one per line returned (below 0). Discounts, tax, shipping and charges on the invoice are shared over its lines. A back-order has no cost or profit until it is bought.
+
+## Closing the day and bank records
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/day-closings`, `GET /api/day-closings/:date` | `closing:read` |
+| `PUT /api/day-closings/:date` `{ counts: [{ paymentMethodId, counted }], cashNotes?, note? }` | `closing:write` |
+| `POST /api/day-closings/:date/lock`, `POST /:date/reopen` | `closing:approve`, `closing:reopen` |
+| `GET /api/day-closings/:date/z-report` (PDF) | `closing:export` |
+| `/api/bank-records` CRUD (POST needs an Idempotency-Key), `POST /reconcile` `{ ids, reconciled? }` | `bank_records:*` |
+| reports and statements `daily-closing` (`closing:read`), `contact-balances` (`ledgers:read`) | |
+
+- **A day** goes open, submitted, locked, per branch. `methods` compares what the books expect with what was counted; every cash method listed must be counted, and `cashNotes` must add up to the cash.
+- **Locking** closes the branch's books for that day and every day before it: `PostingService` refuses (409) anything dated up to it, so sales, purchases, returns, payments and expenses there can't be added, changed or deleted. Correct them with a return or an entry on a later day. Changes that move no money in the books (a free sale, a stock adjustment) are not stopped.
+- **Money moved after the count?** The day has to be submitted again before it can be locked. Only the last locked day can be reopened.
+- **A difference** is recorded, not posted. To write it off, add an expense or income for it before locking.
+- **Bank records** move money between the branch's payment methods at once: a deposit from cash to a `BANK` method, a withdrawal back, a transfer to another account. A reconciled record is fixed until that is undone.
 
 ## Documents: PDF, Excel, barcodes
 

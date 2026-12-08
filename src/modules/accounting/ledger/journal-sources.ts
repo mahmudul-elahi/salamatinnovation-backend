@@ -47,6 +47,11 @@ export const JournalSource = {
   /** Money given back to a customer for a return. */
   SaleRefund: 'SALE_REFUND',
   SaleRefundVoid: 'SALE_REFUND_VOID',
+  BankDeposit: 'BANK_DEPOSIT',
+  BankWithdrawal: 'BANK_WITHDRAWAL',
+  BankTransfer: 'BANK_TRANSFER',
+  /** The old entry of a bank record that was edited or deleted. */
+  BankRecordReversal: 'BANK_RECORD_REVERSAL',
 } as const;
 
 export type JournalSourceType =
@@ -82,6 +87,10 @@ export const SOURCE_LABELS: Record<string, string> = {
   SALE_RETURN_REVERSAL: 'Sale return changed or deleted',
   SALE_REFUND: 'Refund to customer',
   SALE_REFUND_VOID: 'Customer refund voided',
+  BANK_DEPOSIT: 'Bank deposit',
+  BANK_WITHDRAWAL: 'Bank withdrawal',
+  BANK_TRANSFER: 'Bank transfer',
+  BANK_RECORD_REVERSAL: 'Bank record changed or deleted',
 };
 
 export const sourceLabel = (type: string): string =>

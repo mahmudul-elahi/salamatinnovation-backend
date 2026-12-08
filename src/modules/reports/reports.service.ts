@@ -16,8 +16,10 @@ import {
   type BranchFilter,
 } from '../accounting/services/accounting-support.js';
 import type { BranchScope } from '../branches/branch-scope.js';
+import { CLOSING_REPORTS } from './definitions/closing.reports.js';
 import { INVENTORY_REPORTS } from './definitions/inventory.reports.js';
 import { MONEY_REPORTS } from './definitions/money.reports.js';
+import { PROFIT_REPORTS } from './definitions/profit.reports.js';
 import { TRADE_REPORTS } from './definitions/trade.reports.js';
 import type { ReportInfoDto, ReportPageDto } from './dto/report.dto.js';
 import type {
@@ -31,6 +33,8 @@ export const REPORTS: readonly ReportDefinition[] = [
   ...TRADE_REPORTS,
   ...INVENTORY_REPORTS,
   ...MONEY_REPORTS,
+  ...CLOSING_REPORTS,
+  ...PROFIT_REPORTS,
 ];
 
 /** A statement is a report of today only. */

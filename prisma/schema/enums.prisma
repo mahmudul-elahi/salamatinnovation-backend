@@ -531,3 +531,20 @@ enum ReviewStatus {
   APPROVED
   REJECTED
 }
+
+enum DayClosingStatus {
+  /// Reopened: to be counted again.
+  OPEN
+  /// Counted, waiting for approval.
+  SUBMITTED
+  LOCKED
+}
+
+enum BankRecordType {
+  /// Into the bank account.
+  DEPOSIT
+  /// Out of it.
+  WITHDRAWAL
+  /// From it to another account.
+  TRANSFER
+}

@@ -62,15 +62,15 @@ const payments = (documents: string) =>
     WHERE ${documents}`);
 
 /** Refunds of a return `d`. */
-const refunds = (table: string) =>
+export const refunds = (table: string) =>
   Prisma.raw(`FROM ${table} y
     JOIN payment_methods m ON m.id = y."paymentMethodId"
     WHERE y."returnId" = d.id AND y.status = 'POSTED'`);
 
-const methodNames = (from: Prisma.Sql) =>
+export const methodNames = (from: Prisma.Sql) =>
   Prisma.sql`(SELECT STRING_AGG(DISTINCT m.name, ', ') ${from})`;
 
-const paidWith = (from: Prisma.Sql, ids: string[] | undefined) =>
+export const paidWith = (from: Prisma.Sql, ids: string[] | undefined) =>
   ids && Prisma.sql`EXISTS (SELECT 1 ${from} AND ${isIn('m.id', ids)})`;
 
 const hasBrand = (table: string, key: string, ids: string[] | undefined) =>
@@ -82,7 +82,7 @@ const hasBrand = (table: string, key: string, ids: string[] | undefined) =>
     WHERE i.${Prisma.raw(`"${key}"`)} = d.id AND ${isIn('p."brandId"', ids)!})`;
 
 // A trade-in worth more than the goods is paid out on its own purchase.
-const salePayments = payments(
+export const salePayments = payments(
   `((a."documentType" = 'SALE' AND a."documentId" = d.id)
     OR (a."documentType" = 'PURCHASE' AND a."documentId" IN (
       SELECT x.id FROM purchases x WHERE x."saleId" = d.id AND x."deletedAt" IS NULL)))`,

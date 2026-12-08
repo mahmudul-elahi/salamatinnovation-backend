@@ -47,6 +47,8 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { ProductContentModule } from './modules/product-content/product-content.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { AccountingModule } from './modules/accounting/accounting.module.js';
+import { ClosingModule } from './modules/closing/closing.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { FinanceModule } from './modules/finance/finance.module.js';
 import { PurchasesModule } from './modules/purchases/purchases.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
@@ -181,6 +183,8 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     SalesModule,
     AfterSalesModule,
     ReportsModule,
+    DashboardModule,
+    ClosingModule,
     HealthModule,
   ],
   providers: [

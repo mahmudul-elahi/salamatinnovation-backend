@@ -1,9 +1,28 @@
 # Step 21: Dashboard, daily closing, profit and loss
 
-**Status:** ⬜ · **Depends on:** 20
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 20
 
 ## Goal
 The owner's numbers: dashboard tiles and charts, the daily closing screen (what came in and went out today, closing balance per payment method), balance sheet per contact, and profit and loss (overall and per item).
+
+## What exists
+- `src/modules/dashboard/`: dashboard totals, charts and top lists; trading result and income statement.
+- `src/modules/closing/`: day closings (count, lock, reopen, Z-report) and bank records. Tables `day_closings`, `day_closing_counts`, `bank_records`.
+- `src/modules/accounting/ledger/closed-days.ts`: the closed-day check in `PostingService`, so no module needs its own.
+- Reports `daily-closing`, `contact-balances`, `profit`, `profit-by-{invoice,product,brand,category,seller}`.
+- See the README sections "Dashboard and profit" and "Closing the day and bank records".
+
+## Decisions
+- **Days are closed only when someone locks one** (the frontend has the flow). Locking a day also closes every day before it, because its balances rest on them.
+- **Differences are not posted.** Staff write them off with an expense or income. ⚠️ Owner decision: post them automatically instead?
+- **Bank records post to the journal**, otherwise the cash drawer would not match after a deposit.
+- **No `daily_sales_summary` or `profit_loss_summaries` table:** the queries use the date indexes and are always right. Add one only if the dashboard gets slow on migrated data (step 30).
+- **Trading result** keeps Laravel's formula, trade-ins counted twice included.
+- Profit includes returns; Laravel's report listed sale lines only.
+
+## Notes for later steps
+- Step 26: coupons must lower the sale's `grandTotal`; `profit` then shares them over the lines by itself.
+- Step 30: compare a migrated month's trading result and profit with Laravel; import before any day is locked.
 
 ## Laravel code to read
 - `Pos/Dashboard/DashboardController.php` + `Services/Pos/Dashboard/DashboardService.php`: `statistics`, `purchases-and-sales/{range}`, `purchase-sale-and-return-overviews/{range}`, `payment-sent-and-received/{range}`, `top-sell-products`, `top-sell-customers`
@@ -65,9 +84,9 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] `/admin` dashboard is a placeholder (revenue, active users, pending orders). Build the tiles from this step's dashboard endpoints.
-- [ ] **New** `accounting/daily-closing/daily-closing-balance`: count the cash drawer **by note** (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1) and enter actual totals per tender (cash, bKash, card/POS); the day goes **open → submitted (prepared by) → locked (approved by)** with a note. This makes the optional "close the day" above a required flow. ⚠️ Owner decision.
-- [ ] **New** `accounting/daily-closing/daily-bank`: bank deposits, withdrawals and transfers per day with a reference number and **reconciliation status** (pending / reconciled).
+- [ ] `/admin` dashboard is a placeholder (revenue, active users, pending orders). The endpoints are ready: `/api/dashboard/*`.
+- [ ] **New** `accounting/daily-closing/daily-closing-balance`: count the cash drawer **by note** (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1) and enter actual totals per tender (cash, bKash, card/POS); the day goes **open → submitted (prepared by) → locked (approved by)** with a note. Backend ready: `/api/day-closings/:date`; count per payment method instead of fixed cash, bKash and POS fields.
+- [ ] **New** `accounting/daily-closing/daily-bank`: bank deposits, withdrawals and transfers per day with a reference number and **reconciliation status** (pending / reconciled). Backend ready: `/api/bank-records`; add a field for the other account (`otherMethodId`), required on a transfer.
 - [ ] The other daily-closing tabs (sale, purchase, returns, expense, withdrawal, deposit, stock, profit-loss, balance sheet) are day lists of documents from steps 16–20.
 
 <!-- PARITY -->
@@ -77,47 +96,47 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (19)
 
-- [ ] `GET /api/admin/pos/balance-sheets` (DailyPayReceivableController@contactBalanceSheet)
+- [x] `GET /api/admin/pos/balance-sheets` (DailyPayReceivableController@contactBalanceSheet): `GET /api/reports/contact-balances`
 - [x] `GET /api/admin/pos/closing-statements` (StatementController@index): built in step 20, `GET /api/statements/stock-levels`
-- [ ] `GET /api/admin/pos/daily-closing-balance` (DailyClosingController@todayClosingBalance)
-- [ ] `GET /api/admin/pos/daily-closing-balance-download` (DailyClosingController@todayClosingBalanceDownload)
-- [ ] `GET /api/admin/pos/daily-closing-pdf-download` (DailyClosingController@downloadPdf)
-- [ ] `GET /api/admin/pos/daily-closing-profit-loss` (ProfitLossController@todayIndex)
-- [ ] `POST /api/admin/pos/daily-closing-profit-loss-pdf` (ProfitLossController@generateTodayPdf)
-- [ ] `GET /api/admin/pos/daily-closings` (DailyClosingController@index)
-- [ ] `GET /api/admin/pos/dashboard/payment-sent-and-received/{range_type?}` (DashboardController@paymentSentAndReceived)
-- [ ] `GET /api/admin/pos/dashboard/purchase-sale-and-return-overviews/{range_type?}` (DashboardController@purchaseSaleAndReturnOverview)
-- [ ] `GET /api/admin/pos/dashboard/purchases-and-sales/{range_type?}` (DashboardController@purchasesAndSales)
-- [ ] `GET /api/admin/pos/dashboard/statistics` (DashboardController@statistic)
-- [ ] `GET /api/admin/pos/dashboard/top-sell-customers` (DashboardController@topSellCustomer)
-- [ ] `GET /api/admin/pos/dashboard/top-sell-products` (DashboardController@topSellProduct)
-- [ ] `POST /api/admin/pos/profit-loss-pdf` (ProfitLossController@generatePdf)
-- [ ] `DELETE /api/admin/pos/profit-loss-pdf-cleanup/{token}` (ProfitLossController@pdfCleanup)
-- [ ] `GET /api/admin/pos/profit-loss-pdf-status/{token}` (ProfitLossController@pdfStatus)
-- [ ] `GET /api/admin/pos/profit-loss-reports` (ProfitLossController@index)
-- [ ] `GET /api/admin/pos/profit-loss-statistic/{range_type?}` (ProfitLossController@statistic)
+- [x] `GET /api/admin/pos/daily-closing-balance` (DailyClosingController@todayClosingBalance): `GET /api/day-closings/:date`, `GET /api/statements/daily-closing`
+- [x] `GET /api/admin/pos/daily-closing-balance-download` (DailyClosingController@todayClosingBalanceDownload): document `statements`, report `daily-closing`
+- [x] `GET /api/admin/pos/daily-closing-pdf-download` (DailyClosingController@downloadPdf): document `statements`, report `daily-closing`; Z-report
+- [x] `GET /api/admin/pos/daily-closing-profit-loss` (ProfitLossController@todayIndex): `GET /api/statements/profit`
+- [x] `POST /api/admin/pos/daily-closing-profit-loss-pdf` (ProfitLossController@generateTodayPdf): document `statements`, report `profit`
+- [x] `GET /api/admin/pos/daily-closings` (DailyClosingController@index): `GET /api/statements/daily-closing`
+- [x] `GET /api/admin/pos/dashboard/payment-sent-and-received/{range_type?}` (DashboardController@paymentSentAndReceived): `GET /api/dashboard/payments`
+- [x] `GET /api/admin/pos/dashboard/purchase-sale-and-return-overviews/{range_type?}` (DashboardController@purchaseSaleAndReturnOverview): `GET /api/dashboard/trade`
+- [x] `GET /api/admin/pos/dashboard/purchases-and-sales/{range_type?}` (DashboardController@purchasesAndSales): `GET /api/dashboard/trade`
+- [x] `GET /api/admin/pos/dashboard/statistics` (DashboardController@statistic): `GET /api/dashboard/statistics`
+- [x] `GET /api/admin/pos/dashboard/top-sell-customers` (DashboardController@topSellCustomer): `GET /api/dashboard/top-customers`
+- [x] `GET /api/admin/pos/dashboard/top-sell-products` (DashboardController@topSellProduct): `GET /api/dashboard/top-products`
+- [x] `POST /api/admin/pos/profit-loss-pdf` (ProfitLossController@generatePdf): document `reports`, report `profit`
+- [x] `DELETE /api/admin/pos/profit-loss-pdf-cleanup/{token}` (ProfitLossController@pdfCleanup): replaced by the documents clean-up
+- [x] `GET /api/admin/pos/profit-loss-pdf-status/{token}` (ProfitLossController@pdfStatus): replaced by `GET /api/documents/:id`
+- [x] `GET /api/admin/pos/profit-loss-reports` (ProfitLossController@index): `GET /api/reports/profit`
+- [x] `GET /api/admin/pos/profit-loss-statistic/{range_type?}` (ProfitLossController@statistic): `GET /api/profit/trading-result`
 
 ### Tables (1)
 
-- [ ] `profit_loss_summaries`: Pos/ProfitLoss/ProfitLossSummary
+- [x] `profit_loss_summaries`: Pos/ProfitLoss/ProfitLossSummary: dropped, worked out from the sale lines
 
 ### Permissions (14)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `download_daily_closings` → `closing:export`
-- [ ] `generate_daily_closing_profit_loss_pdf` → `profit:export`
-- [ ] `generate_profit_loss_pdf` → `profit:export`
-- [ ] `view_balance_sheets` → `closing:read`
-- [ ] `view_daily_closing_balance` → `closing:read`
-- [ ] `view_daily_closing_profit_loss` → `profit:read`
-- [ ] `view_daily_closings` → `closing:read`
-- [ ] `view_dashboard_purchase_sale_and_return_overviews` → `dashboard:read`
-- [ ] `view_dashboard_purchases_and_sales_graph` → `dashboard:read`
-- [ ] `view_dashboard_sent_and_received_graph` → `dashboard:read`
-- [ ] `view_dashboard_statistics` → `dashboard:read`
-- [ ] `view_dashboard_top_sell_customer_graph` → `dashboard:read`
-- [ ] `view_dashboard_top_sell_products_graph` → `dashboard:read`
-- [ ] `view_profit_loss_reports` → `profit:read`
+- [x] `download_daily_closings` → `closing:export`
+- [x] `generate_daily_closing_profit_loss_pdf` → `profit:export`
+- [x] `generate_profit_loss_pdf` → `profit:export`
+- [x] `view_balance_sheets` → `ledgers:read`
+- [x] `view_daily_closing_balance` → `closing:read`
+- [x] `view_daily_closing_profit_loss` → `profit:read`
+- [x] `view_daily_closings` → `closing:read`
+- [x] `view_dashboard_purchase_sale_and_return_overviews` → `dashboard:read`
+- [x] `view_dashboard_purchases_and_sales_graph` → `dashboard:read`
+- [x] `view_dashboard_sent_and_received_graph` → `dashboard:read`
+- [x] `view_dashboard_statistics` → `dashboard:read`
+- [x] `view_dashboard_top_sell_customer_graph` → `dashboard:read`
+- [x] `view_dashboard_top_sell_products_graph` → `dashboard:read`
+- [x] `view_profit_loss_reports` → `profit:read`
 
 </details>

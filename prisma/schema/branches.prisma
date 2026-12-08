@@ -46,6 +46,8 @@ model Branch {
   purchaseReturns  PurchaseReturn[]
   sales            Sale[]
   saleReturns      SaleReturn[]
+  dayClosings      DayClosing[]
+  bankRecords      BankRecord[]
 
   @@index([isActive])
   @@index([type, isActive])

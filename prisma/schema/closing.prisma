@@ -1,0 +1,80 @@
+// Closing the day and moving money to and from the bank (step 21).
+
+/// A branch's day, counted and closed. No row means open. The latest LOCKED
+/// day closes the books for itself and every day before it
+/// (ledger/closed-days.ts).
+model DayClosing {
+  id           String            @id @default(uuid())
+  branchId     String
+  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  date         DateTime          @db.Date
+  status       DayClosingStatus
+  /// Notes and coins counted: { "1000": 12, "500": 3 }.
+  cashNotes    Json?
+  note         String?           @db.VarChar(1000)
+  counts       DayClosingCount[]
+  preparedById String?
+  preparedBy   User?             @relation("DayClosingPreparedBy", fields: [preparedById], references: [id], onDelete: SetNull)
+  preparedAt   DateTime
+  /// Who locked it; empty again once reopened.
+  approvedById String?
+  approvedBy   User?             @relation("DayClosingApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt   DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([branchId, date])
+  @@index([branchId, status, date])
+  @@map("day_closings")
+}
+
+/// What one payment method held at the end of the day.
+model DayClosingCount {
+  closingId       String
+  closing         DayClosing    @relation(fields: [closingId], references: [id], onDelete: Cascade)
+  paymentMethodId String
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  /// Its balance in the books when it was counted.
+  expected        Decimal       @db.Decimal(15, 4)
+  /// Null when the method was not counted.
+  counted         Decimal?      @db.Decimal(15, 4)
+
+  @@id([closingId, paymentMethodId])
+  @@index([paymentMethodId])
+  @@map("day_closing_counts")
+}
+
+/// Money taken to the bank, out of it, or to another account, within a
+/// branch. Posted at once; reconciled when it is seen on the bank statement.
+model BankRecord {
+  id             String         @id @default(uuid())
+  branchId       String
+  branch         Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  date           DateTime       @db.Date
+  type           BankRecordType
+  /// The bank account.
+  bankMethodId   String
+  bankMethod     PaymentMethod  @relation("BankRecordBank", fields: [bankMethodId], references: [id], onDelete: Restrict)
+  /// Where the money came from or went to: usually the cash drawer.
+  otherMethodId  String
+  otherMethod    PaymentMethod  @relation("BankRecordOther", fields: [otherMethodId], references: [id], onDelete: Restrict)
+  amount         Decimal        @db.Decimal(15, 4)
+  /// The slip or transaction number.
+  reference      String?        @db.VarChar(40)
+  note           String?        @db.VarChar(1000)
+  /// Its entry now (an edit reverses the old one).
+  journalEntryId String         @unique
+  journalEntry   JournalEntry   @relation("BankRecordEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  reconciledAt   DateTime?
+  reconciledById String?
+  reconciledBy   User?          @relation("BankRecordReconciledBy", fields: [reconciledById], references: [id], onDelete: SetNull)
+  createdById    String?
+  createdBy      User?          @relation("BankRecordCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([branchId, date])
+  @@index([bankMethodId, date])
+  @@index([otherMethodId])
+  @@map("bank_records")
+}

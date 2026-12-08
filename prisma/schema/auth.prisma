@@ -97,6 +97,10 @@ model User {
   warrantyRequestsCreated     WarrantyRequest[]          @relation("WarrantyRequestCreatedBy")
   warrantyClaimsCreated       WarrantyClaim[]            @relation("WarrantyClaimCreatedBy")
   productVerificationsCreated ProductVerification[]      @relation("ProductVerificationCreatedBy")
+  dayClosingsPrepared         DayClosing[]               @relation("DayClosingPreparedBy")
+  dayClosingsApproved         DayClosing[]               @relation("DayClosingApprovedBy")
+  bankRecordsReconciled       BankRecord[]               @relation("BankRecordReconciledBy")
+  bankRecordsCreated          BankRecord[]               @relation("BankRecordCreatedBy")
 
   @@index([roleId])
   @@map("users")

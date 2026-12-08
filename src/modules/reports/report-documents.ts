@@ -1,10 +1,12 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   type OnModuleInit,
 } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { z } from 'zod';
+import { hasPermission } from '../../common/authorization/can-grant.js';
 import { fromCalendarDate } from '../../common/time/calendar-date.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import {
@@ -111,6 +113,14 @@ export class ReportDocuments implements OnModuleInit {
     { params: request, user, scope }: DocumentRequest<Params>,
   ): Promise<Job> {
     const report = this.reports.find(user, request.report, mode);
+    if (
+      report.exportPermission &&
+      !hasPermission(user, report.exportPermission)
+    ) {
+      throw new ForbiddenException(
+        `This file needs ${report.exportPermission}.`,
+      );
+    }
     const keys = report.columns.map((column) => column.key);
     const unknown = request.columns?.find((key) => !keys.includes(key));
     if (unknown !== undefined) {

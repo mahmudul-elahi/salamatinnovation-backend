@@ -72,6 +72,9 @@ model PaymentMethod {
   createdAt             DateTime                   @default(now())
   updatedAt             DateTime                   @updatedAt
   saleReturnSettlements SaleReturnSettlement[]
+  dayClosingCounts      DayClosingCount[]
+  bankRecords           BankRecord[]               @relation("BankRecordBank")
+  bankRecordsOther      BankRecord[]               @relation("BankRecordOther")
 
   @@index([isActive])
   @@index([directorId])

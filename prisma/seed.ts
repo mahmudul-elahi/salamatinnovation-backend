@@ -18,6 +18,7 @@ import { seedFinance } from './seeds/finance.seed.js';
 import { seedPurchases } from './seeds/purchases.seed.js';
 import { seedAfterSales } from './seeds/after-sales.seed.js';
 import { seedSales } from './seeds/sales.seed.js';
+import { seedClosing } from './seeds/closing.seed.js';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -65,6 +66,7 @@ async function main() {
     await seedPurchases(prisma);
     await seedSales(prisma);
     await seedAfterSales(prisma);
+    await seedClosing(prisma);
   }
 
   console.log('[SEED] Database seeding completed successfully.');

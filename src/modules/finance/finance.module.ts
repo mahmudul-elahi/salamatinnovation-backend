@@ -41,5 +41,6 @@ import { MoneyEntriesService } from './services/money-entries.service.js';
     ExpenseVoucherDocument,
     DirectorProfileDocument,
   ],
+  exports: [FinanceSupport],
 })
 export class FinanceModule {}

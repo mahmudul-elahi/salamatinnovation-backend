@@ -35,6 +35,8 @@ export interface ReportDefinition {
   group: 'Trade' | 'Inventory' | 'Money';
   /** Needed besides reports:read or statements:read. */
   permission: Permission;
+  /** Needed for a file, besides reports:export or statements:export. */
+  exportPermission?: Permission;
   /** Offered as a statement too: the same rows for today only. */
   statement?: true;
   columns: ReportColumn[];

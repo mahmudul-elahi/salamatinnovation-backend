@@ -12,6 +12,7 @@ import {
   paymentMethodAccountId,
   systemAccountId,
 } from './chart.js';
+import { assertDayOpen } from './closed-days.js';
 import {
   type AccountRef,
   checkBalanced,
@@ -40,7 +41,7 @@ export interface PostedEntry {
 
 /**
  * The only writer of journal entries: every module posts through it. It
- * finds the accounts, checks that the lines balance and that each account
+ * refuses days the branch has closed, finds the accounts, checks that the lines balance and that each account
  * takes postings, numbers the entry (JV-000123) and copies its branch and
  * date onto the lines. Call it inside the transaction that saves the
  * document the entry belongs to.
@@ -118,6 +119,7 @@ export class PostingService {
     reversalOfId: string | null,
   ): Promise<PostedEntry> {
     checkBalanced(input.lines);
+    await assertDayOpen(tx, input.branchId, input.date);
     const ids = await Promise.all(
       input.lines.map((line) => this.accountId(tx, line.account)),
     );
