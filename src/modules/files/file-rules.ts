@@ -102,6 +102,11 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'after-sales',
     download: true,
   },
+  ATTENDANCE_SELFIE: {
+    maxBytes: { IMAGE: 5 * MB },
+    isPublic: false,
+    folder: 'attendance',
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */

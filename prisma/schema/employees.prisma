@@ -5,32 +5,34 @@
 
 model Employee {
   /// Same id as the user account (one profile per account).
-  userId        String               @id
-  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                String                 @id
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Sequential number behind the employee code: 1 is shown as EMP-0001.
-  employeeNo    Int                  @unique @default(autoincrement())
-  gender        Gender
-  statusId      String
-  status        EmployeeStatus       @relation(fields: [statusId], references: [id], onDelete: Restrict)
-  joiningDate   DateTime             @db.Date
+  employeeNo            Int                    @unique @default(autoincrement())
+  gender                Gender
+  statusId              String
+  status                EmployeeStatus         @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  joiningDate           DateTime               @db.Date
   /// Monthly base salary; null until someone with salaries:write sets it.
-  salary        Decimal?             @db.Decimal(15, 4)
-  designationId String
-  designation   Designation          @relation(fields: [designationId], references: [id], onDelete: Restrict)
-  departmentId  String
-  department    Department           @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  workShiftId   String?
-  workShift     WorkShift?           @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
+  salary                Decimal?               @db.Decimal(15, 4)
+  designationId         String
+  designation           Designation            @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  departmentId          String
+  department            Department             @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  workShiftId           String?
+  workShift             WorkShift?             @relation(fields: [workShiftId], references: [id], onDelete: Restrict)
   /// The profile photo: a 512x512 WebP file with a 128 px variant for lists.
-  photoFileId   String?
-  photo         File?                @relation("EmployeePhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
-  personal      EmployeePersonal?
-  addresses     EmployeeAddress[]
-  contacts      EmployeeContact[]
-  documents     EmployeeDocument[]
-  jobHistory    EmployeeJobHistory[]
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
+  photoFileId           String?
+  photo                 File?                  @relation("EmployeePhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  personal              EmployeePersonal?
+  addresses             EmployeeAddress[]
+  contacts              EmployeeContact[]
+  documents             EmployeeDocument[]
+  jobHistory            EmployeeJobHistory[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  attendanceDays        AttendanceDay[]
+  attendanceCorrections AttendanceCorrection[]
 
   @@index([designationId])
   @@index([departmentId])
@@ -89,21 +91,22 @@ model EmployeeStatus {
 /// (Employee.workShiftId), else their department's shift when it has exactly
 /// one. Cannot be deleted while an employee has it as their own shift.
 model WorkShift {
-  id          String                @id @default(uuid())
-  name        String                @unique
-  type        WorkShiftType         @default(REGULAR)
+  id             String                @id @default(uuid())
+  name           String                @unique
+  type           WorkShiftType         @default(REGULAR)
   /// REGULAR only (null for SCHEDULED). Time of day; the date part is unused.
-  startTime   DateTime?             @db.Time(0)
-  endTime     DateTime?             @db.Time(0)
+  startTime      DateTime?             @db.Time(0)
+  endTime        DateTime?             @db.Time(0)
   /// Days off every week, e.g. [FRIDAY].
-  weekendDays Weekday[]             @default([])
-  description String?
-  days        WorkShiftDay[]
-  breaks      WorkShiftBreak[]
-  departments DepartmentWorkShift[]
-  employees   Employee[]
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
+  weekendDays    Weekday[]             @default([])
+  description    String?
+  days           WorkShiftDay[]
+  breaks         WorkShiftBreak[]
+  departments    DepartmentWorkShift[]
+  employees      Employee[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  attendanceDays AttendanceDay[]
 
   @@map("work_shifts")
 }
@@ -123,12 +126,13 @@ model WorkShiftDay {
 /// A named break and how long it may last, e.g. Lunch, 30 minutes. Shifts
 /// say which breaks their staff may take.
 model BreakTime {
-  id              String           @id @default(uuid())
-  name            String           @unique
-  durationMinutes Int
-  shifts          WorkShiftBreak[]
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id               String            @id @default(uuid())
+  name             String            @unique
+  durationMinutes  Int
+  shifts           WorkShiftBreak[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  attendanceBreaks AttendanceBreak[]
 
   @@map("break_times")
 }

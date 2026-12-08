@@ -1,0 +1,100 @@
+// Attendance (step 22): days worked, punch sessions, breaks, corrections.
+
+/// An employee's working day. `date` is the day the shift started on, at the
+/// branch: an overnight shift stays on one day.
+model AttendanceDay {
+  id               String              @id @default(uuid())
+  employeeId       String
+  employee         Employee            @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  date             DateTime            @db.Date
+  /// Where it was punched; null when no branch was selected.
+  branchId         String?
+  branch           Branch?             @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  workShiftId      String?
+  workShift        WorkShift?          @relation(fields: [workShiftId], references: [id], onDelete: SetNull)
+  /// The shift's length that day, kept when the shift changes; 0 on a day off.
+  scheduledMinutes Int
+  status           AttendanceStatus    @default(APPROVED)
+  behavior         PunchBehavior
+  /// Why a manager changed it.
+  note             String?             @db.VarChar(1000)
+  sessions         AttendanceSession[]
+  breaks           AttendanceBreak[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+  @@index([branchId, date])
+  @@index([workShiftId])
+  @@map("attendance_days")
+}
+
+/// From a punch-in to its punch-out.
+model AttendanceSession {
+  id              String                 @id @default(uuid())
+  dayId           String
+  day             AttendanceDay          @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  inAt            DateTime
+  outAt           DateTime?
+  workFromHome    Boolean                @default(false)
+  /// { ip, userAgent, latitude, longitude, address, locationError, inFence };
+  /// null when a manager or a correction entered it.
+  inMeta          Json?
+  outMeta         Json?
+  inNote          String?                @db.VarChar(500)
+  outNote         String?                @db.VarChar(500)
+  inSelfieFileId  String?                @unique
+  inSelfie        File?                  @relation("SelfieIn", fields: [inSelfieFileId], references: [id], onDelete: SetNull)
+  outSelfieFileId String?                @unique
+  outSelfie       File?                  @relation("SelfieOut", fields: [outSelfieFileId], references: [id], onDelete: SetNull)
+  corrections     AttendanceCorrection[]
+
+  @@index([dayId, inAt])
+  @@map("attendance_sessions")
+}
+
+model AttendanceBreak {
+  id          String        @id @default(uuid())
+  dayId       String
+  day         AttendanceDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  breakTimeId String?
+  breakTime   BreakTime?    @relation(fields: [breakTimeId], references: [id], onDelete: SetNull)
+  startedAt   DateTime
+  endedAt     DateTime?
+
+  @@index([dayId, startedAt])
+  @@index([breakTimeId])
+  @@index([endedAt])
+  @@map("attendance_breaks")
+}
+
+/// A request to fix a day (Laravel attendance_requests).
+model AttendanceCorrection {
+  id           String             @id @default(uuid())
+  employeeId   String
+  employee     Employee           @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  date         DateTime           @db.Date
+  type         CorrectionType
+  /// The session to change; without one, approval adds a session and
+  /// points here at it.
+  sessionId    String?
+  session      AttendanceSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  inAt         DateTime?
+  outAt        DateTime?
+  note         String?            @db.VarChar(1000)
+  status       ReviewStatus       @default(PENDING)
+  /// What approval changed, to put back when it is undone.
+  undo         Json?
+  comment      String?            @db.VarChar(1000)
+  reviewedById String?
+  reviewedBy   User?              @relation("AttendanceCorrectionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([employeeId, date])
+  @@index([status, createdAt])
+  @@index([sessionId])
+  @@map("attendance_corrections")
+}

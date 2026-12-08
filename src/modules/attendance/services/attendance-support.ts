@@ -1,0 +1,352 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AuditAction, type Prisma, type PunchBehavior } from '@prisma/client';
+import {
+  fromCalendarDate,
+  toCalendarDate,
+} from '../../../common/time/calendar-date.js';
+import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { branchRefSelect } from '../../accounting/dto/common.dto.js';
+import { AuditEntity } from '../../audit/audit.constants.js';
+import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
+import type { BranchScope } from '../../branches/branch-scope.js';
+import { formatEmployeeCode } from '../../employees/employee-row.js';
+import { EmployeesService } from '../../employees/services/employees.service.js';
+import { toShiftHours } from '../../employees/services/work-shifts.service.js';
+import {
+  resolveWorkShift,
+  type ShiftHours,
+} from '../../employees/work-shift-time.js';
+import { FilesService, fileLinkSelect } from '../../files/files.service.js';
+import { COMPANY_SETTINGS } from '../../settings/definitions/company.settings.js';
+import { HR_SETTINGS } from '../../settings/definitions/hr.settings.js';
+import { SettingsService } from '../../settings/settings.service.js';
+import { overtime } from '../attendance-month.js';
+import {
+  behaviorAt,
+  closedSeconds,
+  localClock,
+  scheduledMinutes,
+} from '../attendance-rules.js';
+import type {
+  AttendanceBreakDto,
+  AttendanceDto,
+  PunchPlaceDto,
+} from '../dto/attendance.dto.js';
+
+type Tx = Prisma.TransactionClient;
+
+const shiftInclude = {
+  days: true,
+  breaks: {
+    include: {
+      breakTime: { select: { id: true, name: true, durationMinutes: true } },
+    },
+  },
+} satisfies Prisma.WorkShiftInclude;
+
+export type ShiftRow = Prisma.WorkShiftGetPayload<{
+  include: typeof shiftInclude;
+}>;
+
+/** An employee as attendance needs them: names, shifts, branches. */
+export const workerSelect = {
+  userId: true,
+  employeeNo: true,
+  joiningDate: true,
+  department: {
+    select: {
+      name: true,
+      workShifts: {
+        select: { workShift: { include: shiftInclude } },
+        orderBy: { workShift: { name: 'asc' } },
+      },
+    },
+  },
+  designation: { select: { name: true } },
+  workShift: { include: shiftInclude },
+  user: {
+    select: {
+      name: true,
+      isActive: true,
+      deletedAt: true,
+      branches: {
+        where: { branch: { isActive: true } },
+        select: { branch: { select: { id: true, timezone: true } } },
+        orderBy: { branch: { code: 'asc' } },
+      },
+    },
+  },
+} satisfies Prisma.EmployeeSelect;
+
+export type Worker = Prisma.EmployeeGetPayload<{ select: typeof workerSelect }>;
+
+export const employeeRefSelect = {
+  userId: true,
+  employeeNo: true,
+  department: { select: { name: true } },
+  designation: { select: { name: true } },
+  user: { select: { name: true } },
+} satisfies Prisma.EmployeeSelect;
+
+type EmployeeRef = Prisma.EmployeeGetPayload<{
+  select: typeof employeeRefSelect;
+}>;
+
+export const dayInclude = {
+  employee: { select: employeeRefSelect },
+  branch: { select: { ...branchRefSelect, timezone: true } },
+  workShift: { include: shiftInclude },
+  sessions: {
+    include: {
+      inSelfie: { select: fileLinkSelect },
+      outSelfie: { select: fileLinkSelect },
+    },
+    orderBy: { inAt: 'asc' },
+  },
+  breaks: {
+    include: {
+      breakTime: { select: { id: true, name: true, durationMinutes: true } },
+    },
+    orderBy: { startedAt: 'asc' },
+  },
+} satisfies Prisma.AttendanceDayInclude;
+
+export type DayRow = Prisma.AttendanceDayGetPayload<{
+  include: typeof dayInclude;
+}>;
+
+/** What the attendance services share. */
+@Injectable()
+export class AttendanceSupport {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly audit: AuditService,
+    private readonly files: FilesService,
+    private readonly employees: EmployeesService,
+  ) {}
+
+  hr() {
+    return this.settings.get(HR_SETTINGS);
+  }
+
+  async companyZone(): Promise<string> {
+    return (await this.settings.get(COMPANY_SETTINGS)).timeZone;
+  }
+
+  /** Where the day is clocked: its branch, else the company. */
+  async zoneOf(branch: { timezone: string } | null): Promise<string> {
+    return branch?.timezone ?? (await this.companyZone());
+  }
+
+  async worker(id: string): Promise<Worker> {
+    const row = await this.prisma.employee.findUnique({
+      where: { userId: id },
+      select: workerSelect,
+    });
+    if (!row)
+      throw new NotFoundException('You do not have an employee profile.');
+    return row;
+  }
+
+  /** Someone whose attendance the user may change: never their own. */
+  async manageable(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    id: string,
+  ): Promise<Worker> {
+    await this.employees.loadManageable(actor, scope, id, 'any');
+    if (id === actor.id) {
+      throw new ForbiddenException(
+        'You cannot change your own attendance; request a correction.',
+      );
+    }
+    return this.worker(id);
+  }
+
+  /** One punch or edit of an employee at a time. */
+  async lock(tx: Tx, employeeId: string): Promise<void> {
+    await tx.$queryRaw`
+      SELECT "userId" FROM employees WHERE "userId" = ${employeeId} FOR UPDATE`;
+  }
+
+  day(tx: Tx, employeeId: string, date: string): Promise<DayRow | null> {
+    return tx.attendanceDay.findUnique({
+      where: { employeeId_date: { employeeId, date: fromCalendarDate(date) } },
+      include: dayInclude,
+    });
+  }
+
+  /** Opens the day; its first session comes right after. */
+  async openDay(
+    tx: Tx,
+    input: {
+      employeeId: string;
+      date: string;
+      branchId: string | null;
+      shift: ShiftRow | null;
+      behavior: PunchBehavior;
+    },
+  ): Promise<{ id: string }> {
+    return tx.attendanceDay.create({
+      data: {
+        employeeId: input.employeeId,
+        date: fromCalendarDate(input.date),
+        branchId: input.branchId,
+        workShiftId: input.shift?.id ?? null,
+        scheduledMinutes: scheduledMinutes(hoursOf(input.shift), input.date),
+        behavior: input.behavior,
+      },
+      select: { id: true },
+    });
+  }
+
+  async behavior(
+    shift: ShiftRow | null,
+    date: string,
+    timeZone: string,
+    firstInAt: Date,
+  ): Promise<PunchBehavior> {
+    const { punchToleranceMinutes } = await this.hr();
+    return behaviorAt(
+      hoursOf(shift),
+      date,
+      timeZone,
+      firstInAt,
+      punchToleranceMinutes,
+    );
+  }
+
+  /** Records what changed on a day; null for a day that is not there. */
+  async record(
+    tx: Tx,
+    before: DayRow | null,
+    after: DayRow | null,
+  ): Promise<void> {
+    const row = after ?? before;
+    if (!row) return;
+    const zone = await this.zoneOf(row.branch);
+    const action = !before
+      ? AuditAction.CREATED
+      : after
+        ? AuditAction.UPDATED
+        : AuditAction.DELETED;
+    await this.audit.record(
+      {
+        entityType: AuditEntity.Attendance,
+        entityId: row.id,
+        entityLabel: `${employeeName(row.employee)} ${toCalendarDate(row.date)}`,
+        action,
+        ...(before && { before: snapshot(before, zone) }),
+        ...(after && { after: snapshot(after, zone) }),
+      },
+      tx,
+    );
+  }
+
+  async toDto(row: DayRow): Promise<AttendanceDto> {
+    const workedSeconds = worked(row);
+    return {
+      id: row.id,
+      employee: employeeRef(row.employee),
+      date: toCalendarDate(row.date),
+      timeZone: await this.zoneOf(row.branch),
+      branch: row.branch && {
+        id: row.branch.id,
+        code: row.branch.code,
+        name: row.branch.name,
+      },
+      workShift: row.workShift && {
+        id: row.workShift.id,
+        name: row.workShift.name,
+      },
+      status: row.status,
+      behavior: row.behavior,
+      firstInAt: row.sessions[0]?.inAt ?? null,
+      lastOutAt: row.sessions.findLast((s) => s.outAt)?.outAt ?? null,
+      scheduledMinutes: row.scheduledMinutes,
+      workedSeconds,
+      breakSeconds: breakSeconds(row),
+      overtimeSeconds: overtime(workedSeconds, row.scheduledMinutes),
+      note: row.note,
+      sessions: await Promise.all(
+        row.sessions.map(async (s) => ({
+          id: s.id,
+          inAt: s.inAt,
+          outAt: s.outAt,
+          seconds: closedSeconds([{ from: s.inAt, to: s.outAt }]),
+          workFromHome: s.workFromHome,
+          inNote: s.inNote,
+          outNote: s.outNote,
+          inPlace: s.inMeta as PunchPlaceDto | null,
+          outPlace: s.outMeta as PunchPlaceDto | null,
+          inSelfieUrl: s.inSelfie && (await this.files.url(s.inSelfie)),
+          outSelfieUrl: s.outSelfie && (await this.files.url(s.outSelfie)),
+        })),
+      ),
+      breaks: row.breaks.map(breakDto),
+    };
+  }
+}
+
+export const hoursOf = (shift: ShiftRow | null): ShiftHours | null =>
+  shift && toShiftHours(shift);
+
+/** The shifts to pick from: their own, else their department's. */
+export function shiftOptions(worker: Worker): ShiftRow[] {
+  const choice = resolveWorkShift(
+    worker.workShift,
+    worker.department.workShifts.map((d) => d.workShift),
+  );
+  if (choice.shift) return [choice.shift];
+  return choice.source === 'choose' ? choice.options : [];
+}
+
+export const worked = (row: Pick<DayRow, 'sessions'>): number =>
+  closedSeconds(row.sessions.map((s) => ({ from: s.inAt, to: s.outAt })));
+
+export const breakSeconds = (row: Pick<DayRow, 'breaks'>): number =>
+  closedSeconds(row.breaks.map((b) => ({ from: b.startedAt, to: b.endedAt })));
+
+export const breakDto = (
+  row: DayRow['breaks'][number],
+): AttendanceBreakDto => ({
+  id: row.id,
+  breakTime: row.breakTime,
+  startedAt: row.startedAt,
+  endedAt: row.endedAt,
+});
+
+export const employeeRef = (row: EmployeeRef) => ({
+  id: row.userId,
+  code: formatEmployeeCode(row.employeeNo),
+  name: row.user.name,
+  department: row.department.name,
+  designation: row.designation.name,
+});
+
+export const employeeName = (row: EmployeeRef): string =>
+  `${formatEmployeeCode(row.employeeNo)} ${row.user.name}`;
+
+function snapshot(row: DayRow, zone: string): AuditSnapshot {
+  const time = (at: Date | null) => (at ? localClock(zone, at).time : '?');
+  return {
+    workShift: row.workShift?.name ?? null,
+    status: row.status,
+    behavior: row.behavior,
+    note: row.note,
+    sessions: row.sessions.map(
+      (s) =>
+        `${time(s.inAt)}-${time(s.outAt)}${s.workFromHome ? ' (home)' : ''}`,
+    ),
+    breaks: row.breaks.map(
+      (b) =>
+        `${b.breakTime?.name ?? 'Break'} ${time(b.startedAt)}-${time(b.endedAt)}`,
+    ),
+  };
+}

@@ -5,6 +5,9 @@
 ## Goal
 Run payroll for a period from salary, attendance, leave, holidays, allowances and deductions; review it; send PDF payslips by email; ⭐ post salary cost to accounting.
 
+## From step 22 (attendance)
+- Use `COUNTED` days (not rejected or cancelled), each day's `scheduledMinutes` and its finished sessions; a session never punched out counts as 0. Breaks are inside worked time. Days can be changed later, so a payrun must keep its own numbers.
+
 ## Laravel code to read
 - `Services/Hrm/Payrun/PayrunCalculationService.php` (all of it): `defaultPayrunType`, `lastPeriodFor`, `eligibleEmployees`, `eligibleEmployeesForManual(departmentIds, employeeIds)`, `defaultBeneficiaryValues`, `calculateForEmployee`, `calculateAttendanceBasedEarning`, `calculateHourMode`, `workedMinutesFor`, `scheduledMinutesFor`, `holidayDates`, `paidLeaveDates`, `audienceRestrictions`
 - `Hrm/{PayrunController, PayslipController, PayrunTypeController, BeneficiaryController, BeneficiaryValueController}.php`, `Landlord/Setting/Payrun/PayrunSettingController.php`, `Jobs/Hrm/Payrun/GeneratePayslipJob.php` (job batches → `payruns.batch_id`), `Mail/Hrm/Payrun/PayslipMail.php`, views `pdf/payslip`, `mail/hrm/payslip`

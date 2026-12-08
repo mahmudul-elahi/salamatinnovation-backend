@@ -2,6 +2,12 @@ import { z } from 'zod';
 import { defineSettingsGroup } from './settings-group.js';
 import { optionalText } from './shared-fields.js';
 
+/** Addresses or networks: 203.0.113.7, 203.0.113.0/24, 2001:db8::/32. */
+const ipList = z
+  .array(z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]))
+  .max(200)
+  .default([]);
+
 /**
  * Payroll, leave and attendance rules (frontend Settings › HR &
  * Attendance), read by steps 22-24.
@@ -56,6 +62,28 @@ export const HR_SETTINGS = defineSettingsGroup({
     googleMapsApiKey: optionalText(500).default(null),
     mapboxApiKey: optionalText(500).default(null),
     ipGeolocationApiKey: optionalText(500).default(null),
+    ipRule: z
+      .enum(['NONE', 'ALLOW', 'RESTRICT'])
+      .default('NONE')
+      .describe(
+        'Punching only from allowedIps (except when working from home), or from anywhere but restrictedIps',
+      ),
+    allowedIps: ipList,
+    restrictedIps: ipList,
+    geofences: z
+      .array(
+        z.object({
+          branchId: z.uuid(),
+          latitude: z.number().min(-90).max(90),
+          longitude: z.number().min(-180).max(180),
+          radiusMeters: z.number().int().min(20).max(50_000),
+        }),
+      )
+      .max(200)
+      .default([])
+      .describe(
+        'Where each branch is. A punch outside is still saved, and marked.',
+      ),
   }),
   secretKeys: ['googleMapsApiKey', 'mapboxApiKey', 'ipGeolocationApiKey'],
 });

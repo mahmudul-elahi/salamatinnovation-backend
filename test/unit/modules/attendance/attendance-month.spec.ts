@@ -1,0 +1,102 @@
+import type { PunchBehavior } from '@prisma/client';
+import {
+  daysOf,
+  monthDays,
+  monthStats,
+  monthTotals,
+} from '../../../../src/modules/attendance/attendance-month.js';
+import type { ShiftHours } from '../../../../src/modules/employees/work-shift-time.js';
+
+const shift: ShiftHours = {
+  type: 'REGULAR',
+  startTime: '10:00',
+  endTime: '18:00',
+  weekendDays: ['FRIDAY'],
+  days: [],
+};
+const worked = (behavior: PunchBehavior, hours: number, minutes = 480) => ({
+  id: 'x',
+  behavior,
+  scheduledMinutes: minutes,
+  workedSeconds: hours * 3600,
+});
+
+describe('attendance month', () => {
+  it('knows the days of a month', () => {
+    expect(daysOf('2028-02')).toHaveLength(29);
+    expect(daysOf('2026-12').at(-1)).toBe('2026-12-31');
+  });
+
+  // December 2026: the 4th and 11th are Fridays.
+  const days = monthDays(daysOf('2026-12'), {
+    shift,
+    worked: new Map([
+      ['2026-12-03', worked('LATE', 7)],
+      ['2026-12-04', worked('REGULAR', 2, 0)],
+      ['2026-12-05', worked('EARLY', 9)],
+    ]),
+    joined: '2026-12-02',
+    left: null,
+    today: '2026-12-08',
+  });
+  const codes = days.map((d) => d.code);
+
+  it('gives each day a code', () => {
+    expect(codes.slice(0, 11)).toEqual([
+      null, // before joining
+      'A',
+      'L',
+      'P', // worked on a day off
+      'P',
+      'A',
+      'A',
+      null, // today, not punched yet
+      null,
+      null,
+      'OFF',
+    ]);
+  });
+
+  it('adds them up, and rates availability', () => {
+    const totals = monthTotals(days);
+    expect(totals).toMatchObject({
+      present: 3,
+      early: 1,
+      regular: 1,
+      late: 1,
+      absent: 3,
+      scheduledSeconds: 5 * 8 * 3600,
+      workedSeconds: 18 * 3600,
+      overtimeSeconds: 3 * 3600,
+    });
+    expect(monthStats(totals, 90)).toEqual({
+      percent: { early: 16.7, regular: 16.7, late: 16.7, absent: 50 },
+      balanceSeconds: 22 * 3600,
+      availabilityPercent: 45,
+      thresholdPercent: 90,
+      availability: 'bad',
+    });
+    expect(monthStats(totals, 45).availability).toBe('good');
+    expect(monthStats(totals, 0).availability).toBeNull();
+  });
+
+  it('has no absences after someone left, or without a shift', () => {
+    const base = {
+      worked: new Map(),
+      joined: '2026-01-01',
+      today: '2027-01-01',
+    };
+    const left = monthDays(daysOf('2026-12'), {
+      ...base,
+      shift,
+      left: '2026-12-02',
+    });
+    expect(monthTotals(left).absent).toBe(2);
+    const none = monthDays(daysOf('2026-12'), {
+      ...base,
+      shift: null,
+      left: null,
+    });
+    expect(none.every((d) => d.code === null)).toBe(true);
+  });
+});

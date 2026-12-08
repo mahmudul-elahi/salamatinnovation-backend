@@ -94,6 +94,33 @@ export const PERMISSIONS = [
     description: 'Create, rename and delete work shifts',
   },
   {
+    name: 'attendance:read',
+    module: 'attendance',
+    description:
+      'See attendance, selfies, reports and correction requests in your branches',
+  },
+  {
+    name: 'attendance:write',
+    module: 'attendance',
+    description:
+      'Add and change attendance, start and end breaks, and request corrections for others',
+  },
+  {
+    name: 'attendance:delete',
+    module: 'attendance',
+    description: 'Delete attendance days',
+  },
+  {
+    name: 'attendance:review',
+    module: 'attendance',
+    description: 'Approve or reject attendance correction requests',
+  },
+  {
+    name: 'attendance:export',
+    module: 'attendance',
+    description: 'Download the attendance report',
+  },
+  {
     name: 'users:read',
     module: 'users',
     description:

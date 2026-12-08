@@ -106,6 +106,7 @@ src/
     reports/              one report engine: each report is a definition with a query; daily statements; PDF, Excel and CSV
     dashboard/            dashboard totals and charts, trading result, income statement
     closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
+    attendance/           punches, breaks, correction requests, monthly attendance report
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -519,6 +520,30 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Money moved after the count?** The day has to be submitted again before it can be locked. Only the last locked day can be reopened.
 - **A difference** is recorded, not posted. To write it off, add an expense or income for it before locking.
 - **Bank records** move money between the branch's payment methods at once: a deposit from cash to a `BANK` method, a withdrawal back, a transfer to another account. A reconciled record is fixed until that is undone.
+
+## Attendance
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/attendance/me/today`, `/me/calendar?month=`, `/me/stats?month=` | any employee |
+| `POST /api/attendance/me/punch-in`, `/punch-out` (JSON, or multipart with a `selfie`), `/break-start`, `/break-end` | any employee |
+| `GET /api/attendance`, `GET /:id`, `GET /report?month=&departmentId=&search=`, `GET /breaks?date=&active=` | `attendance:read` |
+| `POST /api/attendance`, `PATCH /:id`, `POST /breaks`, `POST /breaks/:id/end` | `attendance:write` |
+| `DELETE /api/attendance/:id` | `attendance:delete` |
+| `GET /api/attendance-corrections/me`; POST, PATCH, DELETE your own | any employee |
+| `GET /api/attendance-corrections`; for others: POST, PATCH, DELETE | `attendance:read`, `attendance:write` |
+| `PATCH /api/attendance-corrections/:id/status` `{ status, comment? }` | `attendance:read` and `attendance:review` |
+| `GET /api/employees/:id/attendance-calendar`, `/attendance-stats`, `/attendance-summary` | `attendance:read` |
+| document `attendance.report` (pdf, xlsx, csv) | `attendance:export` |
+
+- **A day** belongs to the employee and holds one or more sessions. Its date is the local one at the branch; an overnight shift stays on the day it started. The first punch sets the shift (send `workShiftId` when `today.workShifts` has several) and the behavior: `EARLY` before the start, `REGULAR` within `punchToleranceMinutes`, then `LATE`. On a day off it is always `REGULAR`.
+- **Forgot to punch out?** An earlier day's session can be ended until 6 hours after its shift (16 hours after the punch-in when the day has no shift hours). After that it stays open, counts no time, doesn't block the next punch-in, and needs a correction.
+- **Worked time** is the finished sessions, breaks included; overtime is what goes beyond the shift. `REJECTED` and `CANCELLED` days count as absent.
+- **Where:** the server records IP and device, the browser sends coordinates and address. Settings group `hr`: `ipRule` `ALLOW` or `RESTRICT` with `allowedIps` / `restrictedIps` refuses punches (403); needs a correct `TRUST_PROXY`. Working from home skips the allow list. `geofences` (per branch) only mark a punch with `inFence`.
+- **Selfies** are private; only `attendance:read` gets links (1 hour).
+- **Managers** can't change their own attendance or decide their own requests.
+- **Corrections:** one waiting request per day. Approval changes the session or adds one, `LATE` excuses a late start, `REMOTE_WORK` marks it as from home. Taking approval back restores the old times. The employee is notified.
+- **Report codes:** `P`, `L` (late), `A`, `OFF`, or null: today before the first punch, the future, before joining, after leaving, no shift.
 
 ## Documents: PDF, Excel, barcodes
 

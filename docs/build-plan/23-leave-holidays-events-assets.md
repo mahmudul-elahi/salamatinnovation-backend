@@ -5,6 +5,10 @@
 ## Goal
 Leave types and monthly entitlements, leave requests (full day, several days, or hours) with approval, holidays and the holiday calendar, company events and announcements for chosen departments or people, and company assets assigned to staff.
 
+## From step 22 (attendance)
+- `monthDays` in `src/modules/attendance/attendance-month.ts` gives each day its code. Add `LV` and `H` there, and neither counts as absent; the calendar, stats, report and its file follow. Add leave hours to the stats.
+- The frontend also lets managers override a day's code in the report.
+
 ## Laravel code to read
 - Leave: `Hrm/LeaveTypeController.php` (`leave_types`: `name, type paid|unpaid, day, enable`), `Hrm/LeaveRequestController.php` (`leave_requests`: `user_id, leave_type_id, leave_duration single_day|multi_day|hours, status, note, date, start_date, end_date, start_time, end_time`; overlap checks), `Notifications/Hrm/LeaveStatusNotification.php`, `Hrm/Support/SupportController.php` (`support/employees`, `support/leave-types`, `support/employees/{id}/leave-allowances`), `Hrm/EmployeeDetailController.php` (`leave-allowances`, `leave-summary`)
 - Entitlements: `employee_leaves` (`employee_id, leave_type_id, day, is_updated, start_date, end_date`), `Jobs/Hrm/AssignEmployeeLeavesJob.php`, `Landlord/Setting/Leave/LeaveSettingController.php` (`leave-settings`, `leave-settings/assign`); settings `start_month`, `statuses_for_paid_leave`, `statuses_for_unpaid_leave`

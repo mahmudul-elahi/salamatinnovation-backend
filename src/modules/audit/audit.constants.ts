@@ -72,6 +72,9 @@ export const AuditEntity = {
   /** A branch's day; label "2026-12-08 GUL-01". */
   DayClosing: 'DayClosing',
   BankRecord: 'BankRecord',
+  /** An employee's day; label "EMP-0004 Farhana Akter 2026-12-08". */
+  Attendance: 'Attendance',
+  AttendanceCorrection: 'AttendanceCorrection',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

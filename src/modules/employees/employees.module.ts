@@ -49,5 +49,6 @@ import { EmployeesListDocument } from './employees-list.document.js';
     BreakTimesService,
     EmployeesListDocument,
   ],
+  exports: [EmployeesService],
 })
 export class EmployeesModule {}

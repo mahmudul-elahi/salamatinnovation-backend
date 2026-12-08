@@ -974,12 +974,12 @@ function accountState(state: AccountState): Prisma.EmployeeWhereInput {
 }
 
 /** Employees in branches the user may access (all for all-access users). */
-function accessScope(scope: BranchScope): Prisma.EmployeeWhereInput {
+export function accessScope(scope: BranchScope): Prisma.EmployeeWhereInput {
   return scope.hasAllAccess ? {} : { user: userAccessScope(scope) };
 }
 
 /** Lists narrow to the selected branch (X-Branch-Id) when there is one. */
-function listScope(scope: BranchScope): Prisma.EmployeeWhereInput {
+export function listScope(scope: BranchScope): Prisma.EmployeeWhereInput {
   if (scope.branchId) {
     return { user: { branches: { some: { branchId: scope.branchId } } } };
   }
@@ -987,7 +987,7 @@ function listScope(scope: BranchScope): Prisma.EmployeeWhereInput {
 }
 
 /** Matches name, email, phone, or the employee code (EMP-0042, 42). */
-function searchFilter(raw?: string): Prisma.EmployeeWhereInput {
+export function searchFilter(raw?: string): Prisma.EmployeeWhereInput {
   const search = raw?.trim();
   if (!search) return {};
   const employeeNo = parseEmployeeCode(search);

@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { ReviewStatus } from '@prisma/client';
+import {
+  CORRECTION_REVIEWED_EVENT,
+  type CorrectionReviewedEvent,
+} from '../attendance/attendance.events.js';
 import {
   DOCUMENT_FAILED_EVENT,
   DOCUMENT_READY_EVENT,
@@ -43,6 +48,22 @@ export class NotificationsListeners {
       },
       { exceptUserId: event.createdById ?? undefined },
     );
+  }
+
+  /** Laravel's AttendanceRequestStatusNotification. */
+  @OnEvent(CORRECTION_REVIEWED_EVENT, { async: true, suppressErrors: true })
+  async correctionReviewed(event: CorrectionReviewedEvent): Promise<void> {
+    const outcome = {
+      [ReviewStatus.APPROVED]: 'approved',
+      [ReviewStatus.REJECTED]: 'rejected',
+      [ReviewStatus.PENDING]: 'put back to pending',
+    }[event.status];
+    await this.notifications.notify([event.employeeId], {
+      type: 'attendance.correction',
+      title: `Your attendance request for ${event.date} was ${outcome}`,
+      body: event.comment ?? undefined,
+      data: { correctionId: event.correctionId, status: event.status },
+    });
   }
 
   @OnEvent(DOCUMENT_READY_EVENT, { async: true, suppressErrors: true })

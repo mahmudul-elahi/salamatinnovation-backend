@@ -1,9 +1,31 @@
 # Step 22: Attendance
 
-**Status:** ⬜ · **Depends on:** 05 (work shift gaps), 08
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 05 (work shift gaps), 08
 
 ## Goal
 Staff punch in and out (possibly several times a day), take named breaks, work from home, attach a selfie and location, and ask for corrections. Managers see, edit and report on attendance. Each employee page shows a calendar, stats and availability %.
+
+## What exists
+- `src/modules/attendance/`: `attendance-rules.ts` (day, behavior, forgotten sessions, typed times, IP and distance), `attendance-month.ts` (day codes, totals, availability), services, controllers, the `attendance.report` document.
+- Tables `attendance_days`, `attendance_sessions`, `attendance_breaks`, `attendance_corrections`. Break times are from step 05.
+- Settings are in the `hr` group: `ipRule`, `allowedIps`, `restrictedIps`, `geofences`, next to the tolerance, availability and map provider.
+- See the README section "Attendance". The design below is the original plan; where they differ, the code and this part are right.
+
+## Decisions
+- **Only employees punch.** Laravel let any signed-in user; the super admin and directors have no shift to compare with.
+- **The day is the branch's local date** (Laravel used the UTC date, so punches before 06:00 in Dhaka fell on the day before).
+- **A forgotten punch-out doesn't block the next day**, and can't be closed the next morning as a 15-hour day. It needs a correction.
+- **IP rules are off by default.** Working from home skips the allow list, and staff choose that themselves; managers see it on the session. ⚠️ Owner decision: should working from home need approval?
+- **The geofence only marks punches**; phones in a shop often have no exact location.
+- **Breaks are not taken off worked time**, as in Laravel. The frontend's break policy (paid, auto-deduct, most per shift) is not built.
+- **Absent is worked out, never stored**, from the employee's present shift. Days worked keep their own `scheduledMinutes`.
+- Deactivated employees have no leaving date: their absences stop at their last day worked in the month.
+- Corrections use `attendance:*` permissions, with `attendance:review` to decide.
+
+## Notes for later steps
+- Step 23: leave (`LV`) and holidays (`H`) in `monthDays`, the stats' leave hours, and the frontend's override of a day's code.
+- Step 24: payroll reads `COUNTED` days, `scheduledMinutes` and worked seconds; late penalties and payable days belong there.
+- Step 30: move Laravel's `in_date` to the local date of the first punch.
 
 ## Laravel code to read
 - `Hrm/AttendanceController.php`: `today`, `geoSettings`, `punchIn`, `punchOut`, `startBreak`, `endBreak`, `index`, `store`, `show`, `update`, `destroy`, `punchDetails`, `report`, private `calculateBehavior`, `buildIpData`; routes in `routes/common/attendance.php` (**self-service for any signed-in user, no permission**) and `routes/hrm/*`
@@ -70,10 +92,10 @@ model AttendanceCorrection { id String @id @default(uuid())  employeeId String  
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] Punches carry IP, coordinates, address, selfie and device, in and out, per segment; **New** a geofence-verified flag per punch.
-- [ ] **New** Overtime hours per day (worked time beyond the shift), shown in the log and used by payroll when overtime is on (step 07 HR settings).
-- [ ] **New** `attendance-report`: a monthly matrix per employee with codes `P` (present), `L` (late), `A` (absent), `LV` (leave), `H` (holiday).
-- [ ] The frontend dropped rosters and shift swaps; do not build them.
+- [x] Punches carry IP, coordinates, address, selfie and device, in and out, per segment; **New** a geofence-verified flag per punch.
+- [x] **New** Overtime hours per day (worked time beyond the shift), shown in the log and used by payroll when overtime is on (step 07 HR settings).
+- [x] **New** `attendance-report`: a monthly matrix per employee with codes `P` (present), `L` (late), `A` (absent), `LV` (leave), `H` (holiday). `LV` and `H` come with step 23.
+- [x] The frontend dropped rosters and shift swaps; do not build them.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -82,42 +104,42 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (29)
 
-- [ ] `GET /api/admin/hrm/attendance-requests` (AttendanceRequestController@index)
-- [ ] `POST /api/admin/hrm/attendance-requests` (AttendanceRequestController@store)
-- [ ] `DELETE /api/admin/hrm/attendance-requests/{attendance_request}` (AttendanceRequestController@destroy)
-- [ ] `GET /api/admin/hrm/attendance-requests/{attendance_request}` (AttendanceRequestController@show)
-- [ ] `PUT|PATCH /api/admin/hrm/attendance-requests/{attendance_request}` (AttendanceRequestController@update)
-- [ ] `PATCH /api/admin/hrm/attendance-requests/{attendance_request}/status` (AttendanceRequestController@updateStatus)
-- [ ] `GET /api/admin/hrm/attendances` (AttendanceController@index)
-- [ ] `POST /api/admin/hrm/attendances` (AttendanceController@store)
-- [ ] `POST /api/admin/hrm/attendances/end-break` (AttendanceController@endBreak)
-- [ ] `GET /api/admin/hrm/attendances/geo-settings` (AttendanceController@geoSettings)
-- [ ] `POST /api/admin/hrm/attendances/punch-in` (AttendanceController@punchIn)
-- [ ] `POST /api/admin/hrm/attendances/punch-out` (AttendanceController@punchOut)
-- [ ] `GET /api/admin/hrm/attendances/report` (AttendanceController@report)
-- [ ] `POST /api/admin/hrm/attendances/start-break` (AttendanceController@startBreak)
-- [ ] `GET /api/admin/hrm/attendances/today` (AttendanceController@today)
-- [ ] `DELETE /api/admin/hrm/attendances/{attendance}` (AttendanceController@destroy)
-- [ ] `GET /api/admin/hrm/attendances/{attendance}` (AttendanceController@show)
-- [ ] `PUT|PATCH /api/admin/hrm/attendances/{attendance}` (AttendanceController@update)
-- [ ] `GET /api/admin/hrm/attendances/{attendance}/punch-details` (AttendanceController@punchDetails)
+- [x] `GET /api/admin/hrm/attendance-requests` (AttendanceRequestController@index) → GET /api/attendance-corrections, /me
+- [x] `POST /api/admin/hrm/attendance-requests` (AttendanceRequestController@store) → POST /api/attendance-corrections
+- [x] `DELETE /api/admin/hrm/attendance-requests/{attendance_request}` (AttendanceRequestController@destroy) → DELETE /api/attendance-corrections/:id
+- [x] `GET /api/admin/hrm/attendance-requests/{attendance_request}` (AttendanceRequestController@show) → GET /api/attendance-corrections/:id
+- [x] `PUT|PATCH /api/admin/hrm/attendance-requests/{attendance_request}` (AttendanceRequestController@update) → PATCH /api/attendance-corrections/:id
+- [x] `PATCH /api/admin/hrm/attendance-requests/{attendance_request}/status` (AttendanceRequestController@updateStatus) → PATCH /api/attendance-corrections/:id/status
+- [x] `GET /api/admin/hrm/attendances` (AttendanceController@index) → GET /api/attendance
+- [x] `POST /api/admin/hrm/attendances` (AttendanceController@store) → POST /api/attendance
+- [x] `POST /api/admin/hrm/attendances/end-break` (AttendanceController@endBreak) → POST /api/attendance/me/break-end
+- [x] `GET /api/admin/hrm/attendances/geo-settings` (AttendanceController@geoSettings) → replaced by `geo` in GET /api/attendance/me/today
+- [x] `POST /api/admin/hrm/attendances/punch-in` (AttendanceController@punchIn) → POST /api/attendance/me/punch-in
+- [x] `POST /api/admin/hrm/attendances/punch-out` (AttendanceController@punchOut) → POST /api/attendance/me/punch-out
+- [x] `GET /api/admin/hrm/attendances/report` (AttendanceController@report) → GET /api/attendance/report
+- [x] `POST /api/admin/hrm/attendances/start-break` (AttendanceController@startBreak) → POST /api/attendance/me/break-start
+- [x] `GET /api/admin/hrm/attendances/today` (AttendanceController@today) → GET /api/attendance/me/today
+- [x] `DELETE /api/admin/hrm/attendances/{attendance}` (AttendanceController@destroy) → DELETE /api/attendance/:id
+- [x] `GET /api/admin/hrm/attendances/{attendance}` (AttendanceController@show) → GET /api/attendance/:id
+- [x] `PUT|PATCH /api/admin/hrm/attendances/{attendance}` (AttendanceController@update) → PATCH /api/attendance/:id
+- [x] `GET /api/admin/hrm/attendances/{attendance}/punch-details` (AttendanceController@punchDetails) → replaced by `sessions` in GET /api/attendance/:id
 - [x] `GET /api/admin/hrm/break-times` (BreakTimeController@index) → GET /api/break-times (built in step 05)
 - [x] `POST /api/admin/hrm/break-times` (BreakTimeController@store) → POST /api/break-times (step 05)
 - [x] `DELETE /api/admin/hrm/break-times/{break_time}` (BreakTimeController@destroy) → DELETE /api/break-times/:id (step 05)
 - [x] `GET /api/admin/hrm/break-times/{break_time}` (BreakTimeController@show) → GET /api/break-times/:id (step 05)
 - [x] `PUT|PATCH /api/admin/hrm/break-times/{break_time}` (BreakTimeController@update) → PATCH /api/break-times/:id (step 05)
-- [ ] `GET /api/admin/hrm/employees/{employee}/attendance-calendar` (EmployeeDetailController@attendanceCalendar)
-- [ ] `GET /api/admin/hrm/employees/{employee}/attendance-stats` (EmployeeDetailController@attendanceStats)
-- [ ] `GET /api/admin/hrm/employees/{employee}/summary` (EmployeeDetailController@summary)
-- [ ] `GET /api/admin/landlord/setting/attendance-settings` (AttendanceSettingController@index)
-- [ ] `POST /api/admin/landlord/setting/attendance-settings` (AttendanceSettingController@update)
+- [x] `GET /api/admin/hrm/employees/{employee}/attendance-calendar` (EmployeeDetailController@attendanceCalendar) → GET /api/employees/:id/attendance-calendar (leave and holidays in step 23)
+- [x] `GET /api/admin/hrm/employees/{employee}/attendance-stats` (EmployeeDetailController@attendanceStats) → GET /api/employees/:id/attendance-stats (leave hours in step 23)
+- [x] `GET /api/admin/hrm/employees/{employee}/summary` (EmployeeDetailController@summary) → GET /api/employees/:id/attendance-summary
+- [x] `GET /api/admin/landlord/setting/attendance-settings` (AttendanceSettingController@index) → GET /api/settings/hr
+- [x] `POST /api/admin/landlord/setting/attendance-settings` (AttendanceSettingController@update) → PATCH /api/settings/hr
 
 ### Tables (9)
 
-- [ ] `attendance_breaks`: Hrm/AttendanceBreak
-- [ ] `attendance_details`: Hrm/AttendanceDetail
-- [ ] `attendance_requests`: Hrm/AttendanceRequest
-- [ ] `attendances`: Hrm/Attendance
+- [x] `attendance_breaks`: Hrm/AttendanceBreak → `attendance_breaks`
+- [x] `attendance_details`: Hrm/AttendanceDetail → `attendance_sessions`
+- [x] `attendance_requests`: Hrm/AttendanceRequest → `attendance_corrections`
+- [x] `attendances`: Hrm/Attendance → `attendance_days`
 - [x] `break_times`: Hrm/BreakTime → `break_times` (step 05)
 - [x] `work_shift_break_time` → `work_shift_breaks` (step 05)
 - [x] `work_shift_department` → `department_work_shifts` (step 05)
@@ -128,28 +150,28 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `attendance_stats_employees` → `attendance:read`
-- [ ] `create_attendance_requests` → `attendance:write`
-- [ ] `create_attendances` → `attendance:write`
+- [x] `attendance_stats_employees` → `attendance:read`
+- [x] `create_attendance_requests` → `attendance:write`
+- [x] `create_attendances` → `attendance:write`
 - [x] `create_break_times` → `work_shifts:write` (step 05)
 - [x] `create_work_shifts` → `work_shifts:write` (step 05)
-- [ ] `delete_attendance_requests` → `attendance:delete`
-- [ ] `delete_attendances` → `attendance:delete`
+- [x] `delete_attendance_requests` → `attendance:write` (own: no permission)
+- [x] `delete_attendances` → `attendance:delete`
 - [x] `delete_break_times` → `work_shifts:write` (step 05)
 - [x] `delete_work_shifts` → `work_shifts:write` (step 05)
-- [ ] `leave_summary_employees` → `attendance:read`
-- [ ] `punch_details_attendances` → `attendance:read`
-- [ ] `report_attendances` → `attendance:read`
-- [ ] `summary_employees` → `attendance:read`
-- [ ] `update_attendance_requests` → `attendance:write`
-- [ ] `update_attendance_requests_status` → `attendance:write`
-- [ ] `update_attendance_settings` → `attendance:write`
-- [ ] `update_attendances` → `attendance:write`
+- [ ] `leave_summary_employees` → `attendance:read` (step 23)
+- [x] `punch_details_attendances` → `attendance:read`
+- [x] `report_attendances` → `attendance:read`
+- [x] `summary_employees` → `attendance:read`
+- [x] `update_attendance_requests` → `attendance:write`
+- [x] `update_attendance_requests_status` → `attendance:review`
+- [x] `update_attendance_settings` → `settings:write`
+- [x] `update_attendances` → `attendance:write`
 - [x] `update_break_times` → `work_shifts:write` (step 05)
 - [x] `update_work_shifts` → `work_shifts:write` (step 05)
-- [ ] `view_attendance_requests` → `attendance:read`
-- [ ] `view_attendance_settings` → `attendance:read`
-- [ ] `view_attendances` → `attendance:read`
+- [x] `view_attendance_requests` → `attendance:read`
+- [x] `view_attendance_settings` → `settings:read`
+- [x] `view_attendances` → `attendance:read`
 - [x] `view_break_times` → `work_shifts:read` (step 05)
 - [x] `view_work_shifts` → `work_shifts:read` (step 05)
 

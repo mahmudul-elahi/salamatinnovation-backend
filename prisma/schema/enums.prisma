@@ -187,6 +187,8 @@ enum FilePurpose {
   PURCHASE_BILL
   /// A photo or invoice on a warranty request or product verification; private.
   SERVICE_ATTACHMENT
+  /// A photo taken at punch-in or punch-out; private.
+  ATTENDANCE_SELFIE
 }
 
 /// What kind of content a file holds (media library filter).
@@ -547,4 +549,29 @@ enum BankRecordType {
   WITHDRAWAL
   /// From it to another account.
   TRANSFER
+}
+
+enum AttendanceStatus {
+  APPROVED
+  PENDING
+  /// Rejected and cancelled days do not count as worked.
+  REJECTED
+  CANCELLED
+}
+
+/// How the first punch of the day compares with the shift's start.
+enum PunchBehavior {
+  EARLY
+  /// On time, within the tolerance.
+  REGULAR
+  LATE
+}
+
+enum CorrectionType {
+  MISSING_PUNCH
+  /// Excuses a late start: approval makes the day regular.
+  LATE
+  EARLY_OUT
+  /// Approval marks the session as worked from home.
+  REMOTE_WORK
 }

@@ -82,6 +82,8 @@ model File {
   purchaseReturnBill    PurchaseReturn?       @relation("PurchaseReturnBill")
   warrantyAttachment    WarrantyAttachment?
   verificationInvoice   ProductVerification?  @relation("VerificationInvoice")
+  attendanceInSelfie    AttendanceSession?    @relation("SelfieIn")
+  attendanceOutSelfie   AttendanceSession?    @relation("SelfieOut")
 
   @@index([folderId])
   @@index([purpose, status, createdAt])
