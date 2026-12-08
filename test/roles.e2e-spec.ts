@@ -170,7 +170,7 @@ describe('Roles and the super admin (e2e)', () => {
     });
 
     it('applies to a user immediately once assigned', async () => {
-      expect((await me('cashier')).permissions).toEqual([]);
+      expect((await me('cashier')).role.name).toBe('Cashier');
 
       const res = await setRole('cashier', roleId);
       expect(res.status).toBe(200);

@@ -49,6 +49,7 @@ describe('Employees (e2e)', () => {
   };
   const sentMail: { to: string; mail: RenderedMail }[] = [];
   const tag = randomBytes(3).toString('hex');
+  const staffRole = `E2E ${tag} Staff`;
   const emailFor = (who: string) => `e2e-${tag}-${who}@example.com`;
 
   const http = () => request(app.getHttpServer());
@@ -66,7 +67,7 @@ describe('Employees (e2e)', () => {
     departmentId: ids.department,
     statusId: ids.status['PROBATION'],
     joiningDate: '2026-10-01',
-    roleId: ids.role['Cashier'],
+    roleId: ids.role[staffRole],
     branchIds: [ids.branch['GUL-01']],
     ...overrides,
   });
@@ -107,6 +108,8 @@ describe('Employees (e2e)', () => {
       tokens[who] = data(res).accessToken;
     }
     for (const b of await prisma.branch.findMany()) ids.branch[b.code] = b.id;
+    // No permissions, so anyone who manages employees may manage its holders.
+    await prisma.role.create({ data: { name: staffRole } });
     for (const r of await prisma.role.findMany()) ids.role[r.name] = r.id;
     for (const s of await prisma.employeeStatus.findMany()) {
       ids.status[s.code] = s.id;
@@ -118,6 +121,7 @@ describe('Employees (e2e)', () => {
     await prisma.user.deleteMany({
       where: { email: { startsWith: `e2e-${tag}-` } },
     });
+    await prisma.role.deleteMany({ where: { name: staffRole } });
     await prisma.department.deleteMany({
       where: { name: { startsWith: `E2E ${tag}` } },
     });
@@ -372,7 +376,7 @@ describe('Employees (e2e)', () => {
         workShift: null,
         joiningDate: '2026-10-01',
         salary: '21500.50',
-        role: { name: 'Cashier' },
+        role: { name: staffRole },
         department: { id: ids.department },
         branches: [{ code: 'GUL-01' }],
         isActive: true,
@@ -409,7 +413,7 @@ describe('Employees (e2e)', () => {
       expect(login.status).toBe(200);
       expect(data(login).user).toMatchObject({
         name: 'E2E nadia',
-        role: { name: 'Cashier' },
+        role: { name: staffRole },
       });
       employeeToken = data(login).accessToken;
     });
@@ -515,7 +519,7 @@ describe('Employees (e2e)', () => {
       ]);
       expect(created.flatMap((e) => e.changes)).toEqual(
         expect.arrayContaining([
-          { field: 'role', oldValue: null, newValue: 'Cashier' },
+          { field: 'role', oldValue: null, newValue: staffRole },
           { field: 'salary', oldValue: null, newValue: '21500.50' },
         ]),
       );
@@ -1097,7 +1101,7 @@ describe('Employees (e2e)', () => {
       .field('joiningDate', '2026-11-15')
       .field('salary', '30000.50')
       .field('isActive', 'false')
-      .field('roleId', ids.role['Cashier'])
+      .field('roleId', ids.role[staffRole])
       .field('branchIds', ids.branch['GUL-01'])
       .field('branchIds', ids.branch['DHN-01'])
       .attach('photo', PNG, { filename: 'form.png', contentType: 'image/png' });
