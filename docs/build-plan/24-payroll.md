@@ -8,6 +8,10 @@ Run payroll for a period from salary, attendance, leave, holidays, allowances an
 ## From step 22 (attendance)
 - Use `COUNTED` days (not rejected or cancelled), each day's `scheduledMinutes` and its finished sessions; a session never punched out counts as 0. Breaks are inside worked time. Days can be changed later, so a payrun must keep its own numbers.
 
+## From step 23 (leave)
+- `loadAwayDays` (`src/modules/attendance/away-days.ts`) gives each employee's holidays, approved leave (`isPaid`, whole day, half day or seconds) and managers' marks per day. A mark outranks a holiday and leave; attendance outranks all.
+- Laravel pays a whole day for paid leave by the hour. Decide whether half days and hours pay only their part.
+
 ## Laravel code to read
 - `Services/Hrm/Payrun/PayrunCalculationService.php` (all of it): `defaultPayrunType`, `lastPeriodFor`, `eligibleEmployees`, `eligibleEmployeesForManual(departmentIds, employeeIds)`, `defaultBeneficiaryValues`, `calculateForEmployee`, `calculateAttendanceBasedEarning`, `calculateHourMode`, `workedMinutesFor`, `scheduledMinutesFor`, `holidayDates`, `paidLeaveDates`, `audienceRestrictions`
 - `Hrm/{PayrunController, PayslipController, PayrunTypeController, BeneficiaryController, BeneficiaryValueController}.php`, `Landlord/Setting/Payrun/PayrunSettingController.php`, `Jobs/Hrm/Payrun/GeneratePayslipJob.php` (job batches → `payruns.batch_id`), `Mail/Hrm/Payrun/PayslipMail.php`, views `pdf/payslip`, `mail/hrm/payslip`

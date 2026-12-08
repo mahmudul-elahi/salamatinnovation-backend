@@ -44,6 +44,7 @@ const TOTALS: { header: string; value: (e: ReportEmployeeDto) => number }[] = [
   { header: 'Present', value: (e) => e.totals.present },
   { header: 'Late', value: (e) => e.totals.late },
   { header: 'Absent', value: (e) => e.totals.absent },
+  { header: 'Leave', value: (e) => e.totals.leave },
   { header: 'Hours', value: (e) => hours(e.totals.workedSeconds) },
   { header: 'Overtime', value: (e) => hours(e.totals.overtimeSeconds) },
 ];
@@ -125,7 +126,7 @@ export class AttendanceReportDocument
         page: 'A4_LANDSCAPE',
         content: [
           {
-            text: `${report.summary.employees} employees. P present, L late, A absent, - day off.`,
+            text: `${report.summary.employees} employees. P present, L late, A absent, LV leave, H holiday, - day off.`,
             color: '#4f5867',
             margin: [0, 0, 0, 8],
           },
@@ -136,7 +137,7 @@ export class AttendanceReportDocument
   }
 }
 
-/** 37 narrow columns: too tight for the shared table's padding. */
+/** 38 narrow columns: too tight for the shared table's padding. */
 function matrix({ days, employees }: AttendanceReportDto): Content {
   const center = (text: string, more = {}) => ({
     text,
@@ -149,7 +150,7 @@ function matrix({ days, employees }: AttendanceReportDto): Content {
     table: {
       headerRows: 1,
       dontBreakRows: true,
-      widths: ['*', ...days.map(() => 13), 27, 18, 26, 26, 36],
+      widths: ['*', ...days.map(() => 13), 27, 18, 26, 22, 26, 36],
       body: [
         [
           { text: 'Employee', ...head },

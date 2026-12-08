@@ -38,9 +38,9 @@ export class AttendanceReportQueryDto extends MonthQueryDto {
 const CODE = {
   type: String,
   nullable: true,
-  enum: ['P', 'L', 'A', 'OFF'],
+  enum: ['P', 'L', 'A', 'OFF', 'H', 'LV'],
   description:
-    'P present, L late, A absent, OFF day off; null when it does not count (the future, before joining, no shift)',
+    'P present, L late, A absent, OFF day off, H holiday, LV on leave; null when it does not count (the future, before joining, no shift)',
 } as const;
 
 export class MonthDayDto {
@@ -56,6 +56,14 @@ export class MonthDayDto {
   @ApiProperty() scheduledMinutes!: number;
   @ApiProperty() workedSeconds!: number;
   @ApiProperty() overtimeSeconds!: number;
+  @ApiProperty({ description: 'Paid leave up to today' })
+  leaveSeconds!: number;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Holiday, leave type, or the note of a mark',
+  })
+  label!: string | null;
 }
 
 export class MonthTotalsDto {
@@ -65,10 +73,13 @@ export class MonthTotalsDto {
   @ApiProperty() late!: number;
   @ApiProperty() absent!: number;
   @ApiProperty() off!: number;
+  @ApiProperty() holiday!: number;
+  @ApiProperty({ description: 'Whole days, paid or not' }) leave!: number;
   @ApiProperty({ description: 'Of the days worked and missed so far' })
   scheduledSeconds!: number;
   @ApiProperty() workedSeconds!: number;
   @ApiProperty() overtimeSeconds!: number;
+  @ApiProperty() leaveSeconds!: number;
 }
 
 export class ReportEmployeeDto extends AttendanceEmployeeDto {
@@ -87,6 +98,7 @@ export class ReportSummaryDto {
   @ApiProperty() present!: number;
   @ApiProperty() late!: number;
   @ApiProperty() absent!: number;
+  @ApiProperty() leave!: number;
 }
 
 export class AttendanceReportDto {
@@ -111,7 +123,7 @@ export class StatsPercentDto {
 export class AttendanceStatsDto extends MonthTotalsDto {
   @ApiProperty({ example: '2026-12' }) month!: string;
   @ApiProperty({ type: StatsPercentDto }) percent!: StatsPercentDto;
-  @ApiProperty({ description: 'Scheduled but not worked' })
+  @ApiProperty({ description: 'Scheduled, not worked, not paid leave' })
   balanceSeconds!: number;
   @ApiProperty({ description: 'Worked of scheduled' })
   availabilityPercent!: number;

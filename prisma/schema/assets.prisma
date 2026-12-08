@@ -1,0 +1,70 @@
+// Company property lent to staff (step 23). Not stock for sale.
+
+model AssetCategory {
+  id               String   @id @default(uuid())
+  name             String   @unique
+  /// Starts the codes of its assets: "LAP-" gives LAP-0001.
+  prefix           String   @unique @db.VarChar(10)
+  lastNumber       Int      @default(0)
+  /// Value lost a year, in percent of the cost. At 0 the lifespan counts.
+  depreciationRate Decimal  @default(0) @db.Decimal(5, 2)
+  /// Months until it is worth nothing; null keeps the cost.
+  lifespanMonths   Int?
+  isActive         Boolean  @default(true)
+  assets           Asset[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("asset_categories")
+}
+
+model Asset {
+  id            String        @id @default(uuid())
+  categoryId    String
+  category      AssetCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  code          String        @unique
+  name          String
+  serial        String?
+  purchaseDate  DateTime?     @db.Date
+  purchaseCost  Decimal?      @db.Decimal(15, 4)
+  warrantyUntil DateTime?     @db.Date
+  location      String?
+  note          String?       @db.VarChar(1000)
+  status        AssetStatus   @default(AVAILABLE)
+  /// Who has it; set exactly while ASSIGNED.
+  holderId      String?
+  holder        Employee?     @relation("AssetHolder", fields: [holderId], references: [userId], onDelete: Restrict)
+  history       AssetMove[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([categoryId])
+  @@index([holderId])
+  @@index([status])
+  @@map("assets")
+}
+
+/// What happened to an asset (Laravel asset_assignments, and more).
+model AssetMove {
+  id          String          @id @default(uuid())
+  assetId     String
+  asset       Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  action      AssetAction
+  date        DateTime        @db.Date
+  /// ASSIGNED and RETURNED.
+  employeeId  String?
+  employee    Employee?       @relation("AssetMoveEmployee", fields: [employeeId], references: [userId], onDelete: SetNull)
+  /// RETURNED only.
+  condition   AssetCondition?
+  /// PURCHASED and REPAIRED. Not posted to the books.
+  cost        Decimal?        @db.Decimal(15, 4)
+  note        String?         @db.VarChar(1000)
+  createdById String?
+  createdBy   User?           @relation("AssetMoveCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+
+  @@index([assetId, createdAt])
+  @@index([employeeId])
+  @@index([createdById])
+  @@map("asset_moves")
+}

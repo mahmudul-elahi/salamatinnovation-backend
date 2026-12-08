@@ -38,6 +38,11 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 ### From step 19 (returns, warranty)
 - `claims` become `warranty_requests` (`approved` is `RESOLVED`; put `others` in the message). `product_verifies`: drop upazila and union. `warranty_claims`: link each to its `SaleItem`, at most one per item.
 
+### From step 23 (leave, assets)
+- Laravel subtracts approved leave from `employee_leaves.day`. Add the approved requests back when importing grants, or used leave counts twice.
+- Grants in `leave_grants` are unique per employee, type, kind and period start: import Laravel's rows as monthly `ACCRUAL` rows, so the nightly job does not grant them again.
+- `asset_assignments` become `ASSIGNED` and `RETURNED` rows in `asset_moves`; give categories a code prefix and keep the old codes.
+
 ### From step 20 (reports)
 - Run step 20's parity check here: for one real month, the sales, purchases, stock, expense, deposit and withdrawal reports against Laravel's totals per shop. Known differences are in step 20, Decisions.
 

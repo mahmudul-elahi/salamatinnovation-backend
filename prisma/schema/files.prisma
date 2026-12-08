@@ -84,6 +84,7 @@ model File {
   verificationInvoice   ProductVerification?  @relation("VerificationInvoice")
   attendanceInSelfie    AttendanceSession?    @relation("SelfieIn")
   attendanceOutSelfie   AttendanceSession?    @relation("SelfieOut")
+  hrAttachment          HrAttachment?
 
   @@index([folderId])
   @@index([purpose, status, createdAt])

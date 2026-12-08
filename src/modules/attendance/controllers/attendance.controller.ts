@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UploadedFile,
   UseInterceptors,
@@ -48,6 +49,8 @@ import {
   EmployeeBreakDto,
   EmployeeBreakListDto,
   FloorBreakDto,
+  MarkDayDto,
+  MarkParamsDto,
   PunchDto,
   PunchInDto,
   StartBreakDto,
@@ -279,6 +282,37 @@ export class AttendanceController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.attendance.endBreak(actor, scope, id);
+  }
+
+  @Put('marks/:employeeId/:date')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions('attendance:write')
+  @ApiOperation({
+    summary: 'Say what a day without attendance counts as',
+    description: `Over the shift, holidays and leave: absent, a day off or a holiday. For present, add attendance; for leave, a leave request. ${MANAGE_NOTE}`,
+  })
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ description: 'They worked on this day.' })
+  async mark(
+    @CurrentUser() actor: RequestUser,
+    @CurrentBranch() scope: BranchScope,
+    @Param() { employeeId, date }: MarkParamsDto,
+    @Body() dto: MarkDayDto,
+  ): Promise<void> {
+    await this.attendance.mark(actor, scope, employeeId, date, dto);
+  }
+
+  @Delete('marks/:employeeId/:date')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermissions('attendance:write')
+  @ApiOperation({ summary: 'Remove such a mark', description: MANAGE_NOTE })
+  @ApiNoContentResponse()
+  async unmark(
+    @CurrentUser() actor: RequestUser,
+    @CurrentBranch() scope: BranchScope,
+    @Param() { employeeId, date }: MarkParamsDto,
+  ): Promise<void> {
+    await this.attendance.mark(actor, scope, employeeId, date, null);
   }
 
   @Post()

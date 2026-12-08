@@ -77,6 +77,8 @@ export class FilesCleanupJob {
           OR (f."purpose" = 'ATTENDANCE_SELFIE'
               AND NOT EXISTS (SELECT 1 FROM "attendance_sessions" a
                               WHERE a."inSelfieFileId" = f."id" OR a."outSelfieFileId" = f."id"))
+          OR (f."purpose" = 'HR_ATTACHMENT'
+              AND NOT EXISTS (SELECT 1 FROM "hr_attachments" a WHERE a."fileId" = f."id"))
           OR (f."purpose" = 'PUBLIC_IMAGE'
               AND NOT EXISTS (SELECT 1 FROM "accounts" a WHERE a."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")

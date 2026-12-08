@@ -21,6 +21,7 @@ import {
   weekdayShort,
   type WorkedDay,
 } from '../attendance-month.js';
+import { loadAwayDays } from '../away-days.js';
 import { closedSeconds, localClock } from '../attendance-rules.js';
 import type {
   AttendanceReportDto,
@@ -81,7 +82,7 @@ export class AttendanceReportService {
       const own = months.get(worker.userId)!;
       return { ...employeeRef(worker), days: own, totals: monthTotals(own) };
     });
-    const sum = (key: 'present' | 'late' | 'absent') =>
+    const sum = (key: 'present' | 'late' | 'absent' | 'leave') =>
       employees.reduce((total, e) => total + e.totals[key], 0);
     return {
       month,
@@ -96,6 +97,7 @@ export class AttendanceReportService {
         present: sum('present'),
         late: sum('late'),
         absent: sum('absent'),
+        leave: sum('leave'),
       },
     };
   }
@@ -174,6 +176,12 @@ export class AttendanceReportService {
         sessions: { select: { inAt: true, outAt: true } },
       },
     });
+    const away = await loadAwayDays(
+      this.prisma,
+      workers,
+      days[0],
+      days.at(-1)!,
+    );
     const byWorker = new Map<string, Map<string, WorkedDay>>();
     for (const row of rows) {
       const own = byWorker.get(row.employeeId) ?? new Map<string, WorkedDay>();
@@ -203,6 +211,7 @@ export class AttendanceReportService {
           monthDays(days, {
             shift: hoursOf(shiftOptions(worker)[0] ?? null),
             worked: ownDays,
+            away: away.get(worker.userId),
             joined: toCalendarDate(worker.joiningDate),
             left,
             today,

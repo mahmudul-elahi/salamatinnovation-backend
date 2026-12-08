@@ -1,15 +1,19 @@
 import { AttendanceStatus, PunchBehavior } from '@prisma/client';
 import { fromCalendarDate } from '../../common/time/calendar-date.js';
+import type { AwayDay } from './away-days.js';
 import type { ShiftHours } from '../employees/work-shift-time.js';
 import { hoursOfDay, nextDay, scheduledMinutes } from './attendance-rules.js';
 
 /**
  * One day of an employee on the report. Codes: P present, L present but
- * late, A absent, OFF a day off. Days without one have no code yet (today
- * before the first punch, the future), or never had (before they joined,
- * after they left, no shift).
+ * late, A absent, OFF a day off, H a holiday, LV on leave all day. Days
+ * without one have no code yet (today before the first punch, the future),
+ * or never had (before they joined, after they left, no shift).
+ *
+ * Coming in wins over everything; then a manager's mark, the day off, the
+ * holiday and the leave.
  */
-export type DayCode = 'P' | 'L' | 'A' | 'OFF' | null;
+export type DayCode = 'P' | 'L' | 'A' | 'OFF' | 'H' | 'LV' | null;
 
 /** Statuses that count as worked. */
 export const COUNTED: AttendanceStatus[] = [
@@ -32,6 +36,10 @@ export interface MonthDay {
   scheduledMinutes: number;
   workedSeconds: number;
   overtimeSeconds: number;
+  /** Paid leave, hours and half days included; up to today. */
+  leaveSeconds: number;
+  /** The holiday, the leave type, or the note of a manager's mark. */
+  label: string | null;
 }
 
 /** Every day of "2026-12". */
@@ -50,6 +58,7 @@ export function monthDays(
     shift: ShiftHours | null;
     /** By day, rejected and cancelled ones left out. */
     worked: ReadonlyMap<string, WorkedDay>;
+    away?: ReadonlyMap<string, AwayDay>;
     /** First and last day of work, and today at the company. */
     joined: string;
     left: string | null;
@@ -58,6 +67,19 @@ export function monthDays(
 ): MonthDay[] {
   const { shift, worked, joined, left, today } = input;
   return days.map((date) => {
+    const employed = date >= joined && (!left || date <= left);
+    const away = employed ? input.away?.get(date) : undefined;
+    const leave = away?.leave;
+    const label =
+      (away?.mark ? away.mark.note : (away?.holiday ?? leave?.name)) ?? null;
+    const minutes = scheduledMinutes(shift, date);
+    const partSeconds =
+      !leave?.isPaid || leave.part === 'full' || date > today
+        ? 0
+        : leave.part === 'half'
+          ? minutes * 30
+          : leave.part;
+
     const day = worked.get(date);
     if (day) {
       return {
@@ -68,19 +90,39 @@ export function monthDays(
         scheduledMinutes: day.scheduledMinutes,
         workedSeconds: day.workedSeconds,
         overtimeSeconds: overtime(day.workedSeconds, day.scheduledMinutes),
+        leaveSeconds: partSeconds,
+        label,
       };
     }
-    const employed = shift && date >= joined && (!left || date <= left);
-    const off = employed && !hoursOfDay(shift, date);
-    const missed = employed && !off && date < today;
+    const off = employed && shift && !hoursOfDay(shift, date);
+    const missed = employed && shift && date < today;
+    const code: DayCode =
+      away?.mark?.code ??
+      (off
+        ? 'OFF'
+        : away?.holiday
+          ? 'H'
+          : leave?.part === 'full'
+            ? 'LV'
+            : missed
+              ? 'A'
+              : null);
+    const onLeave = code === 'LV' && date <= today;
     return {
       date,
-      code: off ? 'OFF' : missed ? 'A' : null,
+      code,
       behavior: null,
       attendanceId: null,
-      scheduledMinutes: missed ? scheduledMinutes(shift, date) : 0,
+      scheduledMinutes: code === 'A' || onLeave ? minutes : 0,
       workedSeconds: 0,
       overtimeSeconds: 0,
+      leaveSeconds:
+        onLeave && leave?.isPaid
+          ? minutes * 60
+          : code === 'A' && !away?.mark
+            ? partSeconds
+            : 0,
+      label,
     };
   });
 }
@@ -92,9 +134,13 @@ export interface MonthTotals {
   late: number;
   absent: number;
   off: number;
+  holiday: number;
+  /** Whole days, paid or not. */
+  leave: number;
   scheduledSeconds: number;
   workedSeconds: number;
   overtimeSeconds: number;
+  leaveSeconds: number;
 }
 
 export function monthTotals(days: readonly MonthDay[]): MonthTotals {
@@ -108,9 +154,12 @@ export function monthTotals(days: readonly MonthDay[]): MonthTotals {
     late: count((d) => d.behavior === PunchBehavior.LATE),
     absent: count((d) => d.code === 'A'),
     off: count((d) => d.code === 'OFF'),
+    holiday: count((d) => d.code === 'H'),
+    leave: count((d) => d.code === 'LV'),
     scheduledSeconds: sum((d) => d.scheduledMinutes * 60),
     workedSeconds: sum((d) => d.workedSeconds),
     overtimeSeconds: sum((d) => d.overtimeSeconds),
+    leaveSeconds: sum((d) => d.leaveSeconds),
   };
 }
 
@@ -127,7 +176,10 @@ export function monthStats(totals: MonthTotals, thresholdPercent: number) {
       late: share(totals.late, marked, 1),
       absent: share(totals.absent, marked, 1),
     },
-    balanceSeconds: Math.max(0, totals.scheduledSeconds - totals.workedSeconds),
+    balanceSeconds: Math.max(
+      0,
+      totals.scheduledSeconds - totals.workedSeconds - totals.leaveSeconds,
+    ),
     availabilityPercent: availability,
     thresholdPercent,
     availability:

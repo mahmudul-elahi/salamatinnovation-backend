@@ -98,3 +98,18 @@ model AttendanceCorrection {
   @@index([sessionId])
   @@map("attendance_corrections")
 }
+
+/// A manager's word on a day nobody worked, over the shift, holidays and
+/// leave: "this Friday counts as absent", "their day off was moved".
+model AttendanceMark {
+  employeeId String
+  employee   Employee           @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  date       DateTime           @db.Date
+  code       AttendanceMarkCode
+  note       String?            @db.VarChar(1000)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@id([employeeId, date])
+  @@map("attendance_marks")
+}

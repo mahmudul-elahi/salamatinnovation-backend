@@ -33,6 +33,14 @@ model Employee {
   updatedAt             DateTime               @updatedAt
   attendanceDays        AttendanceDay[]
   attendanceCorrections AttendanceCorrection[]
+  attendanceMarks       AttendanceMark[]
+  leaveGrants           LeaveGrant[]
+  leaveRequests         LeaveRequest[]
+  events                CompanyEvent[]         @relation("event_employees")
+  eventRsvps            EventRsvp[]
+  announcementReceipts  AnnouncementReceipt[]
+  assets                Asset[]                @relation("AssetHolder")
+  assetMoves            AssetMove[]            @relation("AssetMoveEmployee")
 
   @@index([designationId])
   @@index([departmentId])
@@ -44,14 +52,17 @@ model Employee {
 
 /// e.g. Sales, Accounts. Cannot be deleted while employees are in it.
 model Department {
-  id          String                @id @default(uuid())
-  name        String                @unique
-  description String?
-  employees   Employee[]
+  id            String                @id @default(uuid())
+  name          String                @unique
+  description   String?
+  employees     Employee[]
   /// Shifts for its employees who have none of their own.
-  workShifts  DepartmentWorkShift[]
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
+  workShifts    DepartmentWorkShift[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  holidays      Holiday[]             @relation("holiday_departments")
+  events        CompanyEvent[]        @relation("event_departments")
+  announcements Announcement[]        @relation("announcement_departments")
 
   @@map("departments")
 }

@@ -75,6 +75,15 @@ export const AuditEntity = {
   /** An employee's day; label "EMP-0004 Farhana Akter 2026-12-08". */
   Attendance: 'Attendance',
   AttendanceCorrection: 'AttendanceCorrection',
+  AttendanceMark: 'AttendanceMark',
+  LeaveType: 'LeaveType',
+  LeaveAllowance: 'LeaveAllowance',
+  LeaveRequest: 'LeaveRequest',
+  Holiday: 'Holiday',
+  CompanyEvent: 'CompanyEvent',
+  Announcement: 'Announcement',
+  AssetCategory: 'AssetCategory',
+  Asset: 'Asset',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

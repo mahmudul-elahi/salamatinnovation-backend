@@ -107,6 +107,9 @@ src/
     dashboard/            dashboard totals and charts, trading result, income statement
     closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
     attendance/           punches, breaks, correction requests, monthly attendance report
+    leave/                leave types, yearly allowances, leave requests
+    communications/       holidays, events with RSVPs, announcements
+    assets/               company assets, who holds them, their ledger and value
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -529,6 +532,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `POST /api/attendance/me/punch-in`, `/punch-out` (JSON, or multipart with a `selfie`), `/break-start`, `/break-end` | any employee |
 | `GET /api/attendance`, `GET /:id`, `GET /report?month=&departmentId=&search=`, `GET /breaks?date=&active=` | `attendance:read` |
 | `POST /api/attendance`, `PATCH /:id`, `POST /breaks`, `POST /breaks/:id/end` | `attendance:write` |
+| `PUT`, `DELETE /api/attendance/marks/:employeeId/:date` `{ code, note? }` | `attendance:write` |
 | `DELETE /api/attendance/:id` | `attendance:delete` |
 | `GET /api/attendance-corrections/me`; POST, PATCH, DELETE your own | any employee |
 | `GET /api/attendance-corrections`; for others: POST, PATCH, DELETE | `attendance:read`, `attendance:write` |
@@ -543,7 +547,54 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Selfies** are private; only `attendance:read` gets links (1 hour).
 - **Managers** can't change their own attendance or decide their own requests.
 - **Corrections:** one waiting request per day. Approval changes the session or adds one, `LATE` excuses a late start, `REMOTE_WORK` marks it as from home. Taking approval back restores the old times. The employee is notified.
-- **Report codes:** `P`, `L` (late), `A`, `OFF`, or null: today before the first punch, the future, before joining, after leaving, no shift.
+- **Report codes:** `P`, `L` (late), `A`, `OFF`, `H` (holiday), `LV` (leave), or null: today before the first punch, the future, before joining, after leaving, no shift. When several apply: attendance, a manager's mark, day off, holiday, leave, absent.
+- **Marks** (`ABSENT`, `DAY_OFF`, `HOLIDAY`) set the code of a day without attendance.
+- **Balance hours** are scheduled, minus worked, minus paid leave.
+
+## Leave
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/leave-types`, `GET /api/leave/me/allowances` | signed in |
+| `POST`, `PATCH`, `DELETE /api/leave-types`, `POST /api/leave/grant` | `leave:manage` |
+| `GET /api/leave-requests/me`; POST, PATCH, DELETE your own, `POST /:id/cancel`, `/:id/attachments` | any employee |
+| `GET /api/leave-requests`; for others: POST, PATCH, DELETE | `leave:read`, `leave:write` |
+| `PATCH /api/leave-requests/:id/status` `{ status, comment? }` | `leave:read` and `leave:review` |
+| `GET /api/employees/:id/leave-allowances`, `/leave-summary?month=` | `leave:read` |
+| `PUT /api/employees/:id/leave-allowances/:leaveTypeId` `{ days, note? }` | `leave:read` and `leave:manage` |
+
+- **Grants:** a type gives its `days` each month or each leave year (settings group `hr`: `leaveYearStartMonth`) to active employees whose status is in `paidLeaveStatusIds` or `unpaidLeaveStatusIds` (an empty list means everyone). A job runs nightly at 00:30; `POST /api/leave/grant` runs it now. Nothing is granted twice.
+- **`prorate`** gives new employees their part of the period, to the nearest half day. **`carryForward`** adds what was left last leave year.
+- **Available** is earned, minus approved, minus waiting. Unpaid types with 0 days have no limit (`available` is null). Asking for more gives 409, unless `allowNegativeLeave` is on.
+- **Days:** days off and holidays inside the leave are not counted; `HALF_DAY` and `HOURS` take half a day. Overlapping a waiting or approved request gives 409.
+- **Deciding:** nobody decides their own. The employee is notified, and can cancel approved leave until it begins.
+
+## Holidays, events and announcements
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/holidays`, `GET /api/holidays/calendar?from=&to=` | signed in |
+| `POST`, `PATCH`, `DELETE /api/holidays` | `holidays:write` |
+| `GET /api/events/me`, `PUT`, `DELETE /api/events/:id/rsvp` | its audience |
+| `/api/events` | `events:read`, `events:write` |
+| `GET /api/announcements/me`, `POST /api/announcements/:id/acknowledge` | its audience |
+| `/api/announcements`, `/:id/attachments` | `announcements:read`, `announcements:write` |
+
+- **Audience:** chosen departments (for events also chosen employees); nothing chosen means everyone.
+- **Notified once:** events when published, announcements on their publish date (an hourly job).
+- **Descriptions are stored as typed.** Sanitize them before showing them as HTML.
+
+## Assets
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/assets/me` | any employee |
+| `GET /api/asset-categories`, `GET /api/assets`, `/summary`, `/:id`, `/:id/history` | `assets:read` |
+| `POST`, `PATCH`, `DELETE` on both; `POST /api/assets/:id/assign`, `/return`, `/repair`, `/retire`, `/restore` | `assets:write` |
+
+- **Codes** are the category's prefix and the next number, unless you send one.
+- **Returning** with a condition sets the status: damaged goes to maintenance, lost is retired. Assigning an asset someone holds returns it first.
+- **`currentValue`** falls in a straight line, by the category's yearly rate or else its lifespan. Costs are not posted to accounting.
 
 ## Documents: PDF, Excel, barcodes
 

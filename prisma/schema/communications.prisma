@@ -1,0 +1,95 @@
+// Holidays, company events and announcements (step 23). Without departments
+// (and, for events, employees) they are for everyone.
+
+model Holiday {
+  id            String       @id @default(uuid())
+  name          String
+  startDate     DateTime     @db.Date
+  endDate       DateTime     @db.Date
+  /// Also on the same days of every later year.
+  repeatsYearly Boolean      @default(false)
+  description   String?      @db.VarChar(1000)
+  departments   Department[] @relation("holiday_departments")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([startDate])
+  @@map("holidays")
+}
+
+model CompanyEvent {
+  id          String       @id @default(uuid())
+  type        EventType    @default(MEETING)
+  title       String
+  startsAt    DateTime
+  endsAt      DateTime
+  location    String?
+  description String?
+  state       PublishState @default(PUBLISHED)
+  /// Most people who can join; null for no limit.
+  capacity    Int?
+  departments Department[] @relation("event_departments")
+  employees   Employee[]   @relation("event_employees")
+  rsvps       EventRsvp[]
+  /// When its audience was told; null until published.
+  notifiedAt  DateTime?
+  createdById String?
+  createdBy   User?        @relation("CompanyEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([startsAt])
+  @@index([createdById])
+  @@map("company_events")
+}
+
+/// An employee who is coming.
+model EventRsvp {
+  eventId    String
+  event      CompanyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee     @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
+
+  @@id([eventId, employeeId])
+  @@index([employeeId])
+  @@map("event_rsvps")
+}
+
+model Announcement {
+  id                      String                @id @default(uuid())
+  title                   String
+  description             String?
+  publishDate             DateTime              @db.Date
+  /// Last day it is shown; null for no end.
+  expiryDate              DateTime?             @db.Date
+  priority                AnnouncementPriority  @default(MEDIUM)
+  state                   PublishState          @default(PUBLISHED)
+  acknowledgementRequired Boolean               @default(false)
+  departments             Department[]          @relation("announcement_departments")
+  acknowledgements        AnnouncementReceipt[]
+  attachments             HrAttachment[]
+  /// When its audience was told: on the publish date.
+  notifiedAt              DateTime?
+  createdById             String?
+  createdBy               User?                 @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  @@index([publishDate])
+  @@index([createdById])
+  @@map("announcements")
+}
+
+/// An employee who confirmed reading it.
+model AnnouncementReceipt {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee     @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@id([announcementId, employeeId])
+  @@index([employeeId])
+  @@map("announcement_receipts")
+}

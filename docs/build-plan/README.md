@@ -52,7 +52,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 20 | [Reports and statements](20-reports-statements.md) | ✅ Done (completed 2026-12-08; parity check in step 30) | 19 |
 | 21 | [Dashboard, daily closing, profit and loss](21-dashboard-closing-profit.md) | ✅ | 20 |
 | 22 | [Attendance](22-attendance.md) | ✅ Done (completed 2026-12-08) | 05, 08 |
-| 23 | [Leave, holidays, events, announcements, assets](23-leave-holidays-events-assets.md) | ⬜ | 22, 10 |
+| 23 | [Leave, holidays, events, announcements, assets](23-leave-holidays-events-assets.md) | ✅ Done (completed 2026-12-08) | 22, 10 |
 | 24 | [Payroll and payslips](24-payroll.md) | ⬜ | 23, 16 |
 | 25 | [Online orders, online payments, order confirmation](25-online-orders-payments.md) | ⬜ | 18 |
 | 26 | [Coupons, offers, loyalty, EMI, pre-owned, sell-device requests](26-promotions-loyalty-preowned.md) | ⬜ | 25 |

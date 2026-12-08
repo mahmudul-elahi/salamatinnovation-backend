@@ -1,6 +1,7 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  AttendanceMarkCode,
   AttendanceStatus,
   CorrectionType,
   PunchBehavior,
@@ -357,6 +358,25 @@ export class CreateAttendanceDto extends UpdateAttendanceDto {
   @ApiProperty({ example: '2026-12-08' })
   @IsDay('date')
   date!: string;
+}
+
+export class MarkParamsDto {
+  @ApiProperty()
+  @IsUUID()
+  employeeId!: string;
+
+  @ApiProperty({ example: '2026-12-11' })
+  @IsDay('date')
+  date!: string;
+}
+
+export class MarkDayDto {
+  @ApiProperty({ enum: AttendanceMarkCode, enumName: 'AttendanceMarkCode' })
+  @IsEnum(AttendanceMarkCode)
+  code!: AttendanceMarkCode;
+
+  @Text(1000, 'Why')
+  note?: string | null;
 }
 
 export class BreakQueryDto extends PaginationDto {

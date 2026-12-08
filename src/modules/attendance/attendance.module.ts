@@ -30,5 +30,6 @@ import { PunchesService } from './services/punches.service.js';
     AttendanceReportService,
     AttendanceReportDocument,
   ],
+  exports: [AttendanceSupport],
 })
 export class AttendanceModule {}

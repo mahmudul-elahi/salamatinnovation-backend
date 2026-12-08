@@ -5,6 +5,7 @@ import {
   monthStats,
   monthTotals,
 } from '../../../../src/modules/attendance/attendance-month.js';
+import type { AwayDay } from '../../../../src/modules/attendance/away-days.js';
 import type { ShiftHours } from '../../../../src/modules/employees/work-shift-time.js';
 
 const shift: ShiftHours = {
@@ -98,5 +99,52 @@ describe('attendance month', () => {
       left: null,
     });
     expect(none.every((d) => d.code === null)).toBe(true);
+  });
+
+  it('knows holidays, leave and marks; coming in wins', () => {
+    const leave = (part: 'full' | 'half' | number, isPaid = true) => ({
+      leave: { name: 'Sick', isPaid, part },
+    });
+    const away = monthDays(daysOf('2026-12').slice(0, 10), {
+      shift,
+      worked: new Map([['2026-12-01', worked('REGULAR', 4)]]),
+      away: new Map<string, AwayDay>([
+        ['2026-12-01', leave('half')],
+        ['2026-12-02', leave('full')],
+        ['2026-12-03', leave('full', false)],
+        ['2026-12-04', { holiday: 'Feast', ...leave('full') }],
+        ['2026-12-05', { holiday: 'Feast', ...leave('full') }],
+        ['2026-12-06', leave(7200)],
+        [
+          '2026-12-07',
+          { holiday: 'Feast', mark: { code: 'A' as const, note: 'Was open' } },
+        ],
+        ['2026-12-10', leave('full')],
+      ]),
+      joined: '2026-01-01',
+      left: null,
+      today: '2026-12-08',
+    });
+    expect(away.map((d) => d.code)).toEqual([
+      'P',
+      'LV',
+      'LV',
+      'OFF',
+      'H',
+      'A',
+      'A',
+      null,
+      null,
+      'LV',
+    ]);
+    expect(away[6].label).toBe('Was open');
+    expect(monthTotals(away)).toMatchObject({
+      leave: 3,
+      holiday: 1,
+      absent: 2,
+      // Half a day, a full day, two hours; not the unpaid or future one.
+      leaveSeconds: (4 + 8 + 2) * 3600,
+      scheduledSeconds: 5 * 8 * 3600,
+    });
   });
 });

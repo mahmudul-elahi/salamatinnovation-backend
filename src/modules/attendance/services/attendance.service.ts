@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { AuditAction, type Prisma } from '@prisma/client';
 import {
   createPaginatedResult,
   type PaginatedResult,
@@ -17,12 +17,15 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import { PrismaService } from '../../../database/prisma.service.js';
 import { branchRefSelect } from '../../accounting/dto/common.dto.js';
 import { AccountingSupport } from '../../accounting/services/accounting-support.js';
+import { AuditEntity } from '../../audit/audit.constants.js';
+import { AuditService } from '../../audit/audit.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import {
   accessScope,
   listScope,
   searchFilter,
 } from '../../employees/services/employees.service.js';
+import { COUNTED } from '../attendance-month.js';
 import {
   scheduledMinutes,
   sessionsProblem,
@@ -35,6 +38,7 @@ import type {
   CreateAttendanceDto,
   EmployeeBreakDto,
   FloorBreakDto,
+  MarkDayDto,
   SessionInputDto,
   UpdateAttendanceDto,
 } from '../dto/attendance.dto.js';
@@ -42,6 +46,7 @@ import {
   AttendanceSupport,
   dayInclude,
   type DayRow,
+  employeeName,
   employeeRef,
   employeeRefSelect,
   hoursOf,
@@ -69,6 +74,7 @@ export class AttendanceService {
     private readonly prisma: PrismaService,
     private readonly support: AttendanceSupport,
     private readonly punches: PunchesService,
+    private readonly audit: AuditService,
   ) {}
 
   async list(
@@ -187,6 +193,56 @@ export class AttendanceService {
       const before = await this.row(tx, id);
       await tx.attendanceDay.delete({ where: { id } });
       await this.support.record(tx, before, null);
+    });
+  }
+
+  /** Overrides what a day without attendance counts as; null removes it. */
+  async mark(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    employeeId: string,
+    date: string,
+    dto: MarkDayDto | null,
+  ): Promise<void> {
+    const worker = await this.support.manageable(actor, scope, employeeId);
+    const key = { employeeId, date: fromCalendarDate(date) };
+    const where = { employeeId_date: key };
+    await this.prisma.$transaction(async (tx) => {
+      await this.support.lock(tx, employeeId);
+      const day = await this.support.day(tx, employeeId, date);
+      if (dto && day && COUNTED.includes(day.status)) {
+        throw new ConflictException(
+          'They worked on this day. Change, reject or delete that attendance instead.',
+        );
+      }
+      const before = await tx.attendanceMark.findUnique({ where });
+      const data = dto && { code: dto.code, note: dto.note ?? null };
+      if (data) {
+        await tx.attendanceMark.upsert({
+          where,
+          update: data,
+          create: { ...key, ...data },
+        });
+      } else if (before) {
+        await tx.attendanceMark.delete({ where });
+      } else {
+        return;
+      }
+      await this.audit.record(
+        {
+          entityType: AuditEntity.AttendanceMark,
+          entityId: `${employeeId}:${date}`,
+          entityLabel: `${employeeName(worker)} ${date}`,
+          action: !before
+            ? AuditAction.CREATED
+            : data
+              ? AuditAction.UPDATED
+              : AuditAction.DELETED,
+          ...(before && { before: { code: before.code, note: before.note } }),
+          ...(data && { after: data }),
+        },
+        tx,
+      );
     });
   }
 

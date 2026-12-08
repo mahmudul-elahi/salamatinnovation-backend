@@ -102,6 +102,10 @@ model User {
   bankRecordsReconciled         BankRecord[]               @relation("BankRecordReconciledBy")
   bankRecordsCreated            BankRecord[]               @relation("BankRecordCreatedBy")
   attendanceCorrectionsReviewed AttendanceCorrection[]     @relation("AttendanceCorrectionReviewedBy")
+  leaveReviewed                 LeaveRequest[]             @relation("LeaveReviewedBy")
+  companyEventsCreated          CompanyEvent[]             @relation("CompanyEventCreatedBy")
+  announcementsCreated          Announcement[]             @relation("AnnouncementCreatedBy")
+  assetMovesCreated             AssetMove[]                @relation("AssetMoveCreatedBy")
 
   @@index([roleId])
   @@map("users")

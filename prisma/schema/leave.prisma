@@ -1,0 +1,91 @@
+// Leave (step 23): types, what each employee earned, and their requests.
+
+model LeaveType {
+  id           String         @id @default(uuid())
+  name         String         @unique
+  isPaid       Boolean
+  accrual      LeaveAccrual   @default(MONTHLY)
+  /// Days granted each month or leave year. An unpaid type with 0 days has
+  /// no limit.
+  days         Decimal        @db.Decimal(6, 2)
+  /// What is left at the end of a leave year moves to the next.
+  carryForward Boolean        @default(false)
+  /// Less in the period an employee joins, nothing before it.
+  prorate      Boolean        @default(false)
+  isEnabled    Boolean        @default(true)
+  grants       LeaveGrant[]
+  requests     LeaveRequest[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@map("leave_types")
+}
+
+/// Days an employee earned (Laravel employee_leaves). What was taken is the
+/// sum of the approved requests, never subtracted here.
+model LeaveGrant {
+  id          String         @id @default(uuid())
+  employeeId  String
+  employee    Employee       @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  leaveTypeId String
+  leaveType   LeaveType      @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  kind        LeaveGrantKind
+  /// First day of the month, or of the leave year.
+  periodStart DateTime       @db.Date
+  days        Decimal        @db.Decimal(6, 2)
+  note        String?        @db.VarChar(500)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([employeeId, leaveTypeId, kind, periodStart])
+  @@index([leaveTypeId])
+  @@index([periodStart])
+  @@map("leave_grants")
+}
+
+model LeaveRequest {
+  id           String         @id @default(uuid())
+  employeeId   String
+  employee     Employee       @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  leaveTypeId  String
+  leaveType    LeaveType      @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  duration     LeaveDuration
+  startDate    DateTime       @db.Date
+  endDate      DateTime       @db.Date
+  /// HOURS only: "HH:mm" at the branch.
+  startTime    String?        @db.VarChar(5)
+  endTime      String?        @db.VarChar(5)
+  /// Working days taken: weekend days and holidays left out; 0.5 for half
+  /// days and hours.
+  days         Decimal        @db.Decimal(6, 2)
+  note         String?        @db.VarChar(1000)
+  status       LeaveStatus    @default(PENDING)
+  comment      String?        @db.VarChar(1000)
+  reviewedById String?
+  reviewedBy   User?          @relation("LeaveReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  attachments  HrAttachment[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([employeeId, startDate])
+  @@index([status, startDate])
+  @@index([leaveTypeId])
+  @@map("leave_requests")
+}
+
+/// A file on a leave request or an announcement.
+model HrAttachment {
+  id             String        @id @default(uuid())
+  leaveRequestId String?
+  leaveRequest   LeaveRequest? @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+  announcementId String?
+  announcement   Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  fileId         String        @unique
+  file           File          @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+
+  @@index([leaveRequestId])
+  @@index([announcementId])
+  @@map("hr_attachments")
+}

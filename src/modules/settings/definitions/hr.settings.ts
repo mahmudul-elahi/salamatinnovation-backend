@@ -42,6 +42,10 @@ export const HR_SETTINGS = defineSettingsGroup({
       .max(50)
       .default([])
       .describe('Employee statuses that may take unpaid leave'),
+    allowNegativeLeave: z
+      .boolean()
+      .default(false)
+      .describe('Accept requests for more days than are left'),
     punchToleranceMinutes: z
       .number()
       .int()

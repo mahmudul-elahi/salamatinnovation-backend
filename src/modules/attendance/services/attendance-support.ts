@@ -56,6 +56,8 @@ export type ShiftRow = Prisma.WorkShiftGetPayload<{
 /** An employee as attendance needs them: names, shifts, branches. */
 export const workerSelect = {
   userId: true,
+  statusId: true,
+  departmentId: true,
   employeeNo: true,
   joiningDate: true,
   department: {
@@ -163,7 +165,7 @@ export class AttendanceSupport {
     await this.employees.loadManageable(actor, scope, id, 'any');
     if (id === actor.id) {
       throw new ForbiddenException(
-        'You cannot change your own attendance; request a correction.',
+        'This has to be done by someone else for you.',
       );
     }
     return this.worker(id);

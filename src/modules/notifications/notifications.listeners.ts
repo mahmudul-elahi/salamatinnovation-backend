@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { ReviewStatus } from '@prisma/client';
+import { LeaveStatus, ReviewStatus } from '@prisma/client';
 import {
   CORRECTION_REVIEWED_EVENT,
   type CorrectionReviewedEvent,
@@ -11,6 +11,10 @@ import {
   type DocumentFinishedEvent,
 } from '../documents/documents.constants.js';
 import { DocumentKindRegistry } from '../documents/document-kind.js';
+import {
+  LEAVE_REVIEWED_EVENT,
+  type LeaveReviewedEvent,
+} from '../leave/leave.events.js';
 import {
   BRANCH_CREATED_EVENT,
   type BranchCreatedEvent,
@@ -63,6 +67,24 @@ export class NotificationsListeners {
       title: `Your attendance request for ${event.date} was ${outcome}`,
       body: event.comment ?? undefined,
       data: { correctionId: event.correctionId, status: event.status },
+    });
+  }
+
+  /** Laravel's LeaveStatusNotification. */
+  @OnEvent(LEAVE_REVIEWED_EVENT, { async: true, suppressErrors: true })
+  async leaveReviewed(event: LeaveReviewedEvent): Promise<void> {
+    const outcome = {
+      [LeaveStatus.APPROVED]: 'approved',
+      [LeaveStatus.REJECTED]: 'rejected',
+      [LeaveStatus.CANCELLED]: 'cancelled',
+      [LeaveStatus.PENDING]: 'put back to pending',
+    }[event.status];
+    const days = [...new Set([event.startDate, event.endDate])].join(' to ');
+    await this.notifications.notify([event.employeeId], {
+      type: 'leave.reviewed',
+      title: `Your ${event.leaveType} for ${days} was ${outcome}`,
+      body: event.comment ?? undefined,
+      data: { leaveRequestId: event.leaveRequestId, status: event.status },
     });
   }
 

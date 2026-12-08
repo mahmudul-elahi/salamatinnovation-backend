@@ -23,7 +23,7 @@ Staff punch in and out (possibly several times a day), take named breaks, work f
 - Corrections use `attendance:*` permissions, with `attendance:review` to decide.
 
 ## Notes for later steps
-- Step 23: leave (`LV`) and holidays (`H`) in `monthDays`, the stats' leave hours, and the frontend's override of a day's code.
+- Step 23 added leave (`LV`), holidays (`H`), leave hours and marks.
 - Step 24: payroll reads `COUNTED` days, `scheduledMinutes` and worked seconds; late penalties and payable days belong there.
 - Step 30: move Laravel's `in_date` to the local date of the first punch.
 
@@ -94,7 +94,7 @@ _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend
 
 - [x] Punches carry IP, coordinates, address, selfie and device, in and out, per segment; **New** a geofence-verified flag per punch.
 - [x] **New** Overtime hours per day (worked time beyond the shift), shown in the log and used by payroll when overtime is on (step 07 HR settings).
-- [x] **New** `attendance-report`: a monthly matrix per employee with codes `P` (present), `L` (late), `A` (absent), `LV` (leave), `H` (holiday). `LV` and `H` come with step 23.
+- [x] **New** `attendance-report`: a monthly matrix per employee with codes `P` (present), `L` (late), `A` (absent), `LV` (leave), `H` (holiday). `LV` and `H` came with step 23.
 - [x] The frontend dropped rosters and shift swaps; do not build them.
 
 <!-- PARITY -->
@@ -128,8 +128,8 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [x] `DELETE /api/admin/hrm/break-times/{break_time}` (BreakTimeController@destroy) → DELETE /api/break-times/:id (step 05)
 - [x] `GET /api/admin/hrm/break-times/{break_time}` (BreakTimeController@show) → GET /api/break-times/:id (step 05)
 - [x] `PUT|PATCH /api/admin/hrm/break-times/{break_time}` (BreakTimeController@update) → PATCH /api/break-times/:id (step 05)
-- [x] `GET /api/admin/hrm/employees/{employee}/attendance-calendar` (EmployeeDetailController@attendanceCalendar) → GET /api/employees/:id/attendance-calendar (leave and holidays in step 23)
-- [x] `GET /api/admin/hrm/employees/{employee}/attendance-stats` (EmployeeDetailController@attendanceStats) → GET /api/employees/:id/attendance-stats (leave hours in step 23)
+- [x] `GET /api/admin/hrm/employees/{employee}/attendance-calendar` (EmployeeDetailController@attendanceCalendar) → GET /api/employees/:id/attendance-calendar
+- [x] `GET /api/admin/hrm/employees/{employee}/attendance-stats` (EmployeeDetailController@attendanceStats) → GET /api/employees/:id/attendance-stats
 - [x] `GET /api/admin/hrm/employees/{employee}/summary` (EmployeeDetailController@summary) → GET /api/employees/:id/attendance-summary
 - [x] `GET /api/admin/landlord/setting/attendance-settings` (AttendanceSettingController@index) → GET /api/settings/hr
 - [x] `POST /api/admin/landlord/setting/attendance-settings` (AttendanceSettingController@update) → PATCH /api/settings/hr
@@ -159,7 +159,7 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [x] `delete_attendances` → `attendance:delete`
 - [x] `delete_break_times` → `work_shifts:write` (step 05)
 - [x] `delete_work_shifts` → `work_shifts:write` (step 05)
-- [ ] `leave_summary_employees` → `attendance:read` (step 23)
+- [x] `leave_summary_employees` → `leave:read`
 - [x] `punch_details_attendances` → `attendance:read`
 - [x] `report_attendances` → `attendance:read`
 - [x] `summary_employees` → `attendance:read`

@@ -107,6 +107,12 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     isPublic: false,
     folder: 'attendance',
   },
+  HR_ATTACHMENT: {
+    maxBytes: { IMAGE: 5 * MB, PDF: 5 * MB },
+    isPublic: false,
+    folder: 'hr',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */

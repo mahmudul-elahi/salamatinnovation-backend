@@ -121,6 +121,64 @@ export const PERMISSIONS = [
     description: 'Download the attendance report',
   },
   {
+    name: 'leave:read',
+    module: 'leave',
+    description:
+      'See leave requests and allowances of employees in your branches',
+  },
+  {
+    name: 'leave:write',
+    module: 'leave',
+    description:
+      'Request leave for others, and change or delete waiting requests',
+  },
+  {
+    name: 'leave:review',
+    module: 'leave',
+    description: 'Approve, reject and cancel leave requests',
+  },
+  {
+    name: 'leave:manage',
+    module: 'leave',
+    description: 'Manage leave types, grant leave and adjust allowances',
+  },
+  {
+    name: 'holidays:write',
+    module: 'holidays',
+    description: 'Add, change and delete holidays',
+  },
+  {
+    name: 'events:read',
+    module: 'events',
+    description: 'See all company events and who is coming',
+  },
+  {
+    name: 'events:write',
+    module: 'events',
+    description: 'Add, change and delete company events',
+  },
+  {
+    name: 'announcements:read',
+    module: 'announcements',
+    description: 'See all announcements and who confirmed reading them',
+  },
+  {
+    name: 'announcements:write',
+    module: 'announcements',
+    description: 'Add, change and delete announcements',
+  },
+  {
+    name: 'assets:read',
+    module: 'assets',
+    description: 'See company assets, their cost, holder and history',
+  },
+  {
+    name: 'assets:write',
+    module: 'assets',
+    description:
+      'Manage assets and their categories; assign, take back, repair and retire them',
+  },
+  {
     name: 'users:read',
     module: 'users',
     description:

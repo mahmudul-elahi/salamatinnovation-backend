@@ -189,6 +189,8 @@ enum FilePurpose {
   SERVICE_ATTACHMENT
   /// A photo taken at punch-in or punch-out; private.
   ATTENDANCE_SELFIE
+  /// Files on leave requests and announcements.
+  HR_ATTACHMENT
 }
 
 /// What kind of content a file holds (media library filter).
@@ -574,4 +576,82 @@ enum CorrectionType {
   EARLY_OUT
   /// Approval marks the session as worked from home.
   REMOTE_WORK
+}
+
+enum AttendanceMarkCode {
+  ABSENT
+  DAY_OFF
+  HOLIDAY
+}
+
+enum LeaveAccrual {
+  MONTHLY
+  YEARLY
+}
+
+enum LeaveGrantKind {
+  /// The type's days for a period.
+  ACCRUAL
+  /// Left over from the leave year before.
+  CARRY_FORWARD
+  /// Entered by hand; can be negative.
+  ADJUSTMENT
+}
+
+enum LeaveDuration {
+  SINGLE_DAY
+  HALF_DAY
+  MULTI_DAY
+  HOURS
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum EventType {
+  MEETING
+  TRAINING
+  OFFSITE
+  OTHER
+}
+
+/// What was decided; dates make a published one scheduled, live or over.
+enum PublishState {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AnnouncementPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum AssetStatus {
+  AVAILABLE
+  ASSIGNED
+  MAINTENANCE
+  RETIRED
+}
+
+enum AssetAction {
+  PURCHASED
+  ASSIGNED
+  RETURNED
+  REPAIRED
+  RETIRED
+  /// Back from being retired, e.g. found again.
+  RESTORED
+}
+
+enum AssetCondition {
+  GOOD
+  NEEDS_REPAIR
+  DAMAGED
+  LOST
 }
