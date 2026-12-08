@@ -53,6 +53,10 @@ The owner's numbers: dashboard tiles and charts, the daily closing screen (what 
 ### From step 19 (returns, warranty)
 - Profit: take off a return's `grandTotal` and add back its items' `cost`; a faulty return loses the whole cost. Returns also reverse on their own date; refuse closed days in `SaleReturnsService`.
 
+### From step 20 (reports)
+- Add profit and loss as a `ReportDefinition` (`src/modules/reports/definitions/`): the table, totals and files come with it. The frontend's report screen expects it there.
+- `closing-statements` is `GET /api/statements/stock-levels`; `balances` with `from` and `to` gives a day's opening and closing per payment method.
+
 ## Tests
 - Unit: Laravel's profit formula on fixtures; coupon allocation across lines (copy `ProfitLossSummaryService::allocateCoupon` cases, rounding included).
 - E2e: daily closing opening + rows = closing; dashboard totals equal the reports for the same range.
@@ -74,7 +78,7 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 ### Routes (19)
 
 - [ ] `GET /api/admin/pos/balance-sheets` (DailyPayReceivableController@contactBalanceSheet)
-- [ ] `GET /api/admin/pos/closing-statements` (StatementController@index)
+- [x] `GET /api/admin/pos/closing-statements` (StatementController@index): built in step 20, `GET /api/statements/stock-levels`
 - [ ] `GET /api/admin/pos/daily-closing-balance` (DailyClosingController@todayClosingBalance)
 - [ ] `GET /api/admin/pos/daily-closing-balance-download` (DailyClosingController@todayClosingBalanceDownload)
 - [ ] `GET /api/admin/pos/daily-closing-pdf-download` (DailyClosingController@downloadPdf)

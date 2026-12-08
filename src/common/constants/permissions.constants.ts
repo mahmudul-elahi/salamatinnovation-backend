@@ -699,6 +699,28 @@ export const PERMISSIONS = [
     description: 'Delete product verification requests',
   },
   {
+    name: 'reports:read',
+    module: 'reports',
+    description:
+      'Open reports for any period (each also needs read access to its records, such as sales:read)',
+  },
+  {
+    name: 'reports:export',
+    module: 'reports',
+    description: 'Download reports as PDF, Excel or CSV',
+  },
+  {
+    name: 'statements:read',
+    module: 'reports',
+    description:
+      "Open today's statements (each also needs read access to its records)",
+  },
+  {
+    name: 'statements:export',
+    module: 'reports',
+    description: "Download today's statements as PDF, Excel or CSV",
+  },
+  {
     name: 'email_templates:read',
     module: 'settings',
     description: 'View the emails the app sends and preview them',

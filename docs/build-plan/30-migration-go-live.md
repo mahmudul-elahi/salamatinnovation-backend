@@ -38,6 +38,9 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 ### From step 19 (returns, warranty)
 - `claims` become `warranty_requests` (`approved` is `RESOLVED`; put `others` in the message). `product_verifies`: drop upazila and union. `warranty_claims`: link each to its `SaleItem`, at most one per item.
 
+### From step 20 (reports)
+- Run step 20's parity check here: for one real month, the sales, purchases, stock, expense, deposit and withdrawal reports against Laravel's totals per shop. Known differences are in step 20, Decisions.
+
 ## 2. Prove it matches: `npm run legacy:verify`
 Prints a table and exits non-zero on any unexplained difference:
 - stock per branch × variant, and serial counts by status;

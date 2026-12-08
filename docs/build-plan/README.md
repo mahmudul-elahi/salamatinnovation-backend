@@ -49,7 +49,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 17 | [Purchases and purchase returns](17-purchases.md) | ✅ Done (completed 2026-12-07) | 14, 15 |
 | 18 | [Sales checkout (POS)](18-sales-checkout.md) | ✅ Done (completed 2026-12-07; parity replay in step 30) | 17, 16 |
 | 19 | [Sale returns, exchanges, warranty, product verification](19-returns-warranty.md) | ✅ Done (completed 2026-12-07) | 18 |
-| 20 | [Reports and statements](20-reports-statements.md) | ⬜ | 19 |
+| 20 | [Reports and statements](20-reports-statements.md) | ✅ Done (completed 2026-12-08; parity check in step 30) | 19 |
 | 21 | [Dashboard, daily closing, profit and loss](21-dashboard-closing-profit.md) | ⬜ | 20 |
 | 22 | [Attendance](22-attendance.md) | ⬜ | 05, 08 |
 | 23 | [Leave, holidays, events, announcements, assets](23-leave-holidays-events-assets.md) | ⬜ | 22, 10 |

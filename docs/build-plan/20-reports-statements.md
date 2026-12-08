@@ -1,9 +1,26 @@
 # Step 20: Reports and statements
 
-**Status:** ⬜ · **Depends on:** 19 (and 14–17)
+**Status:** ✅ Done (completed 2026-12-08; parity check of a real month in step 30) · **Depends on:** 19 (and 14–17)
 
 ## Goal
 Every report and statement screen of the Laravel app, with the same filters and totals, plus PDF and Excel downloads.
+
+## What exists
+- **Module** `src/modules/reports/` (no tables): 18 `ReportDefinition`s in `definitions/`, run by `ReportsService`; `ReportDocuments` makes the files (kinds `reports` and `statements`). Endpoints and keys are in the main README.
+- **Permissions:** `reports:read|export`, `statements:read|export`, each with the read permission of the records shown.
+- **Tests:** unit `test/unit/modules/reports/`, e2e `test/reports.e2e-spec.ts` (opens every report with every sort column and filter, and compares the money reports with the accounts).
+
+## Decisions
+These replace the design further down where they differ.
+- **Statements** are today's rows of a report, as on Laravel's screens. Laravel's expense statement PDF ignored that and printed every date.
+- **One endpoint for files:** `POST /api/documents`; there is no `/reports/:key/export`. An all-branches PDF is allowed (Laravel asked for a warehouse first).
+- **Sales:** items leave out trade-ins. A sale that ended below 0 (trade-in worth more) counts as money paid out.
+- **Paid amounts** come from the document, so advances used and returns deducted count. Laravel added up its transactions.
+- **Sales by product, brand, category** have dates and filters now, list only what was sold, and leave out trade-ins. Care plans are not in their totals.
+- **`stock`** lists serial units by the purchase they last came in on, as Laravel. A unit counts in the branch it is in now, or was sold from. Goods without serials, and units that never had a purchase, are only in `stock-levels`.
+- **`stock-levels`** (Laravel `closing-statements`) has a row per branch and variant, goods without serials included. Laravel's date filter on it meant "product last edited" and is dropped.
+- **Suppliers' detail pages:** `purchases` and `purchase-returns` with `supplierId`; their payments are `GET /api/purchases/transactions` and `/api/purchase-returns/transactions`.
+- **New:** `balances` (opening, in, out, closing per payment method), for the frontend's bank reports.
 
 ## Laravel code to read
 - Report controllers `Pos/Report/*`: `SalesReportController`, `SaleReturnReportController`, `PurchaseReportController`, `PurchaseReturnReportController`, `StockReportController` (`index`, `saleByProduct`), `StockTransferReportController`, `DamageProductReportController`, `CashTransferReportController`, `ExpenseReportController` (async PDF), `DepositReportController`, `WithdrawalReportController`, `TransactionReportController`, `BrandSaleReportController`, `CategorySaleReportController`, `SupplierReportController` (`index`, `supplierDetails`, `supplierPurchases`, `supplierPurchaseReturns`, `purchaseTransactionBySupplier`, `purchaseReturnTransaction`), `CustomerReportController`
@@ -76,103 +93,103 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (53)
 
-- [ ] `GET /api/admin/pos/brand-sale-reports` (BrandSaleReportController@index)
-- [ ] `POST /api/admin/pos/cash-transfer-report-pdf` (CashTransferReportController@pdf)
-- [ ] `GET /api/admin/pos/cash-transfer-reports` (CashTransferReportController@index)
-- [ ] `GET /api/admin/pos/category-sale-reports` (CategorySaleReportController@index)
-- [ ] `POST /api/admin/pos/damage-product-report-pdf` (DamageProductReportController@pdf)
-- [ ] `GET /api/admin/pos/damage-product-reports` (DamageProductReportController@index)
-- [ ] `POST /api/admin/pos/deposit-report-pdf` (DepositReportController@depositReportPdf)
-- [ ] `GET /api/admin/pos/deposit-reports` (DepositReportController@index)
-- [ ] `POST /api/admin/pos/deposit-statement-pdf` (DepositStatementController@depositStatementPdf)
-- [ ] `GET /api/admin/pos/deposit-statements` (DepositStatementController@index)
-- [ ] `POST /api/admin/pos/expense-report-pdf` (ExpenseReportController@expenseReportPdf)
-- [ ] `DELETE /api/admin/pos/expense-report-pdf-cleanup/{token}` (ExpenseReportController@expenseReportPdfCleanup)
-- [ ] `GET /api/admin/pos/expense-report-pdf-status/{token}` (ExpenseReportController@expenseReportPdfStatus)
-- [ ] `GET /api/admin/pos/expense-reports` (ExpenseReportController@index)
-- [ ] `POST /api/admin/pos/expense-statement-pdf` (ExpenseStatementController@expenseStatementPdf)
-- [ ] `GET /api/admin/pos/expense-statements` (ExpenseStatementController@index)
-- [ ] `POST /api/admin/pos/purchase-report-pdf` (PurchaseReportController@purchaseReportPdf)
-- [ ] `GET /api/admin/pos/purchase-reports` (PurchaseReportController@index)
-- [ ] `POST /api/admin/pos/purchase-return-report-pdf` (PurchaseReturnReportController@purchaseReturnReportPdf)
-- [ ] `GET /api/admin/pos/purchase-return-reports` (PurchaseReturnReportController@index)
-- [ ] `POST /api/admin/pos/purchase-return-statement-pdf` (PurchaseReturnStatementController@purchaseReturnStatementPdf)
-- [ ] `GET /api/admin/pos/purchase-return-statements` (PurchaseReturnStatementController@index)
-- [ ] `POST /api/admin/pos/purchase-statement-pdf` (PurchaseStatementController@purchaseStatementPdf)
-- [ ] `GET /api/admin/pos/purchase-statements` (PurchaseStatementController@index)
-- [ ] `GET /api/admin/pos/sale-by-product-reports` (StockReportController@saleByProduct)
-- [ ] `POST /api/admin/pos/sale-report-pdf` (SalesReportController@saleReportPdf)
-- [ ] `GET /api/admin/pos/sale-reports` (SalesReportController@index)
-- [ ] `POST /api/admin/pos/sale-return-report-pdf` (SaleReturnReportController@saleReturnReportPdf)
-- [ ] `GET /api/admin/pos/sale-return-reports` (SaleReturnReportController@index)
-- [ ] `POST /api/admin/pos/sale-return-statement-pdf` (SaleReturnStatementController@saleReturnStatementPdf)
-- [ ] `GET /api/admin/pos/sale-return-statements` (SaleReturnStatementController@index)
-- [ ] `POST /api/admin/pos/sale-statement-pdf` (SaleStatementController@saleStatementPdf)
-- [ ] `GET /api/admin/pos/sale-statements` (SaleStatementController@index)
-- [ ] `POST /api/admin/pos/stock-report-pdf` (StatementPDFController@stockReportPdf)
-- [ ] `DELETE /api/admin/pos/stock-report-pdf-cleanup/{token}` (StatementPDFController@stockReportPdfCleanup)
-- [ ] `GET /api/admin/pos/stock-report-pdf-status/{token}` (StatementPDFController@stockReportPdfStatus)
-- [ ] `GET /api/admin/pos/stock-reports` (StockReportController@index)
-- [ ] `POST /api/admin/pos/stock-statement-pdf` (StatementPDFController@stockStatementPdf)
-- [ ] `DELETE /api/admin/pos/stock-statement-pdf-cleanup/{token}` (StatementPDFController@stockStatementPdfCleanup)
-- [ ] `GET /api/admin/pos/stock-statement-pdf-status/{token}` (StatementPDFController@stockStatementPdfStatus)
-- [ ] `POST /api/admin/pos/stock-transfer-report-pdf` (StockTransferReportController@pdf)
-- [ ] `GET /api/admin/pos/stock-transfer-reports` (StockTransferReportController@index)
-- [ ] `GET /api/admin/pos/supplier-purchase-reports/{id}` (SupplierReportController@supplierPurchases)
-- [ ] `GET /api/admin/pos/supplier-purchase-return-reports/{id}` (SupplierReportController@supplierPurchaseReturns)
-- [ ] `GET /api/admin/pos/supplier-purchase-return-transaction-reports/{id}` (SupplierReportController@purchaseReturnTransactionBySupplier)
-- [ ] `GET /api/admin/pos/supplier-purchase-transaction-reports/{id}` (SupplierReportController@purchaseTransactionBySupplier)
-- [ ] `GET /api/admin/pos/supplier-reports` (SupplierReportController@index)
-- [ ] `GET /api/admin/pos/supplier-reports/{id}` (SupplierReportController@supplierDetails)
-- [ ] `POST /api/admin/pos/transaction-report-pdf` (StatementController@transactionStatementPdf)
-- [ ] `POST /api/admin/pos/withdrawal-report-pdf` (WithdrawalReportController@withdrawalReportPdf)
-- [ ] `GET /api/admin/pos/withdrawal-reports` (WithdrawalReportController@index)
-- [ ] `POST /api/admin/pos/withdrawal-statement-pdf` (WithdrawalStatementController@withdrawalStatementPdf)
-- [ ] `GET /api/admin/pos/withdrawal-statements` (WithdrawalStatementController@index)
+- [x] `GET /api/admin/pos/brand-sale-reports` (BrandSaleReportController@index)
+- [x] `POST /api/admin/pos/cash-transfer-report-pdf` (CashTransferReportController@pdf)
+- [x] `GET /api/admin/pos/cash-transfer-reports` (CashTransferReportController@index)
+- [x] `GET /api/admin/pos/category-sale-reports` (CategorySaleReportController@index)
+- [x] `POST /api/admin/pos/damage-product-report-pdf` (DamageProductReportController@pdf)
+- [x] `GET /api/admin/pos/damage-product-reports` (DamageProductReportController@index)
+- [x] `POST /api/admin/pos/deposit-report-pdf` (DepositReportController@depositReportPdf)
+- [x] `GET /api/admin/pos/deposit-reports` (DepositReportController@index)
+- [x] `POST /api/admin/pos/deposit-statement-pdf` (DepositStatementController@depositStatementPdf)
+- [x] `GET /api/admin/pos/deposit-statements` (DepositStatementController@index)
+- [x] `POST /api/admin/pos/expense-report-pdf` (ExpenseReportController@expenseReportPdf)
+- [x] `DELETE /api/admin/pos/expense-report-pdf-cleanup/{token}` (ExpenseReportController@expenseReportPdfCleanup)
+- [x] `GET /api/admin/pos/expense-report-pdf-status/{token}` (ExpenseReportController@expenseReportPdfStatus)
+- [x] `GET /api/admin/pos/expense-reports` (ExpenseReportController@index)
+- [x] `POST /api/admin/pos/expense-statement-pdf` (ExpenseStatementController@expenseStatementPdf)
+- [x] `GET /api/admin/pos/expense-statements` (ExpenseStatementController@index)
+- [x] `POST /api/admin/pos/purchase-report-pdf` (PurchaseReportController@purchaseReportPdf)
+- [x] `GET /api/admin/pos/purchase-reports` (PurchaseReportController@index)
+- [x] `POST /api/admin/pos/purchase-return-report-pdf` (PurchaseReturnReportController@purchaseReturnReportPdf)
+- [x] `GET /api/admin/pos/purchase-return-reports` (PurchaseReturnReportController@index)
+- [x] `POST /api/admin/pos/purchase-return-statement-pdf` (PurchaseReturnStatementController@purchaseReturnStatementPdf)
+- [x] `GET /api/admin/pos/purchase-return-statements` (PurchaseReturnStatementController@index)
+- [x] `POST /api/admin/pos/purchase-statement-pdf` (PurchaseStatementController@purchaseStatementPdf)
+- [x] `GET /api/admin/pos/purchase-statements` (PurchaseStatementController@index)
+- [x] `GET /api/admin/pos/sale-by-product-reports` (StockReportController@saleByProduct)
+- [x] `POST /api/admin/pos/sale-report-pdf` (SalesReportController@saleReportPdf)
+- [x] `GET /api/admin/pos/sale-reports` (SalesReportController@index)
+- [x] `POST /api/admin/pos/sale-return-report-pdf` (SaleReturnReportController@saleReturnReportPdf)
+- [x] `GET /api/admin/pos/sale-return-reports` (SaleReturnReportController@index)
+- [x] `POST /api/admin/pos/sale-return-statement-pdf` (SaleReturnStatementController@saleReturnStatementPdf)
+- [x] `GET /api/admin/pos/sale-return-statements` (SaleReturnStatementController@index)
+- [x] `POST /api/admin/pos/sale-statement-pdf` (SaleStatementController@saleStatementPdf)
+- [x] `GET /api/admin/pos/sale-statements` (SaleStatementController@index)
+- [x] `POST /api/admin/pos/stock-report-pdf` (StatementPDFController@stockReportPdf)
+- [x] `DELETE /api/admin/pos/stock-report-pdf-cleanup/{token}` (StatementPDFController@stockReportPdfCleanup)
+- [x] `GET /api/admin/pos/stock-report-pdf-status/{token}` (StatementPDFController@stockReportPdfStatus)
+- [x] `GET /api/admin/pos/stock-reports` (StockReportController@index)
+- [x] `POST /api/admin/pos/stock-statement-pdf` (StatementPDFController@stockStatementPdf)
+- [x] `DELETE /api/admin/pos/stock-statement-pdf-cleanup/{token}` (StatementPDFController@stockStatementPdfCleanup)
+- [x] `GET /api/admin/pos/stock-statement-pdf-status/{token}` (StatementPDFController@stockStatementPdfStatus)
+- [x] `POST /api/admin/pos/stock-transfer-report-pdf` (StockTransferReportController@pdf)
+- [x] `GET /api/admin/pos/stock-transfer-reports` (StockTransferReportController@index)
+- [x] `GET /api/admin/pos/supplier-purchase-reports/{id}` (SupplierReportController@supplierPurchases)
+- [x] `GET /api/admin/pos/supplier-purchase-return-reports/{id}` (SupplierReportController@supplierPurchaseReturns)
+- [x] `GET /api/admin/pos/supplier-purchase-return-transaction-reports/{id}` (SupplierReportController@purchaseReturnTransactionBySupplier)
+- [x] `GET /api/admin/pos/supplier-purchase-transaction-reports/{id}` (SupplierReportController@purchaseTransactionBySupplier)
+- [x] `GET /api/admin/pos/supplier-reports` (SupplierReportController@index)
+- [x] `GET /api/admin/pos/supplier-reports/{id}` (SupplierReportController@supplierDetails)
+- [x] `POST /api/admin/pos/transaction-report-pdf` (StatementController@transactionStatementPdf)
+- [x] `POST /api/admin/pos/withdrawal-report-pdf` (WithdrawalReportController@withdrawalReportPdf)
+- [x] `GET /api/admin/pos/withdrawal-reports` (WithdrawalReportController@index)
+- [x] `POST /api/admin/pos/withdrawal-statement-pdf` (WithdrawalStatementController@withdrawalStatementPdf)
+- [x] `GET /api/admin/pos/withdrawal-statements` (WithdrawalStatementController@index)
 
 ### Permissions (40)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `download_deposit_report_pdf` → `reports:export`
-- [ ] `download_expense_report_pdf` → `reports:export`
-- [ ] `download_purchase_report_pdf` → `reports:export`
-- [ ] `download_purchase_return_report_pdf` → `reports:export`
-- [ ] `download_sale_report_pdf` → `reports:export`
-- [ ] `download_sale_return_report_pdf` → `reports:export`
-- [ ] `download_stock_report_pdf` → `reports:export`
-- [ ] `download_transaction_report_pdf` → `reports:export`
-- [ ] `download_withdrawal_report_pdf` → `reports:export`
-- [ ] `generate_deposit_statement_pdf` → `statements:export`
-- [ ] `generate_expense_statement_pdf` → `statements:export`
-- [ ] `generate_purchase_return_statement_pdf` → `statements:export`
-- [ ] `generate_purchase_statement_pdf` → `statements:export`
-- [ ] `generate_sale_return_statement_pdf` → `statements:export`
-- [ ] `generate_sale_statement_pdf` → `statements:export`
-- [ ] `generate_stock_statement_pdf` → `statements:export`
-- [ ] `generate_withdrawal_statement_pdf` → `statements:export`
-- [ ] `pdf_cash_transfer_reports` → `reports:export`
-- [ ] `pdf_damage_product_reports` → `reports:export`
-- [ ] `pdf_stock_transfer_reports` → `reports:export`
-- [ ] `view_cash_transfer_reports` → `reports:read`
-- [ ] `view_damage_product_reports` → `reports:read`
-- [ ] `view_deposit_reports` → `reports:read`
-- [ ] `view_deposit_statements` → `statements:read`
-- [ ] `view_expense_reports` → `reports:read`
-- [ ] `view_expense_statements` → `statements:read`
-- [ ] `view_purchase_reports` → `reports:read`
-- [ ] `view_purchase_return_reports` → `reports:read`
-- [ ] `view_purchase_return_statements` → `statements:read`
-- [ ] `view_purchase_statements` → `statements:read`
-- [ ] `view_sale_reports` → `reports:read`
-- [ ] `view_sale_return_reports` → `reports:read`
-- [ ] `view_sale_return_statements` → `statements:read`
-- [ ] `view_sale_statements` → `statements:read`
-- [ ] `view_stock_reports` → `reports:read`
-- [ ] `view_stock_statements` → `statements:read`
-- [ ] `view_stock_transfer_reports` → `reports:read`
-- [ ] `view_transaction_reports` → `reports:read`
-- [ ] `view_withdrawal_reports` → `reports:read`
-- [ ] `view_withdrawal_statements` → `statements:read`
+- [x] `download_deposit_report_pdf` → `reports:export`
+- [x] `download_expense_report_pdf` → `reports:export`
+- [x] `download_purchase_report_pdf` → `reports:export`
+- [x] `download_purchase_return_report_pdf` → `reports:export`
+- [x] `download_sale_report_pdf` → `reports:export`
+- [x] `download_sale_return_report_pdf` → `reports:export`
+- [x] `download_stock_report_pdf` → `reports:export`
+- [x] `download_transaction_report_pdf` → `reports:export`
+- [x] `download_withdrawal_report_pdf` → `reports:export`
+- [x] `generate_deposit_statement_pdf` → `statements:export`
+- [x] `generate_expense_statement_pdf` → `statements:export`
+- [x] `generate_purchase_return_statement_pdf` → `statements:export`
+- [x] `generate_purchase_statement_pdf` → `statements:export`
+- [x] `generate_sale_return_statement_pdf` → `statements:export`
+- [x] `generate_sale_statement_pdf` → `statements:export`
+- [x] `generate_stock_statement_pdf` → `statements:export`
+- [x] `generate_withdrawal_statement_pdf` → `statements:export`
+- [x] `pdf_cash_transfer_reports` → `reports:export`
+- [x] `pdf_damage_product_reports` → `reports:export`
+- [x] `pdf_stock_transfer_reports` → `reports:export`
+- [x] `view_cash_transfer_reports` → `reports:read`
+- [x] `view_damage_product_reports` → `reports:read`
+- [x] `view_deposit_reports` → `reports:read`
+- [x] `view_deposit_statements` → `statements:read`
+- [x] `view_expense_reports` → `reports:read`
+- [x] `view_expense_statements` → `statements:read`
+- [x] `view_purchase_reports` → `reports:read`
+- [x] `view_purchase_return_reports` → `reports:read`
+- [x] `view_purchase_return_statements` → `statements:read`
+- [x] `view_purchase_statements` → `statements:read`
+- [x] `view_sale_reports` → `reports:read`
+- [x] `view_sale_return_reports` → `reports:read`
+- [x] `view_sale_return_statements` → `statements:read`
+- [x] `view_sale_statements` → `statements:read`
+- [x] `view_stock_reports` → `reports:read`
+- [x] `view_stock_statements` → `statements:read`
+- [x] `view_stock_transfer_reports` → `reports:read`
+- [x] `view_transaction_reports` → `reports:read`
+- [x] `view_withdrawal_reports` → `reports:read`
+- [x] `view_withdrawal_statements` → `statements:read`
 
 </details>

@@ -259,6 +259,8 @@ export class DocumentLayoutService {
     columns: TableColumn[],
     rows: string[][],
     page: keyof typeof PAGE = 'A4',
+    /** The last row is a total. */
+    { boldLast = false } = {},
   ): Content {
     const total = columns.reduce((sum, c) => sum + (c.weight ?? 1), 0);
     // 4 pt of padding between neighbouring cells (see TABLE_LAYOUT).
@@ -275,9 +277,10 @@ export class DocumentLayoutService {
             fillColor: '#eff2f6',
             alignment: c.align ?? 'left',
           })),
-          ...rows.map((row) =>
+          ...rows.map((row, r) =>
             row.map((cell, i) => ({
               text: cell,
+              bold: boldLast && r === rows.length - 1,
               alignment: columns[i]?.align ?? 'left',
             })),
           ),

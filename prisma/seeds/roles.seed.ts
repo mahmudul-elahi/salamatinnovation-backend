@@ -105,6 +105,10 @@ export const DEMO_ROLES = [
       'product_verifications:read',
       'product_verifications:write',
       'product_verifications:delete',
+      'reports:read',
+      'reports:export',
+      'statements:read',
+      'statements:export',
     ],
   },
   {
@@ -130,6 +134,9 @@ export const DEMO_ROLES = [
       'warranties:write',
       'payments:read',
       'payments:receive',
+      // Today's figures, not the history.
+      'statements:read',
+      'statements:export',
     ],
   },
   {
@@ -213,6 +220,10 @@ export const DEMO_ROLES = [
       'sales:export',
       'sale_returns:read',
       'sale_returns:export',
+      'reports:read',
+      'reports:export',
+      'statements:read',
+      'statements:export',
     ],
   },
   {

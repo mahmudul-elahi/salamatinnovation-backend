@@ -103,6 +103,7 @@ src/
     purchases/            purchases from suppliers, unrecorded purchases, purchase returns with refunds and deductions
     sales/                counter sales: care plans, gifts, back-orders, trade-ins, payments, invoices; sale returns with refunds and deductions
     after-sales/          warranty policies, requests and claims by serial; product verification requests
+    reports/              one report engine: each report is a definition with a query; daily statements; PDF, Excel and CSV
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -469,6 +470,23 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Requests** (`WR-`) are a customer's message, with up to 5 files. **Claims** are on a serial we sold.
 - **The check** finds the unit's newest sale and says whether it is still in warranty (`warrantyUntil` on the sale line), or why it can't be claimed. Out of warranty can be claimed and is flagged. One claim per sale of a unit.
 - These records are company-wide, not per branch.
+
+## Reports and statements
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/reports` (the reports you can open, with their columns and filters) | `reports:read` |
+| `GET /api/reports/:key?page=&limit=&sortBy=&sortOrder=` and the report's filters | `reports:read` and the report's own |
+| `GET /api/statements`, `GET /api/statements/:key` (today only) | `statements:read` and the report's own |
+| `POST /api/documents` `{ kind: "reports" or "statements", format, params: { report, filters?, columns? } }` | `reports:export` or `statements:export`, and the report's own |
+
+- **Reports:** `sales`, `sale-returns`, `purchases`, `purchase-returns`, `sales-by-product`, `sales-by-brand`, `sales-by-category`, `suppliers`, `stock`, `stock-levels`, `stock-transfers`, `damages`, `cash-transfers`, `expenses`, `deposits`, `withdrawals`, `transactions`, `balances`.
+- **The report's own permission** is the read permission of its records: `sales` needs `sales:read`, `balances` needs `ledgers:read`.
+- **Statements** are the same rows for today, so a cashier can see the day's sales without the history. `stock-levels` shows what is in hand now.
+- **The answer** has `report.columns` (build the table from them), `items`, `totals` over every matching row, and `meta`.
+- **Filters** that take ids or statuses accept several, separated by commas. An unknown filter is refused (400). Branches: `branchId`, else `X-Branch-Id`, else all of yours.
+- **Files** hold up to 5,000 rows as PDF, 50,000 as Excel or CSV. `columns` picks the optional columns.
+- **Adding a report:** write a `ReportDefinition` in `src/modules/reports/definitions/`; its query returns `id` and one column per `columns` key. Totals, order, pages and files come with it.
 
 ## Documents: PDF, Excel, barcodes
 
