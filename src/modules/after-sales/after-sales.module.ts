@@ -14,7 +14,7 @@ import { WarrantyRequestsService } from './services/warranty-requests.service.js
 
 /**
  * Warranty policies, requests and claims, and product verification (step
- * 19). The storefront's public forms come with step 25.
+ * 19). The storefront module serves the public forms.
  */
 @Module({
   imports: [AccountingModule],
@@ -31,5 +31,6 @@ import { WarrantyRequestsService } from './services/warranty-requests.service.js
     WarrantyClaimsService,
     ProductVerificationsService,
   ],
+  exports: [WarrantyRequestsService, ProductVerificationsService],
 })
 export class AfterSalesModule {}

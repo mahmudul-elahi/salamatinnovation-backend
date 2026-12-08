@@ -47,6 +47,11 @@ Everything staff edit for the storefront website: shop pages and the block page 
 | `/api/entry-jobs`, `/api/job-applications` (only if the owners confirm) | `careers:*` | `pos/entry-jobs*`, `pos/applicants*` |
 | `POST /api/search/reindex` | `products:admin` | `products:sync-search-index` |
 
+### From step 25 (online orders)
+- Build the storefront routes listed under step 27 in [coverage/storefront-api.md](coverage/storefront-api.md), in `src/modules/storefront/`.
+- Reviews are allowed for goods of completed orders. Contact tab `reviews` (`online_customers:read`).
+- Customer profile picture, and "devices" on the customer dashboard.
+
 ## Tests
 - E2e: saving a slider writes a `storefront.revalidate` outbox row and the worker posts it (mock server); a product change produces a Meilisearch document identical to a fixture taken from `tekzo-api`; page blocks round-trip; the public blocks endpoint works without login.
 

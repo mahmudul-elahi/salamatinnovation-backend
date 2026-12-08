@@ -105,6 +105,8 @@ src/
     after-sales/          warranty policies, requests and claims by serial; product verification requests
     reports/              one report engine: each report is a definition with a query; daily statements; PDF, Excel and CSV
     dashboard/            dashboard totals and charts, trading result, income statement
+    orders/               online and phone orders, gateways, webhooks, order confirmations, carts
+    storefront/           the website's API: customer accounts, cart, checkout, guest orders
     closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
     attendance/           punches, breaks, correction requests, monthly attendance report
     leave/                leave types, yearly allowances, leave requests
@@ -477,6 +479,44 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Requests** (`WR-`) are a customer's message, with up to 5 files. **Claims** are on a serial we sold.
 - **The check** finds the unit's newest sale and says whether it is still in warranty (`warrantyUntil` on the sale line), or why it can't be claimed. Out of warranty can be claimed and is flagged. One claim per sale of a unit.
 - These records are company-wide, not per branch.
+
+## Online orders
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/orders`, `/:id`, `/:id/invoice` (PDF) | `orders:read` |
+| `PATCH /api/orders/:id`, `POST /:id/items`, `PATCH`, `DELETE /:id/items/:itemId`, `POST /:id/payments/check` | `orders:read` and `orders:write` |
+| `POST /api/orders/:id/status`, `PUT /:id/reservation` | `orders:read` and `orders:status` |
+| `POST /api/orders/:id/approve` | `orders:read`, `orders:approve` and `sales:write` |
+| `POST /api/orders/:id/payments`, `/:paymentId/refund`, `/:paymentId/book` | `orders:receive`; booking also `payments:receive` |
+| `DELETE /api/orders/:id` | `orders:delete` |
+| `/api/order-confirmations`, `/api/order-confirmation-options` | `order_confirmations:read`, `:write`, `:delete` |
+| `GET /api/contacts/:id/orders`, `/cart`, `/wishlist` | `online_customers:read` |
+| `POST /api/webhooks/sslcommerz` | public |
+
+- **Statuses:** pending, confirmed or on hold; then approved, processing, on the way, complete. `POST /status` takes an `action` (`confirm`, `hold`, `resume`, `cancel`, `processing`, `on_the_way`, `complete`, `return`).
+- **Orders have no branch** until approved. Confirming with a `branchId`, or `PUT /reservation`, sets the goods aside there, so the counter cannot sell them.
+- **Approving** says which branch and serial number fills each line. It makes one sale per branch, with the order's prices and the money already received. After that, cancel by deleting the sales, return with a sale return.
+- **Money before approval** is noted on the order and reaches the books with the sale. Money paid online after approval waits for `/book`. `/refund` only notes a refund; send the money yourself.
+- **Gateway messages** are saved once and handled by the `order-webhooks` queue, which asks the gateway what was really paid.
+- **Order confirmations** are phone and social media orders. Saving one raises a confirmed order; edits reach it only while it is still confirmed.
+- Gateways and sign-in keys: `PATCH /api/settings/orders`. Delivery charges: `PATCH /api/settings/delivery`. `cancelUnpaidAfterMinutes` cancels unpaid online orders (off by default).
+
+## Storefront API
+
+For the website, under `/api/storefront`. Customers are not staff users: their token works only here, for 60 days.
+
+| Endpoint | Who |
+| --- | --- |
+| `POST /auth/register`, `/login`, `/social/:provider`, `/forgot-password`, `/reset-password` | anyone |
+| `/me`, `/me/dashboard`, `/me/password`, `/me/email`, `/me/social-accounts`, `/me/addresses`, `/me/cart`, `/me/wishlist`, `/me/orders` | the customer |
+| `GET /order-options`, `/districts`, `/districts/:id/areas`; `POST /quote`, `/orders` | anyone |
+| `GET /orders/:number?token=`, `/orders/:number/invoice?token=`, `POST /orders/:number/pay` | whoever has the order's token |
+| `GET /order-tracking/:number`; `POST /warranty-requests`, `/product-verifications`, `/product-verifications/search` | anyone |
+
+- **Checkout** (`POST /me/orders`) orders the ticked cart lines; `POST /orders` is the guest version. Prices, gifts and delivery always come from the server. Both answer with `paymentUrl` for online payments; `bookingOnly` pays only the booking amount.
+- **After paying,** the customer lands on `{storefrontUrl}/order/successful`, `failed` or `canceled`, with `invoice` and `token`.
+- **Guest orders** join an account once its email address is confirmed.
 
 ## Reports and statements
 

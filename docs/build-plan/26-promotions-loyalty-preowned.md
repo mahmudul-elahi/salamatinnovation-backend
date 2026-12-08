@@ -59,6 +59,11 @@ model SellDeviceRequest { id String @id @default(uuid())  contactId String?  tit
 | `/api/sell-device-requests` list/get/patch/delete | `sell_device_requests:*` | `ecommerce/sell-device-requests*` |
 | Lookup `pre-owned` | signed in | `selected/pre-owned-products` |
 
+### From step 25 (online orders)
+- Build the storefront routes listed under step 26 in [coverage/storefront-api.md](coverage/storefront-api.md), in `src/modules/storefront/`.
+- `Order.couponDiscount` exists and approval already spreads it over the lines; it is always 0 until coupons are built. Add pre-owned lines to carts and orders.
+- Give points when an order completes. Contact tabs `loyalty-history` and `sell-requests` (`online_customers:read`).
+
 ### From step 18 (sales)
 - Coupons come off in `saleTotals()` (`sale-math.ts`); add the coupon columns to `Sale`. Offers reach sale prices through `PricingService`. Gifts are `GIFT` lines at price 0; the cashier picks them, gift rules don't add them by themselves.
 

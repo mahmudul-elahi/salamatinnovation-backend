@@ -77,6 +77,8 @@ model PaymentMethod {
   bankRecordsOther      BankRecord[]               @relation("BankRecordOther")
   salaryPayments        SalaryPayment[]
 
+  orderPayments OrderPayment[]
+
   @@index([isActive])
   @@index([directorId])
   @@map("payment_methods")

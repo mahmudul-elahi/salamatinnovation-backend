@@ -52,6 +52,9 @@ model Branch {
   payslips         Payslip[]
   salaryPayments   SalaryPayment[]
 
+  orders            Order[]
+  stockReservations StockReservation[]
+
   @@index([isActive])
   @@index([type, isActive])
   @@map("branches")

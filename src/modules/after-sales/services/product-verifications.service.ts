@@ -81,8 +81,9 @@ export class ProductVerificationsService {
     return this.toDto(await this.load(id));
   }
 
+  /** `user` null: sent from the storefront. */
   async create(
-    user: AuthenticatedUser,
+    user: AuthenticatedUser | null,
     dto: CreateProductVerificationDto,
   ): Promise<ProductVerificationDto> {
     await this.checkProduct(dto.productId);
@@ -97,7 +98,7 @@ export class ProductVerificationsService {
           phone: dto.phone,
           ...optional(dto),
           ...place,
-          createdById: user.id,
+          createdById: user?.id,
         },
         include,
       }),

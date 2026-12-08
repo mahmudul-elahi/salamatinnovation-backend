@@ -1,8 +1,33 @@
 # Step 25: Online orders, online payments, order confirmation
 
-**Status:** ⬜ · **Depends on:** 18
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 18
 
-## Decide first: the storefront
+## What exists
+- `src/modules/orders/`: orders, lines, statuses, approval into sales, payments and gateways (SSLCommerz, bKash), webhooks, order confirmations, carts and wishlists.
+- `src/modules/storefront/`: the website's API: customer accounts and sign-in, addresses, cart, wishlist, checkout, guest orders, paying, tracking.
+- Settings groups `orders` (gateways, sign-in, storefront address) and `delivery` (charges).
+- See the README sections "Online orders" and "Storefront API". The design below is the original plan; where they differ, the code and this part are right.
+
+## Decisions
+**Storefront: option A** (owner, 2026-12-08). This API takes over the storefront endpoints and `tekzo-api` is retired. Its routes are planned in [coverage/storefront-api.md](coverage/storefront-api.md).
+
+Different from Laravel:
+- **An order belongs to no branch until it is approved**, so everyone with `orders:read` sees all orders. One order can be filled from several branches: one sale per branch.
+- **Lines change only before approval.** Laravel also allowed it afterwards and left the sale as it was.
+- **`changeamount` is replaced by payments.** At most the amount due can be received.
+- **Approving needs a pending or confirmed order.** An approved order is cancelled by deleting its sales first, and returned through a sale return.
+- **A confirmed order can set stock aside in a branch.** Counter sales, purchase returns and transfers then cannot take it, unless negative stock is allowed.
+- **Gateway messages are never trusted.** Each one is saved once, then the gateway is asked what was paid.
+- **Money before approval is only noted on the order.** It reaches the books when the order becomes a sale. So a cash advance in the drawer does not match that day's closing.
+- **Money paid online after approval** shows on the order; staff book it on the sale (`/book`).
+- **A refund is only noted.** No money is sent.
+- **Confirmations take catalogue products only**, no free-text lines.
+- **Guest checkout makes no account** and emails no password. Guests open their order with a secret link. An order moves into an account once that email address is confirmed.
+- **Product verification search** shows only the product, status and date.
+
+Not built here: loyalty and coupons (26), profile picture, reviews and the dashboard's devices (27), SMS codes, courier tracking and editing area delivery charges (28).
+
+## Decide first: the storefront (decided: A)
 The storefront API (`tekzo/tekzo-api`, Laravel, 136 routes) **creates** orders, carts, wishlists, reviews, coupon logs and points in the same MySQL database. `reviews`, `point_transactions`, `order_payment_histories`, carts and wishlists come from its migrations. `orders` has no migration in either app (legacy schema). See the "Created by" column in [coverage/data.md](coverage/data.md). Choose one before building this step, and write the choice here:
 - **A (recommended):** this API takes over the storefront endpoints too (a separate `storefront` module with public and customer-auth routes), and `tekzo-api` is retired. Needs a second parity plan for tekzo-api's 136 routes.
 - **B:** `tekzo-api` stays. It calls this API for stock, prices, coupons and order creation (service token), and stops writing to shared tables.
@@ -110,8 +135,8 @@ model OrderConfirmationOption { id String @id @default(uuid())  type String  nam
 ## Laravel tests to port (checked 2026-12-02)
 _From `salamat-pos/tests`; copy each case as a NestJS test with the same expectation._
 
-- [ ] Order confirmation (`tests/Feature/Http/Controllers/Pos/OrderConfirmation/OrderConfirmationControllerTest.php`): refuses an order without a delivery address (422); the raised order's due is the total minus the advance, even when COD is blank; a catalogue line is stored at its **regular price** with the agreed discount (discount per unit = regular − agreed price, regular = max(agreed, variant regular price)); no discount when the agreed price is not below the regular price; editing the confirmation carries the new totals and address to its order **while the order is still Confirmed**; once the order is approved (or anything past Confirmed) it is left alone.
-- [ ] Delivery address (`tests/Feature/Models/Ecommerce/Order/OrderTest.php`): when the order has no address of its own, use the saved shipping address it points to; once the order has its own copy, later changes to the saved address do not change it; the address joins the typed street with area, thana, district and postcode without repeating parts typed in the street (step 11's address rule).
+- [x] Order confirmation (`tests/Feature/Http/Controllers/Pos/OrderConfirmation/OrderConfirmationControllerTest.php`): refuses an order without a delivery address (422); the raised order's due is the total minus the advance, even when COD is blank; a catalogue line is stored at its **regular price** with the agreed discount (discount per unit = regular − agreed price, regular = max(agreed, variant regular price)); no discount when the agreed price is not below the regular price; editing the confirmation carries the new totals and address to its order **while the order is still Confirmed**; once the order is approved (or anything past Confirmed) it is left alone.
+- [x] Delivery address (`tests/Feature/Models/Ecommerce/Order/OrderTest.php`): when the order has no address of its own, use the saved shipping address it points to; once the order has its own copy, later changes to the saved address do not change it; the address joins the typed street with area, thana, district and postcode without repeating parts typed in the street (step 11's address rule). → every order here stores its own address, so only the import (step 30) reads the saved one; the joining rule is tested in step 11
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -120,64 +145,64 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (26)
 
-- [ ] `GET /api/admin/ecommerce/order-invoice-data/{order}` (OrderController@orderInvoiceData)
-- [ ] `GET /api/admin/ecommerce/orders` (OrderController@index)
-- [ ] `POST /api/admin/ecommerce/orders/order-status/{order}/approved` (OrderController@approveOrderWithSerials)
-- [ ] `GET /api/admin/ecommerce/orders/sslcommerz/check-status` (OrderController@checkTransactionStatus)
-- [ ] `DELETE /api/admin/ecommerce/orders/{order}` (OrderController@destroy)
-- [ ] `GET /api/admin/ecommerce/orders/{order}` (OrderController@edit)
-- [ ] `PATCH /api/admin/ecommerce/orders/{order}` (OrderController@update)
-- [ ] `POST /api/admin/ecommerce/orders/{order}/add-item` (OrderController@addItem)
-- [ ] `DELETE /api/admin/ecommerce/orders/{order}/items/{itemId}` (OrderController@deleteItem)
-- [ ] `PATCH /api/admin/ecommerce/orders/{order}/receive-amount` (OrderController@receiveAmount)
-- [ ] `PATCH /api/admin/ecommerce/orders/{order}/update-gift-item` (OrderController@updateGiftItem)
-- [ ] `PATCH /api/admin/ecommerce/orders/{order}/update-item-variant` (OrderController@updateItemVariant)
-- [ ] `PATCH /api/admin/ecommerce/orders/{order}/{action}` (OrderController@orderStatus)
-- [ ] `GET /api/admin/landlord/order-confirmation-options` (OrderConfirmationOptionController@index)
-- [ ] `POST /api/admin/landlord/order-confirmation-options` (OrderConfirmationOptionController@store)
-- [ ] `DELETE /api/admin/landlord/order-confirmation-options/{order_confirmation_option}` (OrderConfirmationOptionController@destroy)
-- [ ] `GET /api/admin/landlord/order-confirmation-options/{order_confirmation_option}` (OrderConfirmationOptionController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/order-confirmation-options/{order_confirmation_option}` (OrderConfirmationOptionController@update)
-- [ ] `GET /api/admin/landlord/order-confirmations` (OrderConfirmationController@index)
-- [ ] `POST /api/admin/landlord/order-confirmations` (OrderConfirmationController@store)
-- [ ] `PATCH /api/admin/landlord/order-confirmations/{orderConfirmation}/confirm` (OrderConfirmationController@confirm)
-- [ ] `PATCH /api/admin/landlord/order-confirmations/{orderConfirmation}/delivery` (OrderConfirmationController@delivery)
-- [ ] `DELETE /api/admin/landlord/order-confirmations/{order_confirmation}` (OrderConfirmationController@destroy)
-- [ ] `GET /api/admin/landlord/order-confirmations/{order_confirmation}` (OrderConfirmationController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/order-confirmations/{order_confirmation}` (OrderConfirmationController@update)
-- [ ] `POST /api/ipn` (SslCommerzController@ipn)
+- [x] `GET /api/admin/ecommerce/order-invoice-data/{order}` (OrderController@orderInvoiceData) → GET /api/orders/:id, /:id/invoice (PDF)
+- [x] `GET /api/admin/ecommerce/orders` (OrderController@index) → GET /api/orders
+- [x] `POST /api/admin/ecommerce/orders/order-status/{order}/approved` (OrderController@approveOrderWithSerials) → POST /api/orders/:id/approve
+- [x] `GET /api/admin/ecommerce/orders/sslcommerz/check-status` (OrderController@checkTransactionStatus) → POST /api/orders/:id/payments/check
+- [x] `DELETE /api/admin/ecommerce/orders/{order}` (OrderController@destroy) → DELETE /api/orders/:id
+- [x] `GET /api/admin/ecommerce/orders/{order}` (OrderController@edit) → GET /api/orders/:id
+- [x] `PATCH /api/admin/ecommerce/orders/{order}` (OrderController@update) → PATCH /api/orders/:id
+- [x] `POST /api/admin/ecommerce/orders/{order}/add-item` (OrderController@addItem) → POST /api/orders/:id/items
+- [x] `DELETE /api/admin/ecommerce/orders/{order}/items/{itemId}` (OrderController@deleteItem) → DELETE /api/orders/:id/items/:itemId
+- [x] `PATCH /api/admin/ecommerce/orders/{order}/receive-amount` (OrderController@receiveAmount) → POST /api/orders/:id/payments
+- [x] `PATCH /api/admin/ecommerce/orders/{order}/update-gift-item` (OrderController@updateGiftItem) → PATCH /api/orders/:id/items/:itemId
+- [x] `PATCH /api/admin/ecommerce/orders/{order}/update-item-variant` (OrderController@updateItemVariant) → PATCH /api/orders/:id/items/:itemId
+- [x] `PATCH /api/admin/ecommerce/orders/{order}/{action}` (OrderController@orderStatus) → POST /api/orders/:id/status (`changeamount` replaced by payments)
+- [x] `GET /api/admin/landlord/order-confirmation-options` (OrderConfirmationOptionController@index) → GET /api/order-confirmation-options
+- [x] `POST /api/admin/landlord/order-confirmation-options` (OrderConfirmationOptionController@store) → POST /api/order-confirmation-options
+- [x] `DELETE /api/admin/landlord/order-confirmation-options/{order_confirmation_option}` (OrderConfirmationOptionController@destroy) → DELETE /api/order-confirmation-options/:id
+- [x] `GET /api/admin/landlord/order-confirmation-options/{order_confirmation_option}` (OrderConfirmationOptionController@show) → GET /api/order-confirmation-options (in the list)
+- [x] `PUT|PATCH /api/admin/landlord/order-confirmation-options/{order_confirmation_option}` (OrderConfirmationOptionController@update) → PATCH /api/order-confirmation-options/:id
+- [x] `GET /api/admin/landlord/order-confirmations` (OrderConfirmationController@index) → GET /api/order-confirmations
+- [x] `POST /api/admin/landlord/order-confirmations` (OrderConfirmationController@store) → POST /api/order-confirmations
+- [x] `PATCH /api/admin/landlord/order-confirmations/{orderConfirmation}/confirm` (OrderConfirmationController@confirm) → PATCH /api/order-confirmations/:id/confirm
+- [x] `PATCH /api/admin/landlord/order-confirmations/{orderConfirmation}/delivery` (OrderConfirmationController@delivery) → PATCH /api/order-confirmations/:id/delivery
+- [x] `DELETE /api/admin/landlord/order-confirmations/{order_confirmation}` (OrderConfirmationController@destroy) → DELETE /api/order-confirmations/:id
+- [x] `GET /api/admin/landlord/order-confirmations/{order_confirmation}` (OrderConfirmationController@show) → GET /api/order-confirmations/:id
+- [x] `PUT|PATCH /api/admin/landlord/order-confirmations/{order_confirmation}` (OrderConfirmationController@update) → PUT /api/order-confirmations/:id
+- [x] `POST /api/ipn` (SslCommerzController@ipn) → POST /api/webhooks/sslcommerz
 
 ### Tables (6)
 
-- [ ] `order_confirmation_items`: Pos/OrderConfirmation/OrderConfirmationItem
-- [ ] `order_confirmation_options`: Pos/OrderConfirmation/OrderConfirmationOption
-- [ ] `order_confirmations`: Pos/OrderConfirmation/OrderConfirmation
-- [ ] `order_lists`: Ecommerce/Order/OrderList
-- [ ] `order_payment_histories` (storefront (tekzo-api)): Ecommerce/Order/OrderPaymentHistory
-- [ ] `orders` (legacy (no migration)): Ecommerce/Order/Order
+- [x] `order_confirmation_items`: Pos/OrderConfirmation/OrderConfirmationItem → `order_items` (a confirmation and its order share their lines)
+- [x] `order_confirmation_options`: Pos/OrderConfirmation/OrderConfirmationOption
+- [x] `order_confirmations`: Pos/OrderConfirmation/OrderConfirmation
+- [x] `order_lists`: Ecommerce/Order/OrderList → `order_items`
+- [x] `order_payment_histories` (storefront (tekzo-api)): Ecommerce/Order/OrderPaymentHistory → `order_payments`
+- [x] `orders` (legacy (no migration)): Ecommerce/Order/Order
 
 ### Permissions (19)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `approved_order_status` → `orders:approve`
-- [ ] `create_order_confirmation_options` → `order_confirmations:write`
-- [ ] `create_order_confirmations` → `order_confirmations:write`
-- [ ] `create_order_items` → `orders:write`
-- [ ] `delete_order_confirmation_options` → `order_confirmations:delete`
-- [ ] `delete_order_confirmations` → `order_confirmations:delete`
-- [ ] `delete_order_items` → `orders:delete`
-- [ ] `received_order_amount` → `orders:receive`
-- [ ] `status_orders_check_sslcommerz` → `orders:write`
-- [ ] `update_order_confirmation_deliveries` → `order_confirmations:write`
-- [ ] `update_order_confirmation_options` → `order_confirmations:write`
-- [ ] `update_order_confirmations` → `order_confirmations:write`
-- [ ] `update_order_gift_item_variant` → `orders:write`
-- [ ] `update_order_item_variant` → `orders:write`
-- [ ] `update_order_status` → `orders:write`
-- [ ] `view_order_confirmation_options` → `order_confirmations:read`
-- [ ] `view_order_confirmations` → `order_confirmations:read`
-- [ ] `view_order_details` → `orders:read`
-- [ ] `view_orders` → `orders:read`
+- [x] `approved_order_status` → `orders:approve`
+- [x] `create_order_confirmation_options` → `order_confirmations:write`
+- [x] `create_order_confirmations` → `order_confirmations:write`
+- [x] `create_order_items` → `orders:write`
+- [x] `delete_order_confirmation_options` → `order_confirmations:delete`
+- [x] `delete_order_confirmations` → `order_confirmations:delete`
+- [x] `delete_order_items` → `orders:write`
+- [x] `received_order_amount` → `orders:receive`
+- [x] `status_orders_check_sslcommerz` → `orders:write`
+- [x] `update_order_confirmation_deliveries` → `order_confirmations:write`
+- [x] `update_order_confirmation_options` → `order_confirmations:write`
+- [x] `update_order_confirmations` → `order_confirmations:write`
+- [x] `update_order_gift_item_variant` → `orders:write`
+- [x] `update_order_item_variant` → `orders:write`
+- [x] `update_order_status` → `orders:status`
+- [x] `view_order_confirmation_options` → `order_confirmations:read`
+- [x] `view_order_confirmations` → `order_confirmations:read`
+- [x] `view_order_details` → `orders:read`
+- [x] `view_orders` → `orders:read`
 
 </details>

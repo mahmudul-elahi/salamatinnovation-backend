@@ -69,6 +69,9 @@ model Contact {
   sales           Sale[]
   saleReturns     SaleReturn[]
 
+  orders           Order[]
+  customerAccounts CustomerAccount[]
+
   @@index([name])
   @@index([isCustomer, deletedAt])
   @@index([isSupplier, deletedAt])
@@ -131,6 +134,11 @@ model ContactAddress {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
+  /// The storefront account that saved it; null: staff did.
+  accountId String?
+  account   CustomerAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
   @@index([contactId])
+  @@index([accountId])
   @@map("contact_addresses")
 }

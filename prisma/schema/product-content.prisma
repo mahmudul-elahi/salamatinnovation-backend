@@ -119,6 +119,9 @@ model CarePlan {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
+  orderItems OrderItem[]
+  cartItems  CartItem[]
+
   @@map("care_plans")
 }
 

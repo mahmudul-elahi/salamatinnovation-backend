@@ -693,3 +693,50 @@ enum PayslipItemType {
   EARNING
   DEDUCTION
 }
+
+/// Where an online order stands (Laravel StatusEnum for orders).
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  HOLD
+  /// Its sales are made and its goods left stock.
+  APPROVED
+  PROCESSING
+  ON_THE_WAY
+  COMPLETE
+  /// Laravel "Rejected".
+  CANCELLED
+  RETURNED
+}
+
+enum OrderSource {
+  STOREFRONT
+  /// Taken by phone or social media (order confirmations).
+  CONFIRMATION
+}
+
+enum OrderPaymentMethod {
+  COD
+  SSLCOMMERZ
+  BKASH
+}
+
+enum OrderPaymentState {
+  INITIATED
+  SUCCESSFUL
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum OrderConfirmationOptionType {
+  ADVANCE_MEDIA
+  DELIVERY_STATUS
+  DELIVERY_BY
+}
+
+enum SocialProvider {
+  GOOGLE
+  FACEBOOK
+  APPLE
+}

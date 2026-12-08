@@ -65,6 +65,13 @@ export const AuditEntity = {
   PurchaseReturn: 'PurchaseReturn',
   Sale: 'Sale',
   SaleReturn: 'SaleReturn',
+  /** An online or phone order; label = its number, "ORD-20261209-000012". */
+  Order: 'Order',
+  /** Label = the order's number. */
+  OrderConfirmation: 'OrderConfirmation',
+  OrderConfirmationOption: 'OrderConfirmationOption',
+  /** A storefront customer's sign-in account; label = name and email or phone. */
+  CustomerAccount: 'CustomerAccount',
   WarrantyPolicy: 'WarrantyPolicy',
   WarrantyRequest: 'WarrantyRequest',
   WarrantyClaim: 'WarrantyClaim',

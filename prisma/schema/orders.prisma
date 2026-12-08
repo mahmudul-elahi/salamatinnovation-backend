@@ -1,0 +1,325 @@
+// Online orders (step 25): storefront checkouts and orders taken by phone or
+// social media, the money received for them, and the storefront's customers
+// with their carts and wishlists.
+
+/// An order before (and after) it becomes one or more sales (ORD-).
+model Order {
+  id             String               @id @default(uuid())
+  number         String               @unique @db.VarChar(30)
+  numberValue    Int
+  source         OrderSource
+  status         OrderStatus          @default(PENDING)
+  customerId     String
+  customer       Contact              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  /// The storefront account that may see it; a contact can be matched by an
+  /// unconfirmed phone number, so it decides nothing about access.
+  accountId      String?
+  account        CustomerAccount?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  /// Given at a guest checkout; its owner can claim the order later.
+  email          String?              @db.VarChar(100)
+  paymentMethod  OrderPaymentMethod
+  /// The customer chose to pay only this deposit online; 0: the full total.
+  bookingTotal   Decimal              @default(0) @db.Decimal(15, 4)
+  /// Lines after their discounts, without care plans.
+  goodsTotal     Decimal              @db.Decimal(15, 4)
+  careTotal      Decimal              @default(0) @db.Decimal(15, 4)
+  couponCode     String?              @db.VarChar(50)
+  couponDiscount Decimal              @default(0) @db.Decimal(15, 4)
+  shippingCharge Decimal              @default(0) @db.Decimal(15, 4)
+  grandTotal     Decimal              @db.Decimal(15, 4)
+  /// Received and not refunded, before it became a sale. The sales' own
+  /// payments count after that.
+  paidAmount     Decimal              @default(0) @db.Decimal(15, 4)
+  recipientName  String               @db.VarChar(191)
+  recipientPhone String               @db.VarChar(30)
+  /// A copy: later changes to a saved address don't change it.
+  street         String               @db.VarChar(1000)
+  districtId     Int?
+  district       District?            @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  areaId         Int?
+  area           Area?                @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  customerNote   String?              @db.VarChar(2000)
+  note           String?              @db.VarChar(2000)
+  /// The branch its goods are set aside in.
+  branchId       String?
+  branch         Branch?              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  items          OrderItem[]
+  payments       OrderPayment[]
+  history        OrderStatusHistory[]
+  reservations   StockReservation[]
+  confirmation   OrderConfirmation?
+  sales          Sale[]
+  createdById    String?
+  createdBy      User?                @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt      DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([accountId, createdAt])
+  @@index([email])
+  @@map("orders")
+}
+
+model OrderItem {
+  id            String          @id @default(uuid())
+  orderId       String
+  order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId     String
+  variant       ProductVariant  @relation("OrderItemVariant", fields: [variantId], references: [id], onDelete: Restrict)
+  quantity      Int
+  /// The regular price (MRP) when it was ordered.
+  unitPrice     Decimal         @db.Decimal(15, 4)
+  /// Off each unit, in money.
+  unitDiscount  Decimal         @default(0) @db.Decimal(15, 4)
+  /// Quantity x (price - discount), without the care plan.
+  lineTotal     Decimal         @db.Decimal(15, 4)
+  carePlanId    String?
+  carePlan      CarePlan?       @relation(fields: [carePlanId], references: [id], onDelete: SetNull)
+  carePlanName  String?         @db.VarChar(255)
+  carePercent   Decimal         @default(0) @db.Decimal(7, 4)
+  careCharge    Decimal         @default(0) @db.Decimal(15, 4)
+  /// Loyalty points of the line (step 26).
+  purchasePoint Int             @default(0)
+  /// Free with each unit.
+  giftVariantId String?
+  giftVariant   ProductVariant? @relation("OrderItemGift", fields: [giftVariantId], references: [id], onDelete: Restrict)
+  sortOrder     Int             @default(0)
+
+  @@index([orderId, sortOrder])
+  @@index([variantId])
+  @@index([giftVariantId])
+  @@map("order_items")
+}
+
+/// Money for an order: an online attempt, or an amount staff received. It is
+/// booked in the accounts when the order becomes a sale.
+model OrderPayment {
+  id              String             @id @default(uuid())
+  orderId         String
+  order           Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// COD: received by staff.
+  gateway         OrderPaymentMethod
+  status          OrderPaymentState
+  amount          Decimal            @db.Decimal(15, 4)
+  /// Ours, sent to the gateway.
+  tranId          String             @unique @db.VarChar(60)
+  /// The gateway's id of the attempt (bKash paymentID).
+  gatewayRef      String?            @unique @db.VarChar(100)
+  /// The gateway's id of the money (bKash trxID, bank transaction).
+  transactionId   String?            @db.VarChar(100)
+  /// The gateway's last answer.
+  raw             Json?
+  paymentMethodId String?
+  paymentMethod   PaymentMethod?     @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  /// When its money was booked on a sale.
+  bookedAt        DateTime?
+  note            String?            @db.VarChar(1000)
+  createdById     String?
+  createdBy       User?              @relation("OrderPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([orderId, createdAt])
+  @@index([paymentMethodId])
+  @@map("order_payments")
+}
+
+model OrderStatusHistory {
+  id      String       @id @default(uuid())
+  orderId String
+  order   Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  from    OrderStatus?
+  to      OrderStatus
+  note    String?      @db.VarChar(1000)
+  /// Null: the customer, or the system.
+  byId    String?
+  by      User?        @relation("OrderStatusBy", fields: [byId], references: [id], onDelete: SetNull)
+  at      DateTime     @default(now())
+
+  @@index([orderId, at])
+  @@map("order_status_history")
+}
+
+/// Units of a branch set aside for an order: the counter can't sell them and
+/// they can't be transferred.
+model StockReservation {
+  orderId   String
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  branchId  String
+  branch    Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  quantity  Int
+  createdAt DateTime       @default(now())
+
+  @@id([orderId, variantId])
+  @@index([branchId, variantId])
+  @@index([variantId])
+  @@map("stock_reservations")
+}
+
+/// A message from another system, saved before it is handled, once each.
+model WebhookEvent {
+  id          String    @id @default(uuid())
+  provider    String    @db.VarChar(30)
+  externalId  String    @db.VarChar(191)
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+
+  @@unique([provider, externalId])
+  @@index([processedAt, receivedAt])
+  @@map("webhook_events")
+}
+
+/// An order taken by phone or social media; saving one raises an order.
+model OrderConfirmation {
+  id               String                   @id @default(uuid())
+  orderId          String                   @unique
+  order            Order                    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  date             DateTime                 @db.Date
+  /// When the customer said yes on the phone.
+  confirmationDate DateTime?                @db.Date
+  /// "WhatsApp", "Facebook", "Phone"…
+  sourceMedia      String?                  @db.VarChar(50)
+  isOnline         Boolean                  @default(true)
+  orderPersonId    String?
+  orderPerson      User?                    @relation("OrderConfirmationPerson", fields: [orderPersonId], references: [id], onDelete: SetNull)
+  advanceMediaId   String?
+  advanceMedia     OrderConfirmationOption? @relation("AdvanceMedia", fields: [advanceMediaId], references: [id], onDelete: Restrict)
+  advanceAmount    Decimal                  @default(0) @db.Decimal(15, 4)
+  /// What the courier collects; may include courier fees, so it is typed.
+  cod              Decimal                  @default(0) @db.Decimal(15, 4)
+  note             String?                  @db.VarChar(2000)
+  deliveryStatusId String?
+  deliveryStatus   OrderConfirmationOption? @relation("DeliveryStatus", fields: [deliveryStatusId], references: [id], onDelete: Restrict)
+  deliveryById     String?
+  deliveryBy       OrderConfirmationOption? @relation("DeliveryBy", fields: [deliveryById], references: [id], onDelete: Restrict)
+  invoiceNo        String?                  @db.VarChar(191)
+  trackUrl         String?                  @db.VarChar(500)
+  deliveryNote     String?                  @db.VarChar(2000)
+  createdById      String?
+  createdBy        User?                    @relation("OrderConfirmationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt        DateTime?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+
+  @@index([date])
+  @@index([orderPersonId])
+  @@map("order_confirmations")
+}
+
+/// A choice on the order confirmation form.
+model OrderConfirmationOption {
+  id              String                      @id @default(uuid())
+  type            OrderConfirmationOptionType
+  name            String                      @db.VarChar(191)
+  color           String?                     @db.VarChar(20)
+  sortOrder       Int                         @default(0)
+  isActive        Boolean                     @default(true)
+  advanceOf       OrderConfirmation[]         @relation("AdvanceMedia")
+  statusOf        OrderConfirmation[]         @relation("DeliveryStatus")
+  deliveredWithOf OrderConfirmation[]         @relation("DeliveryBy")
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+
+  @@unique([type, name])
+  @@map("order_confirmation_options")
+}
+
+/// Someone who signs in on the storefront. It sees only what it did itself.
+model CustomerAccount {
+  id              String                  @id @default(uuid())
+  name            String                  @db.VarChar(150)
+  /// Lower case.
+  email           String?                 @unique @db.VarChar(100)
+  emailVerifiedAt DateTime?
+  /// E.164, as typed: not confirmed until phone codes exist (step 28).
+  phone           String?                 @unique @db.VarChar(20)
+  secondaryPhone  String?                 @db.VarChar(20)
+  gender          Gender?
+  dateOfBirth     DateTime?               @db.Date
+  /// Null: signs in with Google, Facebook or Apple only.
+  passwordHash    String?
+  isActive        Boolean                 @default(true)
+  /// The contact staff see, matched by phone.
+  contactId       String?
+  contact         Contact?                @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  lastLoginAt     DateTime?
+  sessions        CustomerSession[]
+  socialAccounts  CustomerSocialAccount[]
+  addresses       ContactAddress[]
+  cart            CartItem[]
+  wishlist        WishlistItem[]
+  orders          Order[]
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  @@index([contactId])
+  @@map("customer_accounts")
+}
+
+model CustomerSession {
+  id        String          @id @default(uuid())
+  accountId String
+  account   CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the token.
+  tokenHash String          @unique @db.VarChar(64)
+  expiresAt DateTime
+  createdAt DateTime        @default(now())
+
+  @@index([accountId])
+  @@index([expiresAt])
+  @@map("customer_sessions")
+}
+
+model CustomerSocialAccount {
+  accountId  String
+  account    CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  provider   SocialProvider
+  /// The person's id at the provider.
+  providerId String          @db.VarChar(191)
+  email      String?         @db.VarChar(191)
+  createdAt  DateTime        @default(now())
+
+  @@id([accountId, provider])
+  @@unique([provider, providerId])
+  @@map("customer_social_accounts")
+}
+
+/// Prices are worked out when the cart is read, so they are never old.
+model CartItem {
+  id            String          @id @default(uuid())
+  accountId     String
+  account       CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  variantId     String
+  variant       ProductVariant  @relation("CartItemVariant", fields: [variantId], references: [id], onDelete: Cascade)
+  quantity      Int
+  carePlanId    String?
+  carePlan      CarePlan?       @relation(fields: [carePlanId], references: [id], onDelete: SetNull)
+  giftVariantId String?
+  giftVariant   ProductVariant? @relation("CartItemGift", fields: [giftVariantId], references: [id], onDelete: SetNull)
+  /// Ticked: part of the next checkout.
+  isSelected    Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([accountId, variantId])
+  @@index([variantId])
+  @@map("cart_items")
+}
+
+model WishlistItem {
+  accountId String
+  account   CustomerAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@id([accountId, variantId])
+  @@index([variantId])
+  @@map("wishlist_items")
+}

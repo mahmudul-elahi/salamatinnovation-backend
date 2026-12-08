@@ -83,8 +83,9 @@ export class WarrantyRequestsService {
     return this.toDto(await this.load(id));
   }
 
+  /** `user` null: sent from the storefront. */
   async create(
-    user: AuthenticatedUser,
+    user: AuthenticatedUser | null,
     dto: CreateWarrantyRequestDto,
   ): Promise<WarrantyRequestDto> {
     const row = await this.prisma.$transaction(async (tx) => {
@@ -102,7 +103,7 @@ export class WarrantyRequestsService {
           adminNote: dto.adminNote,
           number,
           numberValue: value,
-          createdById: user.id,
+          createdById: user?.id,
         },
         include,
       });

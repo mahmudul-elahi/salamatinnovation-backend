@@ -38,6 +38,13 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 ### From step 19 (returns, warranty)
 - `claims` become `warranty_requests` (`approved` is `RESOLVED`; put `others` in the message). `product_verifies`: drop upazila and union. `warranty_claims`: link each to its `SaleItem`, at most one per item.
 
+### From step 25 (online orders)
+- Orders without their own address take the saved shipping address they point to. Orders past approval link to their sales.
+- Customer passwords: check that Laravel's bcrypt hashes work for sign-in. Everyone signs in again; sessions are not moved.
+- Fill in the `orders` settings with live gateway and sign-in keys, and choose the payment method each gateway books to. Change the IPN address at SSLCommerz to `/api/webhooks/sslcommerz`.
+- `tekzo_website` must call this API before `tekzo-api` is switched off; every box in [coverage/storefront-api.md](coverage/storefront-api.md) must be ticked first.
+- Compare the demo delivery charges (70 and 120) with the live ones.
+
 ### From step 24 (payroll)
 - Copy the default payrun type and payrun settings to the `hr` settings. Overtime is on in Laravel's default type and off here. Laravel saves excluded employee statuses but ignores them; here they count.
 - Compare one real month with Laravel's payslips; known differences are in step 24, Decisions.

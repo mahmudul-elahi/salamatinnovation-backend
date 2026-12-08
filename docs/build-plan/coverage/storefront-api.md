@@ -1,0 +1,154 @@
+# Storefront API (tekzo-api) parity
+
+With storefront option A ([step 25](../25-online-orders-payments.md)) this backend replaces `tekzo/tekzo-api`. These are its 134 API routes, read from its `routes/` folder on 2026-12-08, each under the step that builds it. Tick a box when NestJS covers it, or write "replaced" or "dropped" with the reason. `tekzo-api` can be switched off when every box is ticked and `tekzo_website` calls this API.
+
+The paths and answers are new, not copies: `tekzo_website` has to be changed to use them.
+
+## Step 25: accounts, cart, orders, payments (60)
+
+- [x] `POST /api/v1/auth/login` → POST /api/storefront/auth/login
+- [x] `POST /api/v1/auth/social/{provider}` → POST /api/storefront/auth/social/:provider
+- [x] `POST /api/v1/auth/register` → POST /api/storefront/auth/register
+- [x] `POST /api/v1/auth/forgot-password` → POST /api/storefront/auth/forgot-password
+- [x] `POST /api/v1/auth/verify-otp` → replaced: reset-password takes the code and the new password together
+- [x] `POST /api/v1/auth/confirm-password` → POST /api/storefront/auth/reset-password
+- [x] `GET /api/v1/customer/dashboard` → GET /api/storefront/me/dashboard (devices: step 27)
+- [x] `GET /api/v1/customer/profile` → GET /api/storefront/me
+- [x] `POST /api/v1/customer/profile` → PATCH /api/storefront/me (picture: step 27)
+- [x] `GET /api/v1/customer/social-accounts` → GET /api/storefront/me/social-accounts
+- [x] `POST /api/v1/customer/social-accounts/{provider}` → POST /api/storefront/me/social-accounts/:provider
+- [x] `DELETE /api/v1/customer/social-accounts/{provider}` → DELETE /api/storefront/me/social-accounts/:provider
+- [x] `POST /api/v1/customer/change-password` → POST /api/storefront/me/password
+- [x] `POST /api/v1/customer/logout` → POST /api/storefront/me/logout
+- [x] `POST /api/v1/customer/email-verify-request` → POST /api/storefront/me/email
+- [x] `POST /api/v1/customer/email-verify` → POST /api/storefront/me/email/confirm
+- [x] `GET /api/v1/customer/shipping-address` → GET /api/storefront/me/addresses
+- [x] `GET /api/v1/customer/addresses` → GET /api/storefront/me/addresses
+- [x] `POST /api/v1/customer/addresses` → POST /api/storefront/me/addresses
+- [x] `GET /api/v1/customer/addresses/{address}` → GET /api/storefront/me/addresses (in the list)
+- [x] `PUT /api/v1/customer/addresses/{address}` → PATCH /api/storefront/me/addresses/:id
+- [x] `DELETE /api/v1/customer/addresses/{address}` → DELETE /api/storefront/me/addresses/:id
+- [x] `PATCH /api/v1/customer/default-address/{address}` → PATCH /api/storefront/me/addresses/:id (isDefault)
+- [x] `GET /api/v1/customer/default-address` → GET /api/storefront/me/addresses (isDefault)
+- [x] `GET /api/v1/customer/orders` → GET /api/storefront/me/orders
+- [x] `GET /api/v1/customer/orders/{id}/detail` → GET /api/storefront/me/orders/:id
+- [x] `GET /api/v1/customer/orders/{id}/payment-history` → GET /api/storefront/me/orders/:id (payments)
+- [x] `GET /api/v1/customer/orders/{id}/tracking` → GET /api/storefront/me/orders/:id (history; courier tracking: step 28)
+- [x] `GET /api/v1/customer/recent-orders` → GET /api/storefront/me/orders
+- [x] `GET /api/v1/customer/statistics` → GET /api/storefront/me/dashboard
+- [x] `GET /api/v1/customer/carts` → GET /api/storefront/me/cart
+- [x] `POST /api/v1/customer/carts` → POST /api/storefront/me/cart
+- [x] `PUT /api/v1/customer/carts/{cart}` → PATCH /api/storefront/me/cart/:id
+- [x] `DELETE /api/v1/customer/carts/{id}` → DELETE /api/storefront/me/cart/:id
+- [x] `PATCH /api/v1/customer/carts/item/select-toggle` → PATCH /api/storefront/me/cart (isSelected)
+- [x] `GET /api/v1/customer/wishlists` → GET /api/storefront/me/wishlist
+- [x] `POST /api/v1/customer/wishlists` → PUT /api/storefront/me/wishlist/:variantId
+- [x] `PUT /api/v1/customer/wishlists/{wishlist}` → dropped: a wish has no quantity
+- [x] `DELETE /api/v1/customer/wishlists/{id}` → DELETE /api/storefront/me/wishlist/:variantId
+- [x] `PATCH /api/v1/customer/wishlists/item/select-toggle` → dropped: no ticks on a wishlist
+- [x] `POST /api/v1/customer/checkouts` → POST /api/storefront/me/orders
+- [x] `POST /api/v1/customer/orders/{orderId}/repay` → POST /api/storefront/me/orders/:id/pay
+- [x] `POST /api/v1/customer/gust-buy-now` → POST /api/storefront/orders
+- [x] `POST /api/v1/customer/gust-repay` → POST /api/storefront/orders/:number/pay
+- [x] `POST /api/v1/customer/success` → POST /api/storefront/payments/sslcommerz/:result
+- [x] `POST /api/v1/customer/cancel` → POST /api/storefront/payments/sslcommerz/:result
+- [x] `POST /api/v1/customer/fail` → POST /api/storefront/payments/sslcommerz/:result
+- [x] `GET /api/v1/customer/bkash-callback` → GET /api/storefront/payments/bkash/callback
+- [x] `GET /api/v1/customer/invoice-download` → GET /api/storefront/orders/:number/invoice?token=
+- [x] `GET /api/v1/customer/recent-order` → GET /api/storefront/orders/:number?token=
+- [x] `POST /api/v1/customer/warranty-claims` → POST /api/storefront/warranty-requests
+- [x] `GET /api/v1/order-statuses` → replaced: every order carries `status` and `statusLabel`
+- [x] `GET /api/v1/policies` → GET /api/public/storefronts/:slug/policies (step 07)
+- [x] `GET /api/v1/policies/{type}` → GET /api/public/storefronts/:slug/policies/:key (step 07)
+- [x] `GET /api/v1/settings` → GET /api/public/settings?storefront= (step 07)
+- [x] `POST /api/v1/order-tracking` → GET /api/storefront/order-tracking/:number
+- [x] `POST /api/v1/product-verify` → POST /api/storefront/product-verifications/search
+- [x] `GET /api/v1/districts` → GET /api/storefront/districts
+- [x] `GET /api/v1/areas/{id}` → GET /api/storefront/districts/:id/areas
+- [x] `POST /api/webhook/sslcommerz/ipn` → POST /api/webhooks/sslcommerz
+
+## Step 26: coupons, offers, loyalty, EMI, pre-owned, sell-device requests (25)
+
+- [ ] `POST /api/v1/customer/apply-coupon`
+- [ ] `DELETE /api/v1/customer/remove-coupon`
+- [ ] `POST /api/v1/customer/sell-device-requests/upload-image`
+- [ ] `GET /api/v1/customer/sell-device-requests`
+- [ ] `POST /api/v1/customer/sell-device-requests`
+- [ ] `GET /api/v1/customer/sell-device-requests/{sell-device-request}`
+- [ ] `PUT /api/v1/customer/sell-device-requests/{sell-device-request}`
+- [ ] `DELETE /api/v1/customer/sell-device-requests/{sell-device-request}`
+- [ ] `POST /api/v1/customer/gust-check-coupon`
+- [ ] `GET /api/v1/flash-sale-products`
+- [ ] `GET /api/v1/flash-sales`
+- [ ] `GET /api/v1/home-pre-owned-products`
+- [ ] `GET /api/v1/pre-owned-related/{slug}/products`
+- [ ] `GET /api/v1/offers`
+- [ ] `GET /api/v1/offer/{slug}/products`
+- [ ] `GET /api/v1/pre-owneds`
+- [ ] `GET /api/v1/pre-owneds/grouped`
+- [ ] `GET /api/v1/pre-owneds/brands`
+- [ ] `GET /api/v1/pre-owneds/{slug}/products`
+- [ ] `GET /api/v1/refurbisheds`
+- [ ] `GET /api/v1/refurbished-brands`
+- [ ] `GET /api/v1/conditions`
+- [ ] `GET /api/v1/storages`
+- [ ] `GET /api/v1/emi-list`
+- [ ] `GET /api/v1/elite`
+
+## Step 27: home, catalog, search, blog, reviews, careers, content (44)
+
+- [ ] `GET /api/v1/customer/delivered-products`
+- [ ] `GET /api/v1/customer/delivered-products/{orderListId}`
+- [ ] `GET /api/v1/customer/reviews`
+- [ ] `POST /api/v1/customer/reviews`
+- [ ] `GET /api/v1/customer/orders/{order}/product`
+- [ ] `GET /api/v1/search-products`
+- [ ] `GET /api/v1/search`
+- [ ] `GET /api/v1/home-categories`
+- [ ] `GET /api/v1/categories`
+- [ ] `GET /api/v1/category-tree`
+- [ ] `GET /api/v1/brands`
+- [ ] `GET /api/v1/all-brands`
+- [ ] `GET /api/v1/category-products`
+- [ ] `GET /api/v1/sliders`
+- [ ] `GET /api/v1/featured-products`
+- [ ] `GET /api/v1/home-new-arrival-products`
+- [ ] `GET /api/v1/new-arrival-products`
+- [ ] `GET /api/v1/news`
+- [ ] `GET /api/v1/blogs`
+- [ ] `GET /api/v1/blogs/{slug}`
+- [ ] `GET /api/v1/featured-blogs`
+- [ ] `GET /api/v1/recent-blogs`
+- [ ] `GET /api/v1/popular-blogs`
+- [ ] `GET /api/v1/trending-blogs`
+- [ ] `GET /api/v1/blog-tags/{slug}`
+- [ ] `GET /api/v1/reels-videos`
+- [ ] `GET /api/v1/shops`
+- [ ] `GET /api/v1/products`
+- [ ] `GET /api/v1/product/{slug}`
+- [ ] `GET /api/v1/product/{slug}/reviews`
+- [ ] `GET /api/v1/related/{slug}/products`
+- [ ] `GET /api/v1/category/{slug}`
+- [ ] `GET /api/v1/category/{slug}/products`
+- [ ] `GET /api/v1/brand/{slug}/products`
+- [ ] `POST /api/v1/contacts`
+- [ ] `GET /api/v1/careers`
+- [ ] `GET /api/v1/careers/{slug}`
+- [ ] `GET /api/v1/faqs`
+- [ ] `GET /api/v1/outlets`
+- [ ] `GET /api/v1/outlets/{slug}/detail`
+- [ ] `GET /api/v1/our-teams`
+- [ ] `POST /api/v1/job-apply/{slug}`
+- [ ] `GET /api/v1/popup-dialogs`
+- [ ] `DELETE /api/v1/response-cache`
+
+## Step 28: SMS codes (4)
+
+- [ ] `POST /api/v1/customer/phone-verify-request`
+- [ ] `POST /api/v1/customer/phone-verify`
+- [ ] `POST /api/v1/customer/gust-phone-verify-request`
+- [ ] `POST /api/v1/customer/gust-phone-verify`
+
+## Step 32: SEO (1)
+
+- [ ] `GET /api/v1/seos/{pageSlug}`

@@ -209,14 +209,14 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [x] `GET /api/admin/landlord/online-contacts` (OnlineContactController@index) → GET /api/contacts?online=true
 - [x] `POST /api/admin/landlord/online-contacts` (OnlineContactController@store) → POST /api/contacts (origin ORDER_CONFIRMATION_ONLINE)
 - [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/addresses` (OnlineContactController@addresses) → GET /api/contacts/:id/addresses
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/cart` (OnlineContactController@cart) (steps 25–26, with the storefront data)
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/elite-histories` (OnlineContactController@eliteHistories) (steps 25–26, with the storefront data)
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/orders` (OnlineContactController@orders) (steps 25–26, with the storefront data)
+- [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/cart` (OnlineContactController@cart) → GET /api/contacts/:id/cart
+- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/elite-histories` (OnlineContactController@eliteHistories) (step 26)
+- [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/orders` (OnlineContactController@orders) → GET /api/contacts/:id/orders
 - [x] `POST /api/admin/landlord/online-contacts/{onlineContact}/price-document` (OnlineContactController@priceDocument) → POST /api/contacts/:id/documents
 - [x] `POST /api/admin/landlord/online-contacts/{onlineContact}/price-document-chunk` (OnlineContactController@priceDocumentChunk) → dropped: one upload takes up to 20 MB
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/reviews` (OnlineContactController@reviews) (steps 25–26, with the storefront data)
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/sell-device-requests` (OnlineContactController@sellDeviceRequests) (steps 25–26, with the storefront data)
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/wishlist` (OnlineContactController@wishlist) (steps 25–26, with the storefront data)
+- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/reviews` (OnlineContactController@reviews) (step 27)
+- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/sell-device-requests` (OnlineContactController@sellDeviceRequests) (step 26)
+- [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/wishlist` (OnlineContactController@wishlist) → GET /api/contacts/:id/wishlist
 - [x] `DELETE /api/admin/landlord/online-contacts/{online_contact}` (OnlineContactController@destroy) → DELETE /api/contacts/:id
 - [x] `GET /api/admin/landlord/online-contacts/{online_contact}` (OnlineContactController@show) → GET /api/contacts/:id
 - [x] `PUT|PATCH /api/admin/landlord/online-contacts/{online_contact}` (OnlineContactController@update) → PATCH /api/contacts/:id
@@ -261,8 +261,8 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 ### Tables (15)
 
 - [x] `areas`: Pos/Address/Area → areas (seeded, Laravel ids)
-- [ ] `cart_items` (storefront (tekzo-api)) (step 25)
-- [ ] `carts` (storefront (tekzo-api)) (step 25)
+- [x] `cart_items` (storefront (tekzo-api)) (step 25)
+- [x] `carts` (storefront (tekzo-api)) (step 25)
 - [x] `contacts`: Pos/Contact/Contact → contacts (step 30 copies and merges by phone)
 - [x] `countries`: Pos/Country/Country → countries (seeded, Laravel ids)
 - [x] `customer_addresses` (legacy (no migration)): Pos/Address/CustomerAddress → contact_addresses
@@ -273,8 +273,8 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [x] `party_mappings`: Pos/PartyMapping/PartyMapping → replaced by roles on one contact
 - [x] `supplier_tenant` → contact_branches
 - [x] `suppliers`: Pos/Supplier/Supplier → merged into contacts by phone in step 30
-- [ ] `wishlist_items` (storefront (tekzo-api)) (step 25)
-- [ ] `wishlists` (storefront (tekzo-api)) (step 25)
+- [x] `wishlist_items` (storefront (tekzo-api)) (step 25)
+- [x] `wishlists` (storefront (tekzo-api)) (step 25)
 
 ### Permissions (48)
 

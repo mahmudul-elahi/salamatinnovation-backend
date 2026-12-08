@@ -275,8 +275,8 @@ export class SaleDrafts {
         unitPrice,
         discountType,
         discountValue,
-        carePlanId: care?.id ?? null,
-        carePlanName: care?.name ?? null,
+        carePlanId: item.agreedCare?.id ?? care?.id ?? null,
+        carePlanName: item.agreedCare?.name ?? care?.name ?? null,
         warrantyUntil:
           plain && product.warrantyDays
             ? new Date(date.getTime() + product.warrantyDays * DAY_MS)
@@ -289,6 +289,9 @@ export class SaleDrafts {
           discountType,
           discountValue,
           carePercent: care ? new Decimal(care.percent.toString()) : null,
+        }),
+        ...(item.agreedCare && {
+          careCharge: new Decimal(item.agreedCare.charge),
         }),
       };
     });

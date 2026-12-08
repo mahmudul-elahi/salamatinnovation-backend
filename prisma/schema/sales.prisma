@@ -51,9 +51,14 @@ model Sale {
   updatedAt         DateTime               @updatedAt
   returnSettlements SaleReturnSettlement[]
 
+  /// The online order it fulfils; one order can make a sale per branch.
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
   @@index([branchId, date])
   @@index([customerId, branchId, paymentStatus])
   @@index([sellerId, date])
+  @@index([orderId])
   @@map("sales")
 }
 

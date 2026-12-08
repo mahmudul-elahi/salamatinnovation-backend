@@ -204,6 +204,13 @@ model ProductVariant {
   updatedAt           DateTime                @updatedAt
   saleReturnItems     SaleReturnItem[]
 
+  orderItems        OrderItem[]        @relation("OrderItemVariant")
+  orderGifts        OrderItem[]        @relation("OrderItemGift")
+  stockReservations StockReservation[]
+  cartItems         CartItem[]         @relation("CartItemVariant")
+  cartGifts         CartItem[]         @relation("CartItemGift")
+  wishlistItems     WishlistItem[]
+
   @@unique([productId, signature])
   @@index([productId, sortOrder])
   @@map("product_variants")

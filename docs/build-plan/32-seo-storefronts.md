@@ -69,6 +69,9 @@ Rules: templates must contain `%s`; `canonicalDomain` is an https URL without a 
 - `sitemap.xml` is generated from active, storefront-visible products, categories and brands (with their last change date), cached, and rebuilt when the catalogue changes; split into several files past 50,000 URLs.
 - Every change asks the storefront to refresh its cached pages (step 27's revalidation outbox).
 
+### From step 25 (online orders)
+- `GET seos/{pageSlug}` of the old storefront API: see [coverage/storefront-api.md](coverage/storefront-api.md).
+
 ## Tests
 - E2e: the sitemap lists only active storefront records with the right path and `lastmod`; a hidden product disappears from it; robots.txt is served as text; an overlapping price range is refused; meta for the same slug on the two storefronts does not clash.
 

@@ -38,6 +38,10 @@ import { EMAIL_SETTINGS } from './definitions/email.settings.js';
 import { HR_SETTINGS } from './definitions/hr.settings.js';
 import { INVENTORY_SETTINGS } from './definitions/inventory.settings.js';
 import { NOTIFICATION_SETTINGS } from './definitions/notifications.settings.js';
+import {
+  DELIVERY_SETTINGS,
+  ORDERS_SETTINGS,
+} from './definitions/orders.settings.js';
 import { SECURITY_SETTINGS } from './definitions/security.settings.js';
 import {
   SecuritySettingsDto,
@@ -273,6 +277,54 @@ export class SettingsController {
   @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
   updateInventory(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
     return this.admin.update(INVENTORY_SETTINGS, objectBody(body), actor.id);
+  }
+
+  // Online orders: payment gateways and customer sign-in
+
+  @Get('orders')
+  @RequirePermissions('settings:read')
+  @ApiOperation({
+    summary: 'Online orders: payment gateways and customer sign-in',
+  })
+  @ApiOkResponse({ schema: settingsApiSchema(ORDERS_SETTINGS, 'view') })
+  getOrders() {
+    return this.admin.view(ORDERS_SETTINGS);
+  }
+
+  @Patch('orders')
+  @RequirePermissions('settings:write')
+  @ApiOperation({
+    summary: 'Change the online order settings',
+    description: PATCH_NOTE,
+  })
+  @ApiBody({ schema: settingsApiSchema(ORDERS_SETTINGS, 'patch') })
+  @ApiOkResponse({ schema: settingsApiSchema(ORDERS_SETTINGS, 'view') })
+  @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
+  updateOrders(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
+    return this.admin.update(ORDERS_SETTINGS, objectBody(body), actor.id);
+  }
+
+  // Delivery charges inside and outside Dhaka
+
+  @Get('delivery')
+  @RequirePermissions('settings:read')
+  @ApiOperation({ summary: 'Delivery charges inside and outside Dhaka' })
+  @ApiOkResponse({ schema: settingsApiSchema(DELIVERY_SETTINGS, 'view') })
+  getDelivery() {
+    return this.admin.view(DELIVERY_SETTINGS);
+  }
+
+  @Patch('delivery')
+  @RequirePermissions('settings:write')
+  @ApiOperation({
+    summary: 'Change the delivery charges',
+    description: PATCH_NOTE,
+  })
+  @ApiBody({ schema: settingsApiSchema(DELIVERY_SETTINGS, 'patch') })
+  @ApiOkResponse({ schema: settingsApiSchema(DELIVERY_SETTINGS, 'view') })
+  @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
+  updateDelivery(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
+    return this.admin.update(DELIVERY_SETTINGS, objectBody(body), actor.id);
   }
 
   // Notifications

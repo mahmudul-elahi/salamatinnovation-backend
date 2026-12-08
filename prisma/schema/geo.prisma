@@ -23,6 +23,8 @@ model District {
   partners             Partner[]
   productVerifications ProductVerification[]
 
+  orders Order[]
+
   @@map("districts")
 }
 
@@ -38,6 +40,10 @@ model Area {
   addresses            ContactAddress[]
   partners             Partner[]
   productVerifications ProductVerification[]
+
+  /// Delivery charge for the area; null: the district's (settings). 0 is free.
+  shippingCharge Decimal? @db.Decimal(15, 4)
+  orders         Order[]
 
   @@index([districtId])
   @@map("areas")

@@ -78,6 +78,11 @@ model TelesaleResult { id String @id @default(uuid())  name String  color String
 | `/api/telesales` CRUD, `PATCH /:id/result`, `GET /api/telesales/check-number?phone=` | `telesales:*` | `landlord/telesales*` |
 | `/api/telesale-results` CRUD; lookups `telesale-results`, `telesale-customers` | `telesale_results:*` | `landlord/telesale-results*`, `selected/telesale-*` |
 
+### From step 25 (online orders)
+- Phone codes by SMS for customers and guests (routes under step 28 in [coverage/storefront-api.md](coverage/storefront-api.md)); `CustomerCodesService` makes and checks the codes.
+- Orders already use `Area.shippingCharge` when set, else the `delivery` settings. Add the screens to edit it.
+- Courier tracking on the customer's order.
+
 ### From step 18 (sales)
 - Book a courier from a sale with its `recipientName`, `recipientPhone`, `address` and `dueAmount` (cash to collect). Sales have no courier field yet.
 

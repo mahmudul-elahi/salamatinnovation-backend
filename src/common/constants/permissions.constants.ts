@@ -774,6 +774,60 @@ export const PERMISSIONS = [
     description: 'Delete sale returns: the goods leave stock again',
   },
   {
+    name: 'orders:read',
+    module: 'orders',
+    description: 'View online and phone orders and print them',
+  },
+  {
+    name: 'orders:write',
+    module: 'orders',
+    description:
+      'Change orders before approval (lines, address, delivery charge) and re-check online payments',
+  },
+  {
+    name: 'orders:delete',
+    module: 'orders',
+    description: 'Delete orders no money was received for',
+  },
+  {
+    name: 'orders:status',
+    module: 'orders',
+    description:
+      'Confirm, hold, cancel and move orders on, and set their goods aside in a branch',
+  },
+  {
+    name: 'orders:approve',
+    module: 'orders',
+    description: 'Approve orders: they become sales (also needs sales:write)',
+  },
+  {
+    name: 'orders:receive',
+    module: 'orders',
+    description: 'Note money received and refunded for orders before approval',
+  },
+  {
+    name: 'order_confirmations:read',
+    module: 'orders',
+    description:
+      'View orders taken by phone or social media, and their options',
+  },
+  {
+    name: 'order_confirmations:write',
+    module: 'orders',
+    description:
+      'Record them (each raises an order), update delivery, and manage the options',
+  },
+  {
+    name: 'order_confirmations:delete',
+    module: 'orders',
+    description: 'Delete order confirmations and options',
+  },
+  {
+    name: 'online_customers:read',
+    module: 'orders',
+    description: "See an online customer's orders, cart and wishlist",
+  },
+  {
     name: 'sale_returns:export',
     module: 'sales',
     description: 'Print sale return invoices',

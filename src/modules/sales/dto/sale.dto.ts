@@ -124,6 +124,13 @@ export class SaleLineInputDto {
   @IsString()
   @MaxLength(500)
   note?: string | null;
+
+  /**
+   * Set by online orders: the care plan as it was agreed when ordering. No
+   * decorators, so a request that sends it is refused; `declare`, or every
+   * request would have it.
+   */
+  declare agreedCare?: { id: string | null; name: string; charge: string };
 }
 
 export class CreateSaleDto {
@@ -329,10 +336,21 @@ export class SaleQuoteDto extends SaleAmountsDto {
   @ApiProperty({ type: [SaleQuoteLineDto] }) items!: SaleQuoteLineDto[];
 }
 
+export class OrderRefDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ example: 'ORD-20261209-000012' }) number!: string;
+}
+
 export class SaleDto extends SaleAmountsDto {
   @ApiProperty() id!: string;
   @ApiProperty({ example: 'PS-003268' }) number!: string;
   @ApiProperty({ example: '2026-12-09' }) date!: string;
+  @ApiProperty({
+    type: OrderRefDto,
+    nullable: true,
+    description: 'The online order it fulfils',
+  })
+  order!: OrderRefDto | null;
   @ApiProperty({ type: BranchRefDto }) branch!: BranchRefDto;
   @ApiProperty({ type: ContactRefDto }) customer!: ContactRefDto;
   @ApiProperty({ type: UserRefDto, nullable: true }) seller!: UserRefDto | null;

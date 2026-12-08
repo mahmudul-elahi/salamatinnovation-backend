@@ -1,0 +1,256 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { DiscountType, OrderStatus, SaleItemKind } from '@prisma/client';
+import { Decimal } from 'decimal.js';
+import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
+import { sum } from '../../accounting/ledger/allocation.js';
+import type { BranchScope } from '../../branches/branch-scope.js';
+import { StockSupport } from '../../inventory/services/stock-support.js';
+import { decimal } from '../../purchases/services/purchase-support.js';
+import type {
+  CreateSaleDto,
+  SaleLineInputDto,
+} from '../../sales/dto/sale.dto.js';
+import { SalesService } from '../../sales/services/sales.service.js';
+import type {
+  ApprovedUnitDto,
+  ApproveOrderDto,
+  OrderDetailDto,
+} from '../dto/order.dto.js';
+import { netLines, splitMoney } from '../order-math.js';
+import { type OrderRow, unbooked } from '../order-row.js';
+import { STATUS_LABELS } from '../order-status.js';
+import { ORDER_STATUS_EVENT, type OrderStatusEvent } from '../orders.events.js';
+import { OrderPayments } from './order-payments.service.js';
+import { OrdersService } from './orders.service.js';
+
+const APPROVABLE: readonly OrderStatus[] = [
+  OrderStatus.PENDING,
+  OrderStatus.CONFIRMED,
+];
+
+interface SalePart {
+  items: SaleLineInputDto[];
+  total: Decimal;
+}
+
+/**
+ * Turns an order into sales, one per branch the units leave from. The
+ * sales add up to the order's total to the paisa, and money already
+ * received becomes their payments.
+ */
+@Injectable()
+export class OrderApproval {
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly payments: OrderPayments,
+    private readonly sales: SalesService,
+    private readonly stock: StockSupport,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  async approve(
+    user: AuthenticatedUser,
+    scope: BranchScope,
+    id: string,
+    dto: ApproveOrderDto,
+  ): Promise<OrderDetailDto> {
+    const row = await this.orders.load(id);
+    assertApprovable(row);
+    const branches = new Set(
+      dto.items.flatMap((i) =>
+        [...i.units, ...(i.gifts ?? [])].map((u) => u.branchId),
+      ),
+    );
+    for (const branchId of branches) {
+      await this.stock.ownBranch(scope, branchId, 'units');
+    }
+
+    const parts = split(row, dto);
+    const [first] = parts.keys();
+    parts.get(first)!.total = parts
+      .get(first)!
+      .total.plus(row.shippingCharge.toString());
+    const payments = await this.spread(row, parts, dto.paymentMethodId);
+    const address = (await this.orders.address(row)).slice(0, 1000);
+
+    await this.sales.createAll(
+      user,
+      [...parts].map(([branchId, { items }]) => ({
+        branchId,
+        orderId: id,
+        dto: {
+          customerId: row.customerId,
+          sellerId: dto.sellerId,
+          items,
+          shippingCost:
+            branchId === first ? decimal(row.shippingCharge).toFixed(2) : '0',
+          recipientName: row.recipientName,
+          recipientPhone: row.recipientPhone,
+          address,
+          note: row.customerNote?.slice(0, 1000),
+          payments: payments.get(branchId),
+        },
+      })),
+      async (tx) => {
+        const now = await this.orders.lock(tx, id);
+        assertApprovable(now);
+        if (now.updatedAt.getTime() !== row.updatedAt.getTime()) {
+          throw new ConflictException(
+            `${row.number} changed meanwhile; look at it again.`,
+          );
+        }
+        // Its own units are free to leave now.
+        await this.orders.release(tx, id);
+        await this.orders.setStatus(tx, now, OrderStatus.APPROVED, user.id);
+        await tx.orderPayment.updateMany({
+          where: { id: { in: unbooked(now).map((p) => p.id) } },
+          data: { bookedAt: new Date() },
+        });
+      },
+    );
+    this.events.emit(ORDER_STATUS_EVENT, {
+      orderId: id,
+      from: row.status,
+      to: OrderStatus.APPROVED,
+    } satisfies OrderStatusEvent);
+    return this.orders.findById(id);
+  }
+
+  /** Money received, put towards the sales in turn. */
+  private async spread(
+    row: OrderRow,
+    parts: Map<string, SalePart>,
+    given?: string,
+  ): Promise<Map<string, NonNullable<CreateSaleDto['payments']>>> {
+    const result = new Map(
+      [...parts.keys()].map((id) => [
+        id,
+        [] as NonNullable<CreateSaleDto['payments']>,
+      ]),
+    );
+    const open = [...parts].map(([branchId, { total }]) => ({
+      branchId,
+      total,
+    }));
+    for (const payment of unbooked(row)) {
+      const paymentMethodId = await this.payments.methodOf(payment, given);
+      let left = decimal(payment.amount);
+      for (const sale of open) {
+        const amount = Decimal.min(left, sale.total);
+        if (amount.lte(0)) continue;
+        result.get(sale.branchId)!.push({
+          paymentMethodId,
+          amount: amount.toFixed(2),
+          note: payment.transactionId ?? payment.tranId,
+        });
+        sale.total = sale.total.minus(amount);
+        left = left.minus(amount);
+      }
+      if (left.gt(0)) {
+        throw new ConflictException(
+          `${left.toFixed(2)} more was received than ${row.number} comes to; refund a payment first.`,
+        );
+      }
+    }
+    return result;
+  }
+}
+
+function assertApprovable(row: OrderRow): void {
+  if (!APPROVABLE.includes(row.status)) {
+    throw new ConflictException(
+      `${row.number} is ${STATUS_LABELS[row.status].toLowerCase()}; only a placed or confirmed order can be approved.`,
+    );
+  }
+}
+
+/** The sale lines per branch. */
+export function split(
+  row: Pick<OrderRow, 'items' | 'couponDiscount'>,
+  dto: Pick<ApproveOrderDto, 'items'>,
+): Map<string, SalePart> {
+  const byItem = new Map(dto.items.map((i) => [i.itemId, i]));
+  if (
+    byItem.size !== dto.items.length ||
+    byItem.size !== row.items.length ||
+    row.items.some((i) => !byItem.has(i.id))
+  ) {
+    throw new BadRequestException('Give the units of every line, once each.');
+  }
+  const net = netLines(
+    row.items.map((i) => ({
+      lineTotal: decimal(i.lineTotal),
+      careCharge: decimal(i.careCharge),
+    })),
+    decimal(row.couponDiscount),
+  );
+  const parts = new Map<string, SalePart>();
+  const add = (branchId: string, line: SaleLineInputDto, amount: Decimal) => {
+    const part = parts.get(branchId) ?? { items: [], total: new Decimal(0) };
+    part.items.push(line);
+    part.total = part.total.plus(amount);
+    parts.set(branchId, part);
+  };
+  row.items.forEach((item, i) => {
+    const { units, gifts = [] } = byItem.get(item.id)!;
+    const { sku } = item.variant;
+    if (count(units) !== item.quantity) {
+      throw new BadRequestException(
+        `${sku}: the order has ${item.quantity}, you gave ${count(units)}.`,
+      );
+    }
+    if (gifts.length > 0 && !item.giftVariantId) {
+      throw new BadRequestException(`${sku} has no gift.`);
+    }
+    if (count(gifts) > item.quantity) {
+      throw new BadRequestException(
+        `${sku}: at most ${item.quantity} gifts go with it.`,
+      );
+    }
+    const weights = units.map((u) => new Decimal(u.quantity ?? 1));
+    const goods = splitMoney(net[i].goods, weights);
+    const care = splitMoney(net[i].care, weights);
+    units.forEach((unit, u) => {
+      const unitPrice = decimal(item.unitPrice);
+      add(
+        unit.branchId,
+        {
+          ...goodsOf(unit, item.variantId),
+          unitPrice: unitPrice.toFixed(2),
+          discountType: DiscountType.FIXED,
+          discountValue: unitPrice.times(weights[u]).minus(goods[u]).toFixed(2),
+          ...(item.carePlanName && {
+            agreedCare: {
+              id: item.carePlanId,
+              name: item.carePlanName,
+              charge: care[u].toFixed(2),
+            },
+          }),
+        },
+        sum([goods[u], care[u]]),
+      );
+    });
+    for (const gift of gifts) {
+      add(
+        gift.branchId,
+        { ...goodsOf(gift, item.giftVariantId!), kind: SaleItemKind.GIFT },
+        new Decimal(0),
+      );
+    }
+  });
+  return parts;
+}
+
+const count = (units: ApprovedUnitDto[]) =>
+  units.reduce((total, u) => total + (u.quantity ?? 1), 0);
+
+const goodsOf = (unit: ApprovedUnitDto, variantId: string) => ({
+  variantId,
+  serial: unit.serial,
+  quantity: unit.quantity ?? 1,
+});

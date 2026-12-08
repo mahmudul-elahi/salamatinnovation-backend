@@ -23,7 +23,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 ## Scope
 
 - **In scope:** everything in `salamat-pos` (admin/POS/ERP backend), and everything the admin frontend shows. The frontend has screens Laravel never had (hero campaign studio, per-storefront SEO, integrations, cash counting at closing, asset depreciation…): steps 31–33 hold the ones that fit no existing step; the rest are listed in each step's "Frontend screens" section.
-- **Shared database:** the storefront API (`tekzo/tekzo-api`, 136 routes) reads and writes the same MySQL database. Of the 195 tables salamat-pos uses, **160** are created by its own migrations, **11** by the storefront's migrations (carts, wishlists, reviews, loyalty points, sell-device requests, order payment history…), and **24** have **no migration in either app**. Those 24 come from an older system's database: `orders`, `order_payment_histories`, `variant_prices`, `attributes`, `partners`, `offline_customers`, `careers`… Each table is labelled in [coverage/data.md](coverage/data.md). Steps 25–27 build the admin side of the storefront tables. How the storefront switches over is decided in step 25 (§ "Decide first").
+- **Shared database:** the storefront API (`tekzo/tekzo-api`, 136 routes) reads and writes the same MySQL database. Of the 195 tables salamat-pos uses, **160** are created by its own migrations, **11** by the storefront's migrations (carts, wishlists, reviews, loyalty points, sell-device requests, order payment history…), and **24** have **no migration in either app**. Those 24 come from an older system's database: `orders`, `order_payment_histories`, `variant_prices`, `attributes`, `partners`, `offline_customers`, `careers`… Each table is labelled in [coverage/data.md](coverage/data.md). Steps 25–27 build the admin side of the storefront tables. This backend replaces the storefront API (decided in step 25); its routes are ticked off in [coverage/storefront-api.md](coverage/storefront-api.md).
 - **Not ported:** about 38 tables in the live database that no salamat-pos code uses (legacy or storefront-only), plus one-off scripts (`app:michael-japan-shift-command`). See [coverage/data.md](coverage/data.md) § "Live tables not used by salamat-pos" and step 30.
 
 ## Steps
@@ -54,7 +54,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 22 | [Attendance](22-attendance.md) | ✅ Done (completed 2026-12-08) | 05, 08 |
 | 23 | [Leave, holidays, events, announcements, assets](23-leave-holidays-events-assets.md) | ✅ Done (completed 2026-12-08) | 22, 10 |
 | 24 | [Payroll and payslips](24-payroll.md) | ✅ Done (completed 2026-12-08) | 23, 16 |
-| 25 | [Online orders, online payments, order confirmation](25-online-orders-payments.md) | ⬜ | 18 |
+| 25 | [Online orders, online payments, order confirmation](25-online-orders-payments.md) | ✅ Done (completed 2026-12-08) | 18 |
 | 26 | [Coupons, offers, loyalty, EMI, pre-owned, sell-device requests](26-promotions-loyalty-preowned.md) | ⬜ | 25 |
 | 27 | [Storefront content (CMS), recruitment, search index, cache refresh](27-storefront-content.md) | ⬜ | 12, 08 |
 | 28 | [Couriers, fraud check, delivery charges, telesales](28-delivery-telesales.md) | ⬜ | 18, 25 |

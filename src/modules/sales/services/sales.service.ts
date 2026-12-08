@@ -58,6 +58,7 @@ import {
 import { InventoryLedger } from '../../inventory/ledger/inventory-ledger.service.js';
 import {
   lockStock,
+  lockStockIn,
   type PostResult,
   type StockEntry,
 } from '../../inventory/ledger/ledger.js';
@@ -101,6 +102,7 @@ const headInclude = {
   customer: { select: contactRefSelect },
   seller: { select: userRefSelect },
   createdBy: { select: userRefSelect },
+  order: { select: { id: true, number: true } },
 } as const;
 
 const include = {
@@ -470,89 +472,149 @@ export class SalesService implements OnModuleInit {
     scope: BranchScope,
     dto: CreateSaleDto,
   ): Promise<SaleDetailDto> {
-    const branchId = scope.require();
-    const draft = await this.draft(user, branchId, dto);
-    const { grandTotal } = draft.totals;
-    const direction = grandTotal.isNegative()
-      ? PaymentDirection.OUT
-      : PaymentDirection.IN;
-    const inputs = dto.payments ?? [];
-    const paying = sum(inputs.map((p) => new Decimal(p.amount)));
-    if (paying.gt(grandTotal.abs())) {
-      throw new BadRequestException(
-        `The payments add up to ${paying.toFixed(2)}, more than ${grandTotal.abs().toFixed(2)}.`,
-      );
-    }
-    const prepared: PreparedMove[] = [];
-    for (const payment of inputs) {
-      prepared.push(
-        await this.payments.prepare(user, branchId, {
-          direction,
-          contactId: draft.customerId,
-          paymentMethodId: payment.paymentMethodId,
-          amount: payment.amount,
-          note: payment.note,
-          date: toCalendarDate(draft.date),
-        }),
-      );
-    }
+    const [id] = await this.createAll(user, [
+      { branchId: scope.require(), dto },
+    ]);
+    return this.findById(user, scope, id);
+  }
 
-    const id = randomUUID();
-    const paymentIds: string[] = [];
-    const touched = await this.saving(async (tx) => {
-      await this.support.lockContacts(tx, [draft.customerId], [branchId]);
-      await this.lockForStock(tx, branchId, draft.lines, async () => {
-        if (prepared.length > 0) {
-          await this.sequences.lock(tx, PAYMENT_SERIES[direction]);
-        }
-      });
-      const { value, number } = await this.sequences.next(
-        tx,
-        DocumentType.SALE,
-      );
-      await lockStock(tx, branchId, draft.lines);
-      await tx.sale.create({
-        data: {
-          ...columns(draft, dto),
-          id,
-          number,
-          numberValue: value,
-          branchId,
-          paymentStatus: statusFor(grandTotal.abs(), ZERO),
-          createdById: user.id,
-        },
-      });
-      const sale = { id, number, branchId };
-      const result = [await this.sell(tx, user, sale, draft.lines)];
-      const exchange = await this.tradeIn(tx, user, sale, draft, ZERO);
-      result.push(...exchange.touched);
-      await this.post(tx, user, sale, draft);
-      for (const payment of prepared) {
-        paymentIds.push(
-          await this.payments.createIn(
-            tx,
-            user,
-            payment,
-            direction === PaymentDirection.IN
-              ? { documentType: SALE_SOURCE, documentId: id }
-              : { documentType: PURCHASE_SOURCE, documentId: exchange.id! },
-          ),
+  /**
+   * Saves sales together, all or none: an online order makes one per
+   * branch. `first` runs at the start of the transaction. The caller checked
+   * that the user works in the branches.
+   */
+  async createAll(
+    user: AuthenticatedUser,
+    inputs: { branchId: string; dto: CreateSaleDto; orderId?: string }[],
+    first?: (tx: Tx) => Promise<void>,
+  ): Promise<string[]> {
+    const sales: {
+      id: string;
+      branchId: string;
+      orderId: string | null;
+      dto: CreateSaleDto;
+      draft: Draft;
+      direction: PaymentDirection;
+      paying: Decimal;
+      prepared: PreparedMove[];
+    }[] = [];
+    for (const { branchId, dto, orderId } of inputs) {
+      const draft = await this.draft(user, branchId, dto);
+      const { grandTotal } = draft.totals;
+      const direction = grandTotal.isNegative()
+        ? PaymentDirection.OUT
+        : PaymentDirection.IN;
+      const payments = dto.payments ?? [];
+      const paying = sum(payments.map((p) => new Decimal(p.amount)));
+      if (paying.gt(grandTotal.abs())) {
+        throw new BadRequestException(
+          `The payments add up to ${paying.toFixed(2)}, more than ${grandTotal.abs().toFixed(2)}.`,
         );
       }
-      if (grandTotal.gt(paying)) await this.checkCredit(tx, draft.customerId);
-      await this.record(
+      const prepared: PreparedMove[] = [];
+      for (const payment of payments) {
+        prepared.push(
+          await this.payments.prepare(user, branchId, {
+            direction,
+            contactId: draft.customerId,
+            paymentMethodId: payment.paymentMethodId,
+            amount: payment.amount,
+            note: payment.note,
+            date: toCalendarDate(draft.date),
+          }),
+        );
+      }
+      sales.push({
+        id: randomUUID(),
+        branchId,
+        orderId: orderId ?? null,
+        dto,
+        draft,
+        direction,
+        paying,
+        prepared,
+      });
+    }
+
+    const paymentIds: string[] = [];
+    const touched = await this.saving(async (tx) => {
+      await first?.(tx);
+      await this.support.lockContacts(
         tx,
-        AuditAction.CREATED,
-        null,
-        (await this.row(id, tx))!,
+        [...new Set(sales.map((s) => s.draft.customerId))],
+        sales.map((s) => s.branchId),
       );
+      for (const { branchId, draft, direction, prepared } of sales) {
+        await this.lockForStock(tx, branchId, draft.lines, async () => {
+          if (prepared.length > 0) {
+            await this.sequences.lock(tx, PAYMENT_SERIES[direction]);
+          }
+        });
+      }
+      await this.sequences.lock(tx, [DocumentType.SALE]);
+      await lockStockIn(
+        tx,
+        sales.flatMap(({ branchId, draft }) =>
+          draft.lines.map(({ variantId, serial }) => ({
+            branchId,
+            variantId,
+            serial,
+          })),
+        ),
+      );
+      const result: Touched[] = [];
+      for (const { id, branchId, orderId, dto, draft, ...money } of sales) {
+        const { grandTotal } = draft.totals;
+        const { value, number } = await this.sequences.next(
+          tx,
+          DocumentType.SALE,
+        );
+        await tx.sale.create({
+          data: {
+            ...columns(draft, dto),
+            id,
+            number,
+            numberValue: value,
+            branchId,
+            orderId,
+            paymentStatus: statusFor(grandTotal.abs(), ZERO),
+            createdById: user.id,
+          },
+        });
+        const sale = { id, number, branchId };
+        result.push(await this.sell(tx, user, sale, draft.lines));
+        const exchange = await this.tradeIn(tx, user, sale, draft, ZERO);
+        result.push(...exchange.touched);
+        await this.post(tx, user, sale, draft);
+        for (const payment of money.prepared) {
+          paymentIds.push(
+            await this.payments.createIn(
+              tx,
+              user,
+              payment,
+              money.direction === PaymentDirection.IN
+                ? { documentType: SALE_SOURCE, documentId: id }
+                : { documentType: PURCHASE_SOURCE, documentId: exchange.id! },
+            ),
+          );
+        }
+        if (grandTotal.gt(money.paying)) {
+          await this.checkCredit(tx, draft.customerId);
+        }
+        await this.record(
+          tx,
+          AuditAction.CREATED,
+          null,
+          (await this.row(id, tx))!,
+        );
+      }
       return result;
     });
     for (const change of touched) this.ledger.announce(change);
     for (const paymentId of paymentIds) {
       await this.payments.announceCreated(paymentId);
     }
-    return this.findById(user, scope, id);
+    return sales.map((s) => s.id);
   }
 
   async update(
@@ -1290,7 +1352,7 @@ export const saleSettlement: SettlementSource = {
 export function saleAmounts(
   row: Omit<
     Prisma.SaleGetPayload<object>,
-    'customerId' | 'journalEntryId' | 'deletedById'
+    'customerId' | 'journalEntryId' | 'deletedById' | 'orderId'
   >,
 ) {
   return {
@@ -1318,6 +1380,7 @@ function toDto(
     id: row.id,
     number: row.number,
     date: toCalendarDate(row.date),
+    order: row.order,
     branch: row.branch,
     customer: row.customer,
     seller: row.seller,
@@ -1340,6 +1403,7 @@ function snapshot(row: SaleRow): AuditSnapshot {
   return {
     number: row.number,
     date: toCalendarDate(row.date),
+    order: row.order?.number ?? null,
     branch: row.branch.code,
     customer: `${row.customer.name} (${row.customer.phone})`,
     seller: row.seller?.name ?? null,

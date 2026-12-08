@@ -20,6 +20,12 @@ import {
   type BranchCreatedEvent,
 } from '../branches/branches.events.js';
 import {
+  ORDER_LATE_PAYMENT_EVENT,
+  ORDER_PLACED_EVENT,
+  type OrderLatePaymentEvent,
+  type OrderPlacedEvent,
+} from '../orders/orders.events.js';
+import {
   PAYRUN_APPROVED_EVENT,
   type PayrunApprovedEvent,
 } from '../payroll/payroll.constants.js';
@@ -101,6 +107,25 @@ export class NotificationsListeners {
       type: 'payroll.payslip',
       title: `Your payslip for ${event.period} is ready`,
       data: { payrunId: event.payrunId },
+    });
+  }
+
+  @OnEvent(ORDER_PLACED_EVENT, { async: true, suppressErrors: true })
+  async orderPlaced(event: OrderPlacedEvent): Promise<void> {
+    await this.notifications.notifyPermission('orders:status', {
+      type: 'orders.placed',
+      title: `New order ${event.number}: BDT ${event.total}`,
+      data: { orderId: event.orderId },
+    });
+  }
+
+  @OnEvent(ORDER_LATE_PAYMENT_EVENT, { async: true, suppressErrors: true })
+  async orderPaidLate(event: OrderLatePaymentEvent): Promise<void> {
+    await this.notifications.notifyPermission('orders:receive', {
+      type: 'orders.late_payment',
+      title: `BDT ${event.amount} came in late for ${event.number}`,
+      body: 'The order is cancelled or already a sale: book the payment on the sale, or refund it.',
+      data: { orderId: event.orderId },
     });
   }
 

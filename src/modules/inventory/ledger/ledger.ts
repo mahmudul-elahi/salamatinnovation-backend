@@ -431,6 +431,19 @@ export async function postStock(
     }
   }
 
+  if (!options.allowNegativeStock) {
+    await checkReserved(
+      tx,
+      entries,
+      levels,
+      (branchId, variantId, reserved) => {
+        throw new ConflictException(
+          `${reserved} of ${sku(variantId)} at ${where(branchId)} are set aside for online orders; not enough is left.`,
+        );
+      },
+    );
+  }
+
   for (const [unitId, data] of unitUpdates) {
     await tx.serialUnit.update({ where: { id: unitId }, data });
   }
@@ -449,6 +462,50 @@ export async function postStock(
   if (movements.length) await tx.stockMovement.createMany({ data: movements });
   if (events.length) await tx.serialEvent.createMany({ data: events });
   return { costs, touched };
+}
+
+/** What people choose to send away; losses and undone documents are facts. */
+const CHOSEN = new Set<StockReason>([
+  StockReason.SALE,
+  StockReason.PURCHASE_RETURN,
+]);
+
+/**
+ * Units set aside for online orders stay. The levels are locked, and
+ * reservations are made under the same lock.
+ */
+async function checkReserved(
+  tx: Tx,
+  entries: readonly StockEntry[],
+  levels: Map<string, LevelState>,
+  refuse: (branchId: string, variantId: string, reserved: number) => never,
+): Promise<void> {
+  const leaving = entries.flatMap((e) =>
+    e.kind === 'move'
+      ? [{ branchId: e.fromBranchId, variantId: e.variantId }]
+      : e.kind === 'out' && CHOSEN.has(e.reason)
+        ? [{ branchId: e.branchId, variantId: e.variantId }]
+        : [],
+  );
+  if (leaving.length === 0) return;
+  const rows = await tx.stockReservation.groupBy({
+    by: ['branchId', 'variantId'],
+    where: {
+      branchId: { in: [...new Set(leaving.map((l) => l.branchId))] },
+      variantId: { in: [...new Set(leaving.map((l) => l.variantId))] },
+    },
+    _sum: { quantity: true },
+  });
+  const reserved = new Map(
+    rows.map((r) => [key(r.branchId, r.variantId), r._sum.quantity ?? 0]),
+  );
+  for (const { branchId, variantId } of leaving) {
+    const id = key(branchId, variantId);
+    const count = reserved.get(id) ?? 0;
+    if (count > 0 && levels.get(id)!.quantity < count) {
+      refuse(branchId, variantId, count);
+    }
+  }
 }
 
 async function loadVariants(
@@ -650,6 +707,21 @@ export async function lockStock(
   branchId: string,
   lines: readonly { variantId: string; serial: string | null }[],
 ): Promise<void> {
+  await lockStockIn(
+    tx,
+    lines.map(({ variantId, serial }) => ({ branchId, variantId, serial })),
+  );
+}
+
+/** The same for lines in several branches. */
+export async function lockStockIn(
+  tx: Tx,
+  lines: readonly {
+    branchId: string;
+    variantId: string;
+    serial: string | null;
+  }[],
+): Promise<void> {
   if (lines.length === 0) return;
   const serials = lines.flatMap((l) => l.serial ?? []);
   if (serials.length > 0) {
@@ -659,7 +731,11 @@ export async function lockStock(
   }
   await lockLevels(
     tx,
-    lines.map(({ variantId }) => ({ kind: 'out', branchId, variantId })),
+    lines.map(({ branchId, variantId }) => ({
+      kind: 'out',
+      branchId,
+      variantId,
+    })),
   );
 }
 

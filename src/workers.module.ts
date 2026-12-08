@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MailWorkerModule } from './infrastructure/mail/mail-worker.module.js';
 import { FilesWorkerModule } from './modules/files/files-worker.module.js';
 import { DocumentsWorkerModule } from './modules/documents/documents-worker.module.js';
+import { OrdersWorkerModule } from './modules/orders/orders-worker.module.js';
 import { PayrollWorkerModule } from './modules/payroll/payroll-worker.module.js';
 
 /**
@@ -16,6 +17,7 @@ import { PayrollWorkerModule } from './modules/payroll/payroll-worker.module.js'
     FilesWorkerModule,
     DocumentsWorkerModule,
     PayrollWorkerModule,
+    OrdersWorkerModule,
   ],
 })
 export class WorkersModule {}

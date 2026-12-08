@@ -110,6 +110,12 @@ model User {
   payrunsApproved               Payrun[]                   @relation("PayrunApprovedBy")
   salaryPaymentsCreated         SalaryPayment[]            @relation("SalaryPaymentCreatedBy")
 
+  ordersCreated             Order[]              @relation("OrderCreatedBy")
+  orderPaymentsCreated      OrderPayment[]       @relation("OrderPaymentCreatedBy")
+  orderStatusChanges        OrderStatusHistory[] @relation("OrderStatusBy")
+  orderConfirmationsTaken   OrderConfirmation[]  @relation("OrderConfirmationPerson")
+  orderConfirmationsCreated OrderConfirmation[]  @relation("OrderConfirmationCreatedBy")
+
   @@index([roleId])
   @@map("users")
 }

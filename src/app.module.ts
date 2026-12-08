@@ -55,10 +55,12 @@ import { LeaveModule } from './modules/leave/leave.module.js';
 import { ClosingModule } from './modules/closing/closing.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { FinanceModule } from './modules/finance/finance.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
 import { PurchasesModule } from './modules/purchases/purchases.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { AfterSalesModule } from './modules/after-sales/after-sales.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
+import { StorefrontModule } from './modules/storefront/storefront.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
@@ -144,9 +146,12 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
 
     // Idempotency-Key support (`@Idempotent()`), records in Redis
     // (RedisIdempotencyStore), so a retry on any instance gets the first
-    // attempt's result. Keys are per signed-in user.
+    // attempt's result. Keys are per signed-in user or storefront customer.
     IdempotencyModule.forRoot({
-      scope: { http: (req: { user?: { id?: string } }) => req.user?.id },
+      scope: {
+        http: (req: { user?: { id?: string }; customer?: { id: string } }) =>
+          req.user?.id ?? req.customer?.id,
+      },
     }),
 
     // Queue processors, unless this process is the HTTP-only API.
@@ -187,6 +192,8 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     PurchasesModule,
     SalesModule,
     AfterSalesModule,
+    OrdersModule,
+    StorefrontModule,
     ReportsModule,
     DashboardModule,
     ClosingModule,
