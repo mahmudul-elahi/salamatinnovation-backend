@@ -57,6 +57,12 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 - `reviews`: `is_admin_review` is `isStaffEntry`; link the rest to their order item. Keep one per item.
 - `blog_post_views` become a count. Images and CVs need the Laravel storage folder.
 
+### From step 28 (couriers, telesales)
+- `courier_orders` become `shipments`: `stateOf()` gives the state, phone numbers become E.164, the sale gives the branch. Rows without a consignment id are dropped.
+- Fill in the `couriers` settings (switch both sandboxes off) and the `sms` settings. Switch on `guestPhoneCodeRequired` once `tekzo_website` uses the new routes.
+- Webhook addresses: `/api/webhooks/couriers/pathao`, `/steadfast` and `/redx?token=…`.
+- Customer accounts: `phone_verified_at` is `phoneVerifiedAt`. Area charges move with `areas.shipping_charge`.
+
 ### From step 24 (payroll)
 - Copy the default payrun type and payrun settings to the `hr` settings. Overtime is on in Laravel's default type and off here. Laravel saves excluded employee statuses but ignores them; here they count.
 - Compare one real month with Laravel's payslips; known differences are in step 24, Decisions.

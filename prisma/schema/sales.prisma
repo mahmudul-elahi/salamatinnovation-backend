@@ -62,6 +62,8 @@ model Sale {
   /// Part of discountTotal.
   couponDiscount Decimal @default(0) @db.Decimal(15, 4)
 
+  shipments Shipment[]
+
   @@index([branchId, date])
   @@index([customerId, branchId, paymentStatus])
   @@index([sellerId, date])

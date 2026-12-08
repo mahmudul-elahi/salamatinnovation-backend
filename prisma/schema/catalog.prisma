@@ -168,6 +168,8 @@ model Product {
   reels     Reel[]
   reviews   Review[]
 
+  telesales Telesale[]
+
   @@index([categoryId])
   @@index([brandId])
   @@index([status, isOnline])

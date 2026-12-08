@@ -44,6 +44,7 @@ import {
 import type {
   ChangeCustomerPasswordDto,
   ConfirmEmailDto,
+  ConfirmPhoneDto,
   CustomerLoginDto,
   CustomerProfileDto,
   RegisterDto,
@@ -60,6 +61,9 @@ const FAILED_TTL_MS = 15 * 60_000;
 const FAILED_MAX = 10;
 const MAX_ADDRESSES = 20;
 const PHOTO = { field: 'photoFileId', label: 'Photo', maxEdge: 512 };
+const SMS_SENT = 'We sent a code to this phone number.';
+const GUEST_PHONE_MS = 60 * 60_000;
+const guestKey = (phone: string) => `guest_phone:${phone}`;
 const CODE_SENT = 'If that email can be used, a 6-digit code was sent to it.';
 
 /**
@@ -317,6 +321,7 @@ export class CustomerAccounts {
       email: account.email,
       emailVerified: account.emailVerifiedAt !== null,
       phone: account.phone,
+      phoneVerified: account.phoneVerifiedAt !== null,
       secondaryPhone: account.secondaryPhone,
       gender: account.gender,
       dateOfBirth: account.dateOfBirth && toCalendarDate(account.dateOfBirth),
@@ -353,6 +358,9 @@ export class CustomerAccounts {
         where: { id: customer.id },
         data: {
           ...dto,
+          // A new number is not confirmed.
+          ...(dto.phone !== undefined &&
+            dto.phone !== customer.phone && { phoneVerifiedAt: null }),
           dateOfBirth: dateOfBirth && fromCalendarDate(dateOfBirth),
         },
       }),
@@ -415,6 +423,51 @@ export class CustomerAccounts {
       }),
     );
     return this.profile(row);
+  }
+
+  /** Confirms the present phone number, or a new one before it replaces it. */
+  async sendPhoneCode(customer: Customer, phone: string): Promise<string> {
+    if (phone === customer.phone && customer.phoneVerifiedAt) {
+      throw new ConflictException('This phone number is confirmed already.');
+    }
+    await this.codes.text('phone', customer.id, phone);
+    return SMS_SENT;
+  }
+
+  async confirmPhone(
+    customer: Customer,
+    { phone, code }: ConfirmPhoneDto,
+  ): Promise<CustomerProfileDto> {
+    await this.codes.use('phone', customer.id, phone, code);
+    const row = await this.unique(() =>
+      this.prisma.$transaction(async (tx) => {
+        // An account that never confirmed this number loses it.
+        await tx.customerAccount.updateMany({
+          where: { phone, phoneVerifiedAt: null, id: { not: customer.id } },
+          data: { phone: null },
+        });
+        return tx.customerAccount.update({
+          where: { id: customer.id },
+          data: { phone, phoneVerifiedAt: new Date() },
+        });
+      }),
+    );
+    return this.profile(row);
+  }
+
+  async sendGuestCode(phone: string): Promise<string> {
+    await this.codes.text('guest', phone, phone);
+    return SMS_SENT;
+  }
+
+  /** Good for orders to this number in the next hour. */
+  async confirmGuestPhone({ phone, code }: ConfirmPhoneDto): Promise<void> {
+    await this.codes.use('guest', phone, phone, code);
+    await this.redis.set(guestKey(phone), '1', GUEST_PHONE_MS);
+  }
+
+  async isGuestPhoneConfirmed(phone: string): Promise<boolean> {
+    return (await this.redis.get(guestKey(phone))) !== null;
   }
 
   /**

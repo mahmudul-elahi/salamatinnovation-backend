@@ -45,6 +45,9 @@ import {
   type AppliedCoupon,
   CouponsService,
 } from '../promotions/services/coupons.service.js';
+import { Shipments } from '../couriers/shipments.service.js';
+import { ORDERS_SETTINGS } from '../settings/definitions/orders.settings.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { decimal } from '../purchases/services/purchase-support.js';
 import type { Customer } from './customer.js';
 import { CustomerAccounts } from './customer-accounts.service.js';
@@ -86,6 +89,8 @@ export class Shop {
     private readonly access: OrderAccess,
     private readonly coupons: CouponsService,
     private readonly images: PublicImagesService,
+    private readonly shipments: Shipments,
+    private readonly settings: SettingsService,
   ) {}
 
   // --------------------------------------------------------- cart, wishlist
@@ -329,6 +334,13 @@ export class Shop {
    */
   async guestOrder(dto: GuestOrderDto): Promise<PlacedOrderDto> {
     assertDistinct(dto.items);
+    const { guestPhoneCodeRequired } = await this.settings.get(ORDERS_SETTINGS);
+    if (
+      guestPhoneCodeRequired &&
+      !(await this.accounts.isGuestPhoneConfirmed(dto.recipientPhone))
+    ) {
+      throw new BadRequestException('Confirm your phone number first.');
+    }
     const lines = await this.catalog.accept(dto.items, { online: true });
     const email = dto.email ?? null;
     const account =
@@ -618,6 +630,7 @@ export class Shop {
         label: STATUS_LABELS[h.to],
         at: h.at,
       })),
+      parcels: await this.shipments.ofOrder(row.id),
       placedAt: row.createdAt,
     };
   }

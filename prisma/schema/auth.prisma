@@ -118,6 +118,10 @@ model User {
 
   blogPosts BlogPost[] @relation("BlogPostAuthor")
 
+  shipments        Shipment[]
+  telesales        Telesale[] @relation("TelesaleSalesman")
+  telesalesCreated Telesale[] @relation("TelesaleCreatedBy")
+
   @@index([roleId])
   @@map("users")
 }

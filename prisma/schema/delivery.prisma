@@ -1,0 +1,153 @@
+// Couriers, fraud checks and telesales (step 28).
+
+enum CourierProvider {
+  PATHAO
+  STEADFAST
+  REDX
+}
+
+/// What the couriers' own status texts come down to.
+enum ShipmentState {
+  BOOKED
+  IN_TRANSIT
+  ON_HOLD
+  DELIVERED
+  PARTIAL
+  RETURNED
+  CANCELLED
+}
+
+enum ShipmentEventSource {
+  BOOKING
+  WEBHOOK
+  TRACKING
+  SYNC
+  IMPORT
+}
+
+/// A parcel at a courier, booked here or at the courier itself.
+model Shipment {
+  id             String          @id @default(uuid())
+  provider       CourierProvider
+  /// RedX: its tracking id.
+  consignmentId  String          @db.VarChar(60)
+  trackingCode   String?         @db.VarChar(60)
+  /// Only Steadfast gives one.
+  trackingLink   String?         @db.VarChar(500)
+  /// Our invoice number, as the courier has it.
+  invoiceNumber  String?         @db.VarChar(60)
+  /// Null for parcels booked at the courier with another number.
+  saleId         String?
+  sale           Sale?           @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  branchId       String?
+  branch         Branch?         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  storeName      String?         @db.VarChar(191)
+  recipientName  String          @db.VarChar(191)
+  /// E.164 when it is a valid number.
+  recipientPhone String          @db.VarChar(30)
+  address        String          @db.VarChar(1000)
+  /// "Gulshan 1, Gulshan, Dhaka": the places chosen at the courier.
+  area           String?         @db.VarChar(300)
+  itemType       String?         @db.VarChar(30)
+  deliveryType   String?         @db.VarChar(30)
+  quantity       Int?
+  weightKg       Decimal?        @db.Decimal(8, 3)
+  amount         Decimal         @db.Decimal(15, 4)
+  isExchange     Boolean         @default(false)
+  note           String?         @db.VarChar(1000)
+  /// The courier's text.
+  status         String          @db.VarChar(100)
+  state          ShipmentState   @default(BOOKED)
+  paymentStatus  String?         @db.VarChar(50)
+  deliveryFee    Decimal?        @db.Decimal(15, 4)
+  discount       Decimal?        @db.Decimal(15, 4)
+  bookedAt       DateTime        @default(now())
+  /// When the courier last changed the status; older news is ignored.
+  statusAt       DateTime?
+  createdById    String?
+  createdBy      User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  events         ShipmentEvent[]
+
+  @@unique([provider, consignmentId])
+  @@index([bookedAt])
+  @@index([saleId])
+  @@index([branchId])
+  @@index([recipientPhone])
+  @@map("shipments")
+}
+
+model ShipmentEvent {
+  id         String              @id @default(uuid())
+  shipmentId String
+  shipment   Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  source     ShipmentEventSource
+  status     String              @db.VarChar(100)
+  message    String?             @db.VarChar(500)
+  at         DateTime            @default(now())
+
+  @@index([shipmentId, at])
+  @@map("shipment_events")
+}
+
+/// What bdcourier.com last said about a phone number.
+model FraudCheck {
+  phone     String   @id @db.VarChar(20)
+  /// [{ courier, success, cancelled }]
+  couriers  Json
+  success   Int
+  cancelled Int
+  checkedAt DateTime
+
+  @@map("fraud_checks")
+}
+
+/// A call of the telesales team.
+model Telesale {
+  id                 String          @id @default(uuid())
+  date               DateTime        @db.Date
+  /// Found by the phone number.
+  contactId          String?
+  contact            Contact?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  /// Whether it was a customer already when the call was noted.
+  isExistingCustomer Boolean         @default(false)
+  customerName       String?         @db.VarChar(191)
+  customerPhone      String          @db.VarChar(20)
+  address            String?         @db.VarChar(500)
+  productId          String?
+  product            Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Instead of a product of the catalogue.
+  customProduct      String?         @db.VarChar(255)
+  media              String?         @db.VarChar(50)
+  note               String?         @db.VarChar(2000)
+  resultId           String?
+  result             TelesaleResult? @relation(fields: [resultId], references: [id], onDelete: Restrict)
+  salesmanId         String?
+  salesman           User?           @relation("TelesaleSalesman", fields: [salesmanId], references: [id], onDelete: SetNull)
+  createdById        String?
+  createdBy          User?           @relation("TelesaleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedAt          DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@index([date])
+  @@index([contactId])
+  @@index([customerPhone])
+  @@index([resultId])
+  @@index([salesmanId])
+  @@map("telesales")
+}
+
+model TelesaleResult {
+  id        String     @id @default(uuid())
+  name      String     @unique @db.VarChar(100)
+  color     String?    @db.VarChar(20)
+  sortOrder Int        @default(0)
+  isActive  Boolean    @default(true)
+  telesales Telesale[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("telesale_results")
+}

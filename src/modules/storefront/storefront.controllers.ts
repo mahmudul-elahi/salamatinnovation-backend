@@ -67,6 +67,8 @@ import { Carts } from '../orders/services/carts.service.js';
 import { OrderAccess } from '../orders/services/order-access.service.js';
 import { OrderInvoice } from '../orders/services/order-invoice.service.js';
 import { OrderPayments } from '../orders/services/order-payments.service.js';
+import { ORDERS_SETTINGS } from '../settings/definitions/orders.settings.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { CurrentCustomer, type Customer, CustomerGuard } from './customer.js';
 import { CustomerAccounts } from './customer-accounts.service.js';
 import { CustomerSessions } from './customer-sessions.service.js';
@@ -79,6 +81,7 @@ import {
   ChangeCustomerPasswordDto,
   CheckoutDto,
   ConfirmEmailDto,
+  ConfirmPhoneDto,
   CustomerDashboardDto,
   CustomerOrderDto,
   CustomerOrderListDto,
@@ -93,6 +96,7 @@ import {
   OrderTrackingDto,
   PaymentUrlDto,
   PayOrderDto,
+  PhoneCodeDto,
   PlacedOrderDto,
   CustomerProfileDto,
   PublicWarrantyRequestDto,
@@ -277,6 +281,34 @@ export class CustomerController {
     @Body() dto: ConfirmEmailDto,
   ) {
     return this.accounts.confirmEmail(customer, dto);
+  }
+
+  @Post('phone')
+  @HttpCode(200)
+  @Throttle(AUTH_THROTTLE)
+  @ApiOperation({ summary: 'Text a code to my phone number, or to a new one' })
+  @ApiOkResponse({ type: MessageDto })
+  @ApiConflictResponse({ description: 'It is confirmed already.' })
+  async sendPhoneCode(
+    @CurrentCustomer() customer: Customer,
+    @Body() dto: PhoneCodeDto,
+  ) {
+    return { message: await this.accounts.sendPhoneCode(customer, dto.phone) };
+  }
+
+  @Post('phone/confirm')
+  @HttpCode(200)
+  @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Confirm the phone number with the code; it becomes mine',
+  })
+  @ApiOkResponse({ type: CustomerProfileDto })
+  @ApiBadRequestResponse({ description: 'Wrong or expired code.' })
+  confirmPhone(
+    @CurrentCustomer() customer: Customer,
+    @Body() dto: ConfirmPhoneDto,
+  ) {
+    return this.accounts.confirmPhone(customer, dto);
   }
 
   // social accounts
@@ -511,6 +543,8 @@ export class StorefrontController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly geo: GeoService,
+    private readonly settings: SettingsService,
+    private readonly accounts: CustomerAccounts,
     private readonly shop: Shop,
     private readonly payments: OrderPayments,
     private readonly invoices: OrderInvoice,
@@ -524,6 +558,8 @@ export class StorefrontController {
   async options() {
     return {
       paymentMethods: await this.payments.methods(),
+      guestPhoneCodeRequired: (await this.settings.get(ORDERS_SETTINGS))
+        .guestPhoneCodeRequired,
       statuses: Object.values(OrderStatus).map((status) => ({
         status,
         label: STATUS_LABELS[status],
@@ -564,6 +600,28 @@ export class StorefrontController {
   @ApiOkResponse({ type: QuoteResultDto })
   quote(@Body() dto: QuoteDto) {
     return this.shop.quote(dto);
+  }
+
+  @Post('guest-phone')
+  @HttpCode(200)
+  @Throttle(AUTH_THROTTLE)
+  @ApiOperation({ summary: 'Text a code to the phone number of a guest' })
+  @ApiOkResponse({ type: MessageDto })
+  async sendGuestCode(@Body() dto: PhoneCodeDto) {
+    return { message: await this.accounts.sendGuestCode(dto.phone) };
+  }
+
+  @Post('guest-phone/confirm')
+  @HttpCode(200)
+  @Throttle(AUTH_THROTTLE)
+  @ApiOperation({
+    summary: 'Confirm it with the code, for orders in the next hour',
+  })
+  @ApiOkResponse({ type: MessageDto })
+  @ApiBadRequestResponse({ description: 'Wrong or expired code.' })
+  async confirmGuestPhone(@Body() dto: ConfirmPhoneDto) {
+    await this.accounts.confirmGuestPhone(dto);
+    return { message: 'Your phone number is confirmed.' };
   }
 
   @Post('orders')

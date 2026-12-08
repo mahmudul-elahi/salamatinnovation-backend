@@ -37,6 +37,12 @@ export const ORDERS_SETTINGS = defineSettingsGroup({
       .describe(
         'Cancel pending online-payment orders nothing was paid for after this long; 0: never',
       ),
+    guestPhoneCodeRequired: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Guests must confirm their phone number with an SMS code before ordering (needs the SMS settings)',
+      ),
     sslcommerzSandbox: z.boolean().default(true),
     sslcommerzStoreId: optionalText(100).default(null),
     sslcommerzStorePassword: optionalText(200).default(null),

@@ -75,7 +75,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | `ralphjsmit/laravel-seo` | 13 | `Seo` table |
 | `milon/barcode` | 13 | `bwip-js` |
 | `barryvdh/laravel-dompdf` + `resources/views/pdf/*` | 09 | pdfmake templates (full list in step 09) |
-| `azmolla/fraud-checker-bd-courier-laravel` | 28 | fraud check adapter |
+| `azmolla/fraud-checker-bd-courier-laravel` | 28 | dropped: `fraud-check.service.ts` uses our parcels and bdcourier.com |
 | `spatie/laravel-medialibrary` (`resources/views/spatie/*`) | 08 | `FilesService` |
 | `maatwebsite/excel` | 09 | `exceljs` |
 | `lang/en/*.php`, `Common/Language/LanguageController` | 10 | frontend translations or `GET /api/languages/:locale` |

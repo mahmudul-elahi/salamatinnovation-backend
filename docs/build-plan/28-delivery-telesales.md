@@ -1,6 +1,29 @@
 # Step 28: Couriers, fraud check, delivery charges, telesales
 
-**Status:** ⬜ · **Depends on:** 18, 25
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 18, 25
+
+## What exists
+- `src/modules/couriers/`: one adapter per courier (`adapters/`), `shipments.service.ts` (book, list, track, take over news), `courier-webhooks.service.ts`, `courier-imports.service.ts` (Pathao sync, Steadfast file), `fraud-check.service.ts`.
+- `src/modules/delivery/` (charges per area), `src/modules/telesales/`, `src/infrastructure/sms/` (REVE SMS), phone codes in `src/modules/storefront/`.
+- `prisma/schema/delivery.prisma`, migration `20261216100000_delivery_telesales`.
+- See the README sections "Couriers and delivery" and "Telesales". The design below is the original plan; where they differ, the code and this part are right.
+
+## Decisions
+Different from Laravel or the plan:
+- **A second booking is refused** while the sale has a parcel that is not cancelled or returned; `again: true` books anyway. Laravel booked again and forgot the first consignment.
+- **Every parcel has a `state`** next to the courier's own words, so lists, fraud checks and the website treat the couriers alike.
+- **Old news never undoes newer news.** A late message only joins the history.
+- **A failed pick-up does not count against the customer** in fraud checks; Laravel counted it as cancelled.
+- **Fraud checks** use the parcels known here and bdcourier.com (kept a day). The PHP package that signed in to the couriers' own merchant sites is dropped: bdcourier.com covers them.
+- **The Pathao sync runs in the background**, since it can take hundreds of requests.
+- **Whole taka** are collected: Pathao takes no decimals.
+- **`telesale-customers` is the `contacts` lookup**, which gives name, phone and address.
+- **Guests' phone codes** are enforced by the API when `guestPhoneCodeRequired` (orders settings) is on. In tekzo-api only the website's page asked for them. Off by default.
+- **SMS limits:** one code a minute and five a day per number, Bangladeshi mobiles only, and a daily total (`dailyLimit`).
+- **No circuit breaker:** calls stop after 20 seconds, and only an expired Pathao token is tried again. A repeated booking could send two riders.
+- **New:** one charge for a whole district or thana.
+
+Not built: booking the couriers' cash-on-delivery payouts in the accounts (optional in the plan). Record them as customer payments.
 
 ## Goal
 Book deliveries with Pathao, Steadfast and RedX from a sale, track them (polling and webhooks), import and sync courier orders, check a phone number's courier history for fraud risk, manage delivery charges, and run telesales (outbound calls with results).
@@ -97,92 +120,92 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (41)
 
-- [ ] `GET /api/admin/landlord/setting/area-shipping-charges` (AreaShippingChargeController@index)
-- [ ] `PATCH /api/admin/landlord/setting/area-shipping-charges/{area}` (AreaShippingChargeController@update)
-- [ ] `GET /api/admin/landlord/setting/delivery-charge-settings` (DeliveryChargeSettingController@index)
-- [ ] `POST /api/admin/landlord/setting/delivery-charge-settings` (DeliveryChargeSettingController@update)
-- [ ] `GET /api/admin/landlord/telesale-results` (TelesaleResultController@index)
-- [ ] `POST /api/admin/landlord/telesale-results` (TelesaleResultController@store)
-- [ ] `DELETE /api/admin/landlord/telesale-results/{telesale_result}` (TelesaleResultController@destroy)
-- [ ] `GET /api/admin/landlord/telesale-results/{telesale_result}` (TelesaleResultController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/telesale-results/{telesale_result}` (TelesaleResultController@update)
-- [ ] `GET /api/admin/landlord/telesales` (TelesaleController@index)
-- [ ] `POST /api/admin/landlord/telesales` (TelesaleController@store)
-- [ ] `GET /api/admin/landlord/telesales/check-number` (TelesaleController@checkNumber)
-- [ ] `DELETE /api/admin/landlord/telesales/{telesale}` (TelesaleController@destroy)
-- [ ] `GET /api/admin/landlord/telesales/{telesale}` (TelesaleController@show)
-- [ ] `PUT|PATCH /api/admin/landlord/telesales/{telesale}` (TelesaleController@update)
-- [ ] `PATCH /api/admin/landlord/telesales/{telesale}/result` (TelesaleController@result)
-- [ ] `GET /api/admin/pos/bdcourier/check-fraud` (BdCourierController@checkFraud)
-- [ ] `GET /api/admin/pos/bdcourier/check-fraud-api` (BdCourierController@checkFraudViaBdCourierApi)
-- [ ] `GET /api/admin/pos/courier-orders` (CourierOrderController@index)
-- [ ] `GET /api/admin/pos/pathao-orders` (PathaoController@index)
-- [ ] `POST /api/admin/pos/pathao-orders/sync` (PathaoController@syncOrders)
-- [ ] `GET /api/admin/pos/pathao/cities` (PathaoController@cities)
-- [ ] `GET /api/admin/pos/pathao/cities/{cityId}/zones` (PathaoController@zones)
-- [ ] `GET /api/admin/pos/pathao/stores` (PathaoController@stores)
-- [ ] `GET /api/admin/pos/pathao/track/{consignmentId}` (PathaoController@track)
-- [ ] `GET /api/admin/pos/pathao/zones/{zoneId}/areas` (PathaoController@areas)
-- [ ] `GET /api/admin/pos/redx-orders` (RedxController@index)
-- [ ] `GET /api/admin/pos/redx/areas` (RedxController@areas)
-- [ ] `GET /api/admin/pos/redx/stores` (RedxController@stores)
-- [ ] `GET /api/admin/pos/redx/track/{trackingId}` (RedxController@track)
-- [ ] `POST /api/admin/pos/sales/{sale}/pathao-order` (PathaoController@storeOrder)
-- [ ] `POST /api/admin/pos/sales/{sale}/redx-order` (RedxController@storeOrder)
-- [ ] `POST /api/admin/pos/sales/{sale}/steadfast-order` (SteadfastController@storeOrder)
-- [ ] `GET /api/admin/pos/steadfast-orders` (SteadfastController@index)
-- [ ] `POST /api/admin/pos/steadfast-orders/import` (SteadfastController@importOrders)
-- [ ] `GET /api/admin/pos/steadfast/districts` (SteadfastController@districts)
-- [ ] `GET /api/admin/pos/steadfast/districts/{districtId}/thanas` (SteadfastController@thanas)
-- [ ] `GET /api/admin/pos/steadfast/track/{consignmentId}` (SteadfastController@track)
-- [ ] `POST /api/webhooks/pathao` (PathaoController@webhook)
-- [ ] `POST /api/webhooks/redx` (RedxController@webhook)
-- [ ] `POST /api/webhooks/steadfast` (SteadfastController@webhook)
+- [x] `GET /api/admin/landlord/setting/area-shipping-charges` (AreaShippingChargeController@index) → GET /api/areas/shipping-charges
+- [x] `PATCH /api/admin/landlord/setting/area-shipping-charges/{area}` (AreaShippingChargeController@update) → PATCH /api/areas/:id/shipping-charge
+- [x] `GET /api/admin/landlord/setting/delivery-charge-settings` (DeliveryChargeSettingController@index) → GET /api/settings/delivery
+- [x] `POST /api/admin/landlord/setting/delivery-charge-settings` (DeliveryChargeSettingController@update) → PATCH /api/settings/delivery
+- [x] `GET /api/admin/landlord/telesale-results` (TelesaleResultController@index) → /api/telesale-results
+- [x] `POST /api/admin/landlord/telesale-results` (TelesaleResultController@store) → /api/telesale-results
+- [x] `DELETE /api/admin/landlord/telesale-results/{telesale_result}` (TelesaleResultController@destroy) → /api/telesale-results
+- [x] `GET /api/admin/landlord/telesale-results/{telesale_result}` (TelesaleResultController@show) → /api/telesale-results
+- [x] `PUT|PATCH /api/admin/landlord/telesale-results/{telesale_result}` (TelesaleResultController@update) → /api/telesale-results
+- [x] `GET /api/admin/landlord/telesales` (TelesaleController@index) → /api/telesales
+- [x] `POST /api/admin/landlord/telesales` (TelesaleController@store) → /api/telesales
+- [x] `GET /api/admin/landlord/telesales/check-number` (TelesaleController@checkNumber) → GET /api/telesales/check-number
+- [x] `DELETE /api/admin/landlord/telesales/{telesale}` (TelesaleController@destroy) → /api/telesales
+- [x] `GET /api/admin/landlord/telesales/{telesale}` (TelesaleController@show) → /api/telesales
+- [x] `PUT|PATCH /api/admin/landlord/telesales/{telesale}` (TelesaleController@update) → /api/telesales
+- [x] `PATCH /api/admin/landlord/telesales/{telesale}/result` (TelesaleController@result) → PATCH /api/telesales/:id/result
+- [x] `GET /api/admin/pos/bdcourier/check-fraud` (BdCourierController@checkFraud) → GET /api/fraud-check/:phone
+- [x] `GET /api/admin/pos/bdcourier/check-fraud-api` (BdCourierController@checkFraudViaBdCourierApi) → GET /api/fraud-check/:phone?live=true
+- [x] `GET /api/admin/pos/courier-orders` (CourierOrderController@index) → GET /api/shipments
+- [x] `GET /api/admin/pos/pathao-orders` (PathaoController@index) → GET /api/shipments?provider=PATHAO
+- [x] `POST /api/admin/pos/pathao-orders/sync` (PathaoController@syncOrders) → POST /api/couriers/pathao/sync
+- [x] `GET /api/admin/pos/pathao/cities` (PathaoController@cities) → GET /api/couriers/pathao/cities
+- [x] `GET /api/admin/pos/pathao/cities/{cityId}/zones` (PathaoController@zones) → GET /api/couriers/pathao/zones?parentId=
+- [x] `GET /api/admin/pos/pathao/stores` (PathaoController@stores) → GET /api/couriers/pathao/stores
+- [x] `GET /api/admin/pos/pathao/track/{consignmentId}` (PathaoController@track) → GET /api/shipments/:id/track
+- [x] `GET /api/admin/pos/pathao/zones/{zoneId}/areas` (PathaoController@areas) → GET /api/couriers/pathao/areas?parentId=
+- [x] `GET /api/admin/pos/redx-orders` (RedxController@index) → GET /api/shipments?provider=REDX
+- [x] `GET /api/admin/pos/redx/areas` (RedxController@areas) → GET /api/couriers/redx/areas
+- [x] `GET /api/admin/pos/redx/stores` (RedxController@stores) → GET /api/couriers/redx/stores
+- [x] `GET /api/admin/pos/redx/track/{trackingId}` (RedxController@track) → GET /api/shipments/:id/track
+- [x] `POST /api/admin/pos/sales/{sale}/pathao-order` (PathaoController@storeOrder) → POST /api/sales/:id/shipments
+- [x] `POST /api/admin/pos/sales/{sale}/redx-order` (RedxController@storeOrder) → POST /api/sales/:id/shipments
+- [x] `POST /api/admin/pos/sales/{sale}/steadfast-order` (SteadfastController@storeOrder) → POST /api/sales/:id/shipments
+- [x] `GET /api/admin/pos/steadfast-orders` (SteadfastController@index) → GET /api/shipments?provider=STEADFAST
+- [x] `POST /api/admin/pos/steadfast-orders/import` (SteadfastController@importOrders) → POST /api/couriers/steadfast/import
+- [x] `GET /api/admin/pos/steadfast/districts` (SteadfastController@districts) → GET /api/couriers/steadfast/districts
+- [x] `GET /api/admin/pos/steadfast/districts/{districtId}/thanas` (SteadfastController@thanas) → GET /api/couriers/steadfast/thanas?parentId=
+- [x] `GET /api/admin/pos/steadfast/track/{consignmentId}` (SteadfastController@track) → GET /api/shipments/:id/track
+- [x] `POST /api/webhooks/pathao` (PathaoController@webhook) → POST /api/webhooks/couriers/pathao
+- [x] `POST /api/webhooks/redx` (RedxController@webhook) → POST /api/webhooks/couriers/redx
+- [x] `POST /api/webhooks/steadfast` (SteadfastController@webhook) → POST /api/webhooks/couriers/steadfast
 
 ### Tables (4)
 
-- [ ] `courier_orders`: Pos/Courier/CourierOrder
-- [ ] `fraud_check_records`: Pos/Courier/FraudCheckRecord
-- [ ] `telesale_results`: Pos/Telesale/TelesaleResult
-- [ ] `telesales`: Pos/Telesale/Telesale
+- [x] `courier_orders`: Pos/Courier/CourierOrder → `shipments`, `shipment_events`
+- [x] `fraud_check_records`: Pos/Courier/FraudCheckRecord → `fraud_checks`
+- [x] `telesale_results`: Pos/Telesale/TelesaleResult
+- [x] `telesales`: Pos/Telesale/Telesale
 
 ### Permissions (34)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_pathao_order` → `couriers:write`
-- [ ] `create_redx_order` → `couriers:write`
-- [ ] `create_steadfast_order` → `couriers:write`
-- [ ] `create_telesale_results` → `telesale_results:write`
-- [ ] `create_telesales` → `telesales:write`
-- [ ] `delete_telesale_results` → `telesale_results:delete`
-- [ ] `delete_telesales` → `telesales:delete`
-- [ ] `import_steadfast_orders` → `couriers:import`
-- [ ] `sync_pathao_orders` → `couriers:sync`
-- [ ] `update_area_shipping_charges` → `delivery:write`
-- [ ] `update_delivery_charge_settings` → `delivery:write`
-- [ ] `update_telesale_results` → `telesale_results:write`
-- [ ] `update_telesales` → `telesales:write`
-- [ ] `view_area_shipping_charges` → `delivery:read`
-- [ ] `view_bdcourier_check_fraud` → `couriers:read`
-- [ ] `view_bdcourier_check_fraud_api` → `couriers:read`
-- [ ] `view_courier_orders` → `couriers:read`
-- [ ] `view_delivery_charge_settings` → `delivery:read`
-- [ ] `view_pathao_areas` → `couriers:read`
-- [ ] `view_pathao_cities` → `couriers:read`
-- [ ] `view_pathao_orders` → `couriers:read`
-- [ ] `view_pathao_stores` → `couriers:read`
-- [ ] `view_pathao_trackings` → `couriers:read`
-- [ ] `view_pathao_zones` → `couriers:read`
-- [ ] `view_redx_areas` → `couriers:read`
-- [ ] `view_redx_orders` → `couriers:read`
-- [ ] `view_redx_stores` → `couriers:read`
-- [ ] `view_redx_trackings` → `couriers:read`
-- [ ] `view_steadfast_districts` → `couriers:read`
-- [ ] `view_steadfast_orders` → `couriers:read`
-- [ ] `view_steadfast_thanas` → `couriers:read`
-- [ ] `view_steadfast_trackings` → `couriers:read`
-- [ ] `view_telesale_results` → `telesale_results:read`
-- [ ] `view_telesales` → `telesales:read`
+- [x] `create_pathao_order` → `couriers:write`
+- [x] `create_redx_order` → `couriers:write`
+- [x] `create_steadfast_order` → `couriers:write`
+- [x] `create_telesale_results` → `telesale_results:write`
+- [x] `create_telesales` → `telesales:write`
+- [x] `delete_telesale_results` → `telesale_results:delete`
+- [x] `delete_telesales` → `telesales:delete`
+- [x] `import_steadfast_orders` → `couriers:import`
+- [x] `sync_pathao_orders` → `couriers:sync`
+- [x] `update_area_shipping_charges` → `delivery:write`
+- [x] `update_delivery_charge_settings` → `delivery:write`
+- [x] `update_telesale_results` → `telesale_results:write`
+- [x] `update_telesales` → `telesales:write`
+- [x] `view_area_shipping_charges` → `delivery:read`
+- [x] `view_bdcourier_check_fraud` → `couriers:read`
+- [x] `view_bdcourier_check_fraud_api` → `couriers:read`
+- [x] `view_courier_orders` → `couriers:read`
+- [x] `view_delivery_charge_settings` → `delivery:read`
+- [x] `view_pathao_areas` → `couriers:read`
+- [x] `view_pathao_cities` → `couriers:read`
+- [x] `view_pathao_orders` → `couriers:read`
+- [x] `view_pathao_stores` → `couriers:read`
+- [x] `view_pathao_trackings` → `couriers:read`
+- [x] `view_pathao_zones` → `couriers:read`
+- [x] `view_redx_areas` → `couriers:read`
+- [x] `view_redx_orders` → `couriers:read`
+- [x] `view_redx_stores` → `couriers:read`
+- [x] `view_redx_trackings` → `couriers:read`
+- [x] `view_steadfast_districts` → `couriers:read`
+- [x] `view_steadfast_orders` → `couriers:read`
+- [x] `view_steadfast_thanas` → `couriers:read`
+- [x] `view_steadfast_trackings` → `couriers:read`
+- [x] `view_telesale_results` → `telesale_results:read`
+- [x] `view_telesales` → `telesales:read`
 
 </details>

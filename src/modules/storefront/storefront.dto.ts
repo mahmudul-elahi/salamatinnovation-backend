@@ -11,6 +11,7 @@ import {
   OrderPaymentMethod,
   OrderStatus,
   ReviewStatus,
+  ShipmentState,
   SocialProvider,
 } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
@@ -135,6 +136,18 @@ export class ConfirmEmailDto extends EmailDto {
   code!: string;
 }
 
+export class PhoneCodeDto {
+  @ApiProperty({ example: '01712345678' })
+  @IsPhone()
+  phone!: string;
+}
+
+export class ConfirmPhoneDto extends PhoneCodeDto {
+  @ApiProperty({ example: '482913' })
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code!: string;
+}
+
 export class ResetDto extends ConfirmEmailDto {
   @ApiProperty({ minLength: 8, maxLength: 72 })
   @IsString()
@@ -198,6 +211,7 @@ export class CustomerProfileDto {
   @ApiProperty({ type: String, nullable: true }) email!: string | null;
   @ApiProperty() emailVerified!: boolean;
   @ApiProperty({ type: String, nullable: true }) phone!: string | null;
+  @ApiProperty() phoneVerified!: boolean;
   @ApiProperty({ type: String, nullable: true })
   secondaryPhone!: string | null;
   @ApiProperty({ enum: Gender, enumName: 'Gender', nullable: true })
@@ -395,6 +409,22 @@ class CustomerHistoryDto {
   @ApiProperty() at!: Date;
 }
 
+class ParcelNewsDto {
+  @ApiProperty({ example: 'In transit' }) status!: string;
+  @ApiProperty({ type: String, nullable: true }) message!: string | null;
+  @ApiProperty() at!: Date;
+}
+
+class CustomerParcelDto {
+  @ApiProperty({ example: 'Pathao' }) courier!: string;
+  @ApiProperty() trackingCode!: string;
+  @ApiProperty({ type: String, nullable: true }) trackingUrl!: string | null;
+  @ApiProperty({ enum: ShipmentState, enumName: 'ShipmentState' })
+  state!: ShipmentState;
+  @ApiProperty({ type: [ParcelNewsDto], description: 'Newest first' })
+  history!: ParcelNewsDto[];
+}
+
 export class CustomerOrderDto {
   @ApiProperty() id!: string;
   @ApiProperty() number!: string;
@@ -423,6 +453,7 @@ export class CustomerOrderDto {
   trackUrl!: string | null;
   @ApiProperty({ type: [CustomerPaymentDto] }) payments!: CustomerPaymentDto[];
   @ApiProperty({ type: [CustomerHistoryDto] }) history!: CustomerHistoryDto[];
+  @ApiProperty({ type: [CustomerParcelDto] }) parcels!: CustomerParcelDto[];
   @ApiProperty() placedAt!: Date;
 }
 
@@ -464,6 +495,12 @@ class StatusDto {
 }
 
 export class OrderOptionsDto {
+  @ApiProperty({
+    description:
+      'Guests confirm their phone number with an SMS code before ordering',
+  })
+  guestPhoneCodeRequired!: boolean;
+
   @ApiProperty({
     enum: OrderPaymentMethod,
     enumName: 'OrderPaymentMethod',

@@ -34,6 +34,10 @@ import { escapeHtml } from '../../infrastructure/mail/escape-html.js';
 import { MailTransportService } from '../../infrastructure/mail/mail-transport.service.js';
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { COMPANY_SETTINGS } from './definitions/company.settings.js';
+import {
+  COURIERS_SETTINGS,
+  SMS_SETTINGS,
+} from './definitions/delivery.settings.js';
 import { EMAIL_SETTINGS } from './definitions/email.settings.js';
 import { HR_SETTINGS } from './definitions/hr.settings.js';
 import { INVENTORY_SETTINGS } from './definitions/inventory.settings.js';
@@ -307,7 +311,7 @@ export class SettingsController {
   // Delivery charges inside and outside Dhaka
 
   @Get('delivery')
-  @RequirePermissions('settings:read')
+  @RequirePermissions('delivery:read')
   @ApiOperation({ summary: 'Delivery charges inside and outside Dhaka' })
   @ApiOkResponse({ schema: settingsApiSchema(DELIVERY_SETTINGS, 'view') })
   getDelivery() {
@@ -315,7 +319,7 @@ export class SettingsController {
   }
 
   @Patch('delivery')
-  @RequirePermissions('settings:write')
+  @RequirePermissions('delivery:write')
   @ApiOperation({
     summary: 'Change the delivery charges',
     description: PATCH_NOTE,
@@ -325,6 +329,49 @@ export class SettingsController {
   @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
   updateDelivery(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
     return this.admin.update(DELIVERY_SETTINGS, objectBody(body), actor.id);
+  }
+
+  // Courier accounts and webhook secrets
+
+  @Get('couriers')
+  @RequirePermissions('settings:read')
+  @ApiOperation({ summary: 'Courier accounts and webhook secrets' })
+  @ApiOkResponse({ schema: settingsApiSchema(COURIERS_SETTINGS, 'view') })
+  getCouriers() {
+    return this.admin.view(COURIERS_SETTINGS);
+  }
+
+  @Patch('couriers')
+  @RequirePermissions('settings:write')
+  @ApiOperation({
+    summary: 'Change the courier accounts',
+    description: PATCH_NOTE,
+  })
+  @ApiBody({ schema: settingsApiSchema(COURIERS_SETTINGS, 'patch') })
+  @ApiOkResponse({ schema: settingsApiSchema(COURIERS_SETTINGS, 'view') })
+  @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
+  updateCouriers(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
+    return this.admin.update(COURIERS_SETTINGS, objectBody(body), actor.id);
+  }
+
+  // Text messages
+
+  @Get('sms')
+  @RequirePermissions('settings:read')
+  @ApiOperation({ summary: 'Text messages' })
+  @ApiOkResponse({ schema: settingsApiSchema(SMS_SETTINGS, 'view') })
+  getSms() {
+    return this.admin.view(SMS_SETTINGS);
+  }
+
+  @Patch('sms')
+  @RequirePermissions('settings:write')
+  @ApiOperation({ summary: 'Change the SMS account', description: PATCH_NOTE })
+  @ApiBody({ schema: settingsApiSchema(SMS_SETTINGS, 'patch') })
+  @ApiOkResponse({ schema: settingsApiSchema(SMS_SETTINGS, 'view') })
+  @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
+  updateSms(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
+    return this.admin.update(SMS_SETTINGS, objectBody(body), actor.id);
   }
 
   // Notifications

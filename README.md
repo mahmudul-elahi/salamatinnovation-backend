@@ -69,6 +69,7 @@ src/
   infrastructure/
     redis/                RedisService (ioredis), Redis-backed rate-limit storage and lock store
     mail/                 MailService (enqueue rendered mail), BullMQ MailProcessor, SMTP transport (settings or env)
+    sms/                  SmsService (REVE SMS) with a daily limit
     storage/              object storage disks (@nestjs/storage, MinIO/S3) and bucket bootstrap
     scanner/              malware scanner (ClamAV clamd)
     images/               image checks and resizing (sharp), public images (logos) and their upload decorator
@@ -107,6 +108,9 @@ src/
     dashboard/            dashboard totals and charts, trading result, income statement
     orders/               online and phone orders, gateways, webhooks, order confirmations, carts
     storefront/           the website's API: products and search, content, accounts, cart, checkout
+    couriers/             Pathao, Steadfast and RedX: booking, tracking, webhooks, sync and import, fraud checks
+    delivery/             delivery charges per area
+    telesales/            calls of the telesales team and their results
     cms/                  website content: pages, sliders, blog, outlets, careers, reviews, messages
     promotions/           coupons, timed offers, elite tiers and points, EMI plans
     pre-owned/            used devices for sale, devices customers want to sell us
@@ -505,6 +509,35 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Order confirmations** are phone and social media orders. Saving one raises a confirmed order; edits reach it only while it is still confirmed.
 - Gateways and sign-in keys: `PATCH /api/settings/orders`. Delivery charges: `PATCH /api/settings/delivery`. `cancelUnpaidAfterMinutes` cancels unpaid online orders (off by default).
 
+## Couriers and delivery
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/couriers`, `/:provider/:places` (stores, cities, zones, areas, districts, thanas) | `couriers:read` |
+| `POST /api/sales/:id/shipments` | `sales:read` and `couriers:write` |
+| `GET /api/shipments`, `/:id/track`, `GET /api/fraud-check/:phone?live=true` | `couriers:read` |
+| `POST /api/couriers/pathao/sync` (`GET`: how it went), `POST /api/couriers/steadfast/import` | `couriers:read` with `couriers:sync`, `couriers:import` |
+| `GET`, `PATCH /api/settings/delivery`, `/api/areas/shipping-charges`, `PATCH /api/areas/:id/shipping-charge` | `delivery:read`, `:write` |
+| `POST /api/webhooks/couriers/:provider` | public, with the courier's secret |
+
+- **Booking** takes the recipient, address and due amount from the sale. A sale with a parcel on the way is refused unless you send `again: true`.
+- **`status`** is the courier's own text, **`state`** the same for all couriers (`stateOf()` in `courier.ts`). Late messages never undo newer ones.
+- **Webhooks** are saved once and handled by the `couriers` queue. Without a secret in the settings, every message is refused.
+- **Parcels made at the courier** come in with the sync or the import, linked to the sale by invoice number.
+- **Fraud risk:** danger when half or more parcels were cancelled or returned, warning from a fifth.
+- **An area's own charge** comes before the inside and outside Dhaka charges; 0 is free.
+- Courier accounts: `PATCH /api/settings/couriers`. Pathao and RedX start in their sandbox.
+
+## Telesales
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/telesales`, `PATCH /:id/result`, `GET /check-number?phone=` | `telesales:read`, `:write`, `:delete` |
+| `/api/telesale-results` | `telesale_results:read`, `:write`, `:delete` |
+
+- **A known number** (first or second phone) links the call to the customer and fills in an empty name and address. Calls show in the customer's timeline.
+- A result that calls use can't be deleted; switch it off.
+
 ## Promotions: coupons, offers, elite tiers, EMI
 
 | Endpoint | Permission |
@@ -561,8 +594,8 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 | Endpoint | Who |
 | --- | --- |
 | `POST /auth/register`, `/login`, `/social/:provider`, `/forgot-password`, `/reset-password` | anyone |
-| `/me`, `/me/dashboard`, `/me/password`, `/me/email`, `/me/social-accounts`, `/me/addresses`, `/me/cart`, `/me/wishlist`, `/me/orders` | the customer |
-| `GET /order-options`, `/districts`, `/districts/:id/areas`; `POST /quote`, `/orders` | anyone |
+| `/me`, `/me/dashboard`, `/me/password`, `/me/email`, `/me/phone`, `/me/social-accounts`, `/me/addresses`, `/me/cart`, `/me/wishlist`, `/me/orders` | the customer |
+| `GET /order-options`, `/districts`, `/districts/:id/areas`; `POST /quote`, `/guest-phone`, `/guest-phone/confirm`, `/orders` | anyone |
 | `GET /products`, `/products/slugs`, `/products/:slug`, `/products/:slug/reviews`, `/categories`, `/categories/showcase`, `/categories/:slug`, `/brands`, `/brands/:slug` | anyone |
 | `GET /sliders`, `/popup`, `/reels`, `/faqs`, `/news`, `/blog/posts`, `/blog/categories`, `/team`, `/outlets`, `/careers`, `/happy-customers`, `/press`, `/vlogs`, `/pages/:slug?store=` | anyone |
 | `POST /careers/:slug/applications` (with a CV), `/contact-messages` | anyone |
@@ -572,6 +605,7 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 | `GET /orders/:number?token=`, `/orders/:number/invoice?token=`, `POST /orders/:number/pay` | whoever has the order's token |
 | `GET /order-tracking/:number`; `POST /warranty-requests`, `/product-verifications`, `/product-verifications/search` | anyone |
 
+- **Phone codes** go by SMS (`PATCH /api/settings/sms`): one a minute and five a day per number. With `guestPhoneCodeRequired` in the orders settings, guests confirm their number before ordering.
 - **Product lists** filter by category, brand, price, stock and flag, and search forgives typing mistakes. They are at most 4 seconds old; the product page is always current.
 - **`?store=<slug>`** adds one online store's own content and SEO to what all stores share.
 - **Checkout** (`POST /me/orders`) orders the ticked cart lines; `POST /orders` is the guest version. Prices, gifts and delivery always come from the server. Both answer with `paymentUrl` for online payments; `bookingOnly` pays only the booking amount.

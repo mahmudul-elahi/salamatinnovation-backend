@@ -81,6 +81,13 @@ export const AuditEntity = {
   PreOwned: 'PreOwned',
   /** Label = "SDR-000012". */
   SellRequest: 'SellRequest',
+  /** A parcel at a courier; label = "Pathao DS261026FL6F2J". */
+  Shipment: 'Shipment',
+  /** A delivery area whose charge changed; label = its name. */
+  Area: 'Area',
+  /** A telesales call; label = name and phone number. */
+  Telesale: 'Telesale',
+  TelesaleResult: 'TelesaleResult',
   /** Website content. */
   Page: 'Page',
   Slider: 'Slider',

@@ -23,7 +23,7 @@ These replace the design further down where they differ.
 - **Edits** (`PUT`) are Laravel's full edit. Only lines whose goods change move stock; the journal entry is reversed and reposted on the sale's own date. Refused (409) when a changed line was returned, when the total no longer covers the payments, or when the customer changes while it has payments.
 - **Deleting** is refused while a sale has payments (void them first). Laravel deleted the payments with it.
 - **Credit limit:** a sale that leaves more due is refused when the customer would owe more than their limit, all branches together, less advances.
-- **Not built:** held carts, and discount, price or due limits per role (no Laravel equivalent); coupons (step 26); courier booking (step 28).
+- **Not built:** held carts, and discount, price or due limits per role (no Laravel equivalent); coupons (step 26); courier booking (built in step 28).
 
 ## Laravel code to read
 - `Services/Pos/Sale/SaleService.php` (read all of it). Order in `SaleController@store`: `tenantProductSerialLog` → `create` → `createItem` → **`createPurchaseForProductItems`** (despite the name: trade-in lines become a purchase from the customer) → `saleTransaction` → `stockUpdate` → `profitLossRecalculate`
@@ -41,7 +41,7 @@ These replace the design further down where they differ.
 4. **Update** (`PUT pos/sales/{id}`): changes lines, restores stock and serials for removed lines, applies new ones, recalculates profit.
 5. **Delete:** stock and serials back, items, payments and ledger removed, sale deleted.
 6. **Pay later** (`sale-payment/{sale}`), payments list (`sale-transactions`), change seller (`sales/{id}/update-seller`), invoice data and PDF, recipient name/phone/address for delivery.
-7. Book a courier from the sale (step 28).
+7. Book a courier from the sale (step 28: `POST /api/sales/:id/shipments`).
 
 ## NestJS design
 ```prisma

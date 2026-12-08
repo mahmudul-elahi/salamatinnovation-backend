@@ -61,6 +61,8 @@ model Branch {
   newsPosts   NewsPost[]
   teamMembers TeamMember[]
 
+  shipments Shipment[]
+
   @@index([isActive])
   @@index([type, isActive])
   @@map("branches")

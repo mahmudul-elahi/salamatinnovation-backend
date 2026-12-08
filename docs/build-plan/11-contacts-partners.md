@@ -58,7 +58,7 @@ Every party the business deals with: walk-in and online customers, suppliers, pr
 - **Chunked price-document upload is not ported:** a single upload takes up to 20 MB; bigger files can use the direct-to-storage upload of step 08 later if needed.
 - **The duplicate-phone check comes first** on create: "already belongs to …" is more useful at the counter than "fill in the business name".
 - **Import adds only new numbers.** It never edits a contact already on file; those rows come back in the failure report.
-- **Not in this step:** the storefront tabs of an online customer (cart, wishlist, orders, reviews, elite history, sell requests) come with the storefront data in steps 25–26; the `telesale-customers` lookup with step 28; timeline sources with the modules that own them (sales 18, purchases 17, returns 19, orders 25, telesales 28).
+- **Not in this step:** the storefront tabs of an online customer (cart, wishlist, orders, reviews, elite history, sell requests) come with the storefront data in steps 25–26; the `telesale-customers` lookup is the `contacts` lookup (step 28); timeline sources with the modules that own them (sales 18, purchases 17, returns 19, orders 25, telesales 28).
 
 ## Laravel code to read
 - `Models/Pos/Contact/Contact.php`: `name, email, phone, secondary_phone, business_name, country_id, new_district_id, area_id, address, type, status, online, rating, note, price_document, platform_url, business_logo, profile_picture, order_channel, trade_license_number, tin_number` + storefront login fields (`password, email_verified_at, phone_verified_at, last_login_at`)

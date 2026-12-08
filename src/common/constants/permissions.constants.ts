@@ -806,6 +806,67 @@ export const PERMISSIONS = [
     description: 'Note money received and refunded for orders before approval',
   },
   {
+    name: 'couriers:read',
+    module: 'couriers',
+    description:
+      'View parcels at couriers, track them and check phone numbers for fraud',
+  },
+  {
+    name: 'couriers:write',
+    module: 'couriers',
+    description: 'Book couriers for sales (also needs sales:read)',
+  },
+  {
+    name: 'couriers:sync',
+    module: 'couriers',
+    description: 'Fetch the orders made at Pathao',
+  },
+  {
+    name: 'couriers:import',
+    module: 'couriers',
+    description: "Import Steadfast's order export",
+  },
+  {
+    name: 'delivery:read',
+    module: 'delivery',
+    description: 'View delivery charges',
+  },
+  {
+    name: 'delivery:write',
+    module: 'delivery',
+    description: 'Change delivery charges, also per area',
+  },
+  {
+    name: 'telesales:read',
+    module: 'telesales',
+    description: 'View telesales calls',
+  },
+  {
+    name: 'telesales:write',
+    module: 'telesales',
+    description: 'Note telesales calls and their results',
+  },
+  {
+    name: 'telesales:delete',
+    module: 'telesales',
+    description: 'Delete telesales calls',
+  },
+  {
+    name: 'telesale_results:read',
+    module: 'telesale_results',
+    description: 'View the results a call can have',
+  },
+  {
+    name: 'telesale_results:write',
+    module: 'telesale_results',
+    description: 'Add and change call results',
+  },
+  {
+    name: 'telesale_results:delete',
+    module: 'telesale_results',
+    description: 'Delete call results no call uses',
+  },
+  {
     name: 'order_confirmations:read',
     module: 'orders',
     description:

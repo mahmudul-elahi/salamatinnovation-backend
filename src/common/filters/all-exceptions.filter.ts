@@ -115,19 +115,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const detail =
         exception instanceof Error ? exception.message : String(exception);
       this.logger.error(
-        `[HTTP] ${request.method} ${request.url} - Status ${status} - Error: ${detail}`,
+        `[HTTP] ${request.method} ${hideTokens(request.url)} - Status ${status} - Error: ${detail}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     } else {
       this.logger.warn(
-        `[HTTP] ${request.method} ${request.url} - Status ${status} - Message: ${JSON.stringify(message)}`,
+        `[HTTP] ${request.method} ${hideTokens(request.url)} - Status ${status} - Message: ${JSON.stringify(message)}`,
       );
     }
 
     if (status === HttpStatus.FORBIDDEN) {
       const event: AccessDeniedEvent = {
         method: request.method,
-        path: request.originalUrl.slice(0, 500),
+        path: hideTokens(request.originalUrl).slice(0, 500),
         reason: Array.isArray(message) ? message.join('; ') : message,
       };
       this.events.emit(ACCESS_DENIED_EVENT, event);
@@ -136,3 +136,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     response.status(status).json(errorPayload);
   }
 }
+
+/** Webhook secrets and order links carry a `?token=`. */
+export const hideTokens = (url: string) =>
+  url.replace(/([?&]token=)[^&#]*/gi, '$1***');

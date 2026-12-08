@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { AfterSalesModule } from '../after-sales/after-sales.module.js';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
+import { SmsModule } from '../../infrastructure/sms/sms.module.js';
+import { CouriersModule } from '../couriers/couriers.module.js';
 import { CmsModule } from '../cms/cms.module.js';
 import { EmailTemplatesModule } from '../email-templates/email-templates.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
@@ -41,6 +43,8 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
 @Module({
   imports: [
     EmailTemplatesModule.forFeature([CUSTOMER_CODE_EMAIL]),
+    SmsModule,
+    CouriersModule,
     OrdersModule,
     AccountingModule,
     AfterSalesModule,

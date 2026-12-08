@@ -33,7 +33,7 @@ The paths and answers are new, not copies: `tekzo_website` has to be changed to 
 - [x] `GET /api/v1/customer/orders` → GET /api/storefront/me/orders
 - [x] `GET /api/v1/customer/orders/{id}/detail` → GET /api/storefront/me/orders/:id
 - [x] `GET /api/v1/customer/orders/{id}/payment-history` → GET /api/storefront/me/orders/:id (payments)
-- [x] `GET /api/v1/customer/orders/{id}/tracking` → GET /api/storefront/me/orders/:id (history; courier tracking: step 28)
+- [x] `GET /api/v1/customer/orders/{id}/tracking` → GET /api/storefront/me/orders/:id (`history`, `parcels`)
 - [x] `GET /api/v1/customer/recent-orders` → GET /api/storefront/me/orders
 - [x] `GET /api/v1/customer/statistics` → GET /api/storefront/me/dashboard
 - [x] `GET /api/v1/customer/carts` → GET /api/storefront/me/cart
@@ -144,10 +144,10 @@ The paths and answers are new, not copies: `tekzo_website` has to be changed to 
 
 ## Step 28: SMS codes (4)
 
-- [ ] `POST /api/v1/customer/phone-verify-request`
-- [ ] `POST /api/v1/customer/phone-verify`
-- [ ] `POST /api/v1/customer/gust-phone-verify-request`
-- [ ] `POST /api/v1/customer/gust-phone-verify`
+- [x] `POST /api/v1/customer/phone-verify-request` → POST /api/storefront/me/phone
+- [x] `POST /api/v1/customer/phone-verify` → POST /api/storefront/me/phone/confirm
+- [x] `POST /api/v1/customer/gust-phone-verify-request` → POST /api/storefront/guest-phone
+- [x] `POST /api/v1/customer/gust-phone-verify` → POST /api/storefront/guest-phone/confirm
 
 ## Step 32: SEO (1)
 

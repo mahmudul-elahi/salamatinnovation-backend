@@ -57,7 +57,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 25 | [Online orders, online payments, order confirmation](25-online-orders-payments.md) | ✅ Done (completed 2026-12-08) | 18 |
 | 26 | [Coupons, offers, loyalty, EMI, pre-owned, sell-device requests](26-promotions-loyalty-preowned.md) | ✅ Done (completed 2026-12-08) | 25 |
 | 27 | [Storefront content (CMS), recruitment, search index, cache refresh](27-storefront-content.md) | ✅ Done (completed 2026-12-08) | 12, 08, 25 |
-| 28 | [Couriers, fraud check, delivery charges, telesales](28-delivery-telesales.md) | ⬜ | 18, 25 |
+| 28 | [Couriers, fraud check, delivery charges, telesales](28-delivery-telesales.md) | ✅ Done (completed 2026-12-08) | 18, 25 |
 | 29 | [Chat inbox (WhatsApp, Messenger, Instagram)](29-chat-inbox.md) | ⬜ | 10, 11 |
 | 30 | [Data migration, frontend switch, go-live](30-migration-go-live.md) | ⬜ | all (31–33 included) |
 | 31 | [Integrations hub and developer API](31-integrations-developer-api.md) | ⬜ | 03, 07, 10 |

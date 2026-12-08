@@ -251,8 +251,9 @@ model CustomerAccount {
   /// Lower case.
   email           String?                 @unique @db.VarChar(100)
   emailVerifiedAt DateTime?
-  /// E.164, as typed: not confirmed until phone codes exist (step 28).
+  /// E.164
   phone           String?                 @unique @db.VarChar(20)
+  phoneVerifiedAt DateTime?
   secondaryPhone  String?                 @db.VarChar(20)
   gender          Gender?
   dateOfBirth     DateTime?               @db.Date

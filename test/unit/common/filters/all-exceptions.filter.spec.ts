@@ -5,7 +5,10 @@ import {
   type ArgumentsHost,
 } from '@nestjs/common';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { AllExceptionsFilter } from '../../../../src/common/filters/all-exceptions.filter.js';
+import {
+  AllExceptionsFilter,
+  hideTokens,
+} from '../../../../src/common/filters/all-exceptions.filter.js';
 
 function respond(exception: unknown) {
   const json = vi.fn();
@@ -59,5 +62,16 @@ describe('AllExceptionsFilter', () => {
     );
     expect(body).not.toHaveProperty('internal');
     expect(body.message).toBe('Nope.');
+  });
+});
+
+describe('hideTokens', () => {
+  it('keeps tokens out of the log', () => {
+    expect(hideTokens('/webhooks/couriers/redx?token=abc')).toBe(
+      '/webhooks/couriers/redx?token=***',
+    );
+    expect(hideTokens('/x?page=1&token=a%20b&limit=2')).toBe(
+      '/x?page=1&token=***&limit=2',
+    );
   });
 });
