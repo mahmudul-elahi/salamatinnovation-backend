@@ -110,6 +110,7 @@ src/
     leave/                leave types, yearly allowances, leave requests
     communications/       holidays, events with RSVPs, announcements
     assets/               company assets, who holds them, their ledger and value
+    payroll/              payruns, payslips, allowances and deductions, paying salaries
     audit/                audit log
     health/               Terminus health checks
 prisma/                   schema, migrations, seeders
@@ -595,6 +596,24 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Codes** are the category's prefix and the next number, unless you send one.
 - **Returning** with a condition sets the status: damaged goes to maintenance, lost is retired. Assigning an asset someone holds returns it first.
 - **`currentValue`** falls in a straight line, by the category's yearly rate or else its lifespan. Costs are not posted to accounting.
+
+## Payroll
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET /api/pay-components`; POST, PATCH, DELETE, `PUT /values` | `payroll:read`; `payroll:settings` |
+| `GET /api/payruns`, `/defaults`, `/:id`, `GET /api/payslips` | `payroll:read` |
+| `POST /api/payruns`, `DELETE /:id`, `PUT /api/payslips/:id/lines`, `POST /api/payslips/send` | `payroll:read` and `payroll:write` |
+| `POST /api/payruns/:id/approve`, `/reopen` | `payroll:read` and `payroll:approve` |
+| `POST /api/payslips/pay`, `POST /api/salary-payments/:id/void` | `payroll:read` and `payroll:pay` |
+| `GET /api/payslips/me`; `GET /api/payslips/:id`, `/:id/download` (PDF) | your own once approved, else `payroll:read` |
+
+- **Running:** `POST /api/payruns` with no body pays the last month or week that is over, by the `hr` settings. Or send `from`, `to`, `departmentIds`, `employeeIds`, `basis`, `considerOvertime`, `components`. It covers the branch in `X-Branch-Id`, else all of yours. The result is a draft; `skipped` says who got no payslip and why.
+- **`HOURLY`** pays counted hours over scheduled hours, **`DAILY_LOG`** each day with attendance, **`NONE`** the plain salary. Days off, holidays and paid leave are paid.
+- **Drafts** take bonuses and deductions by hand (`PUT /lines`), never on your own payslip.
+- **Approving** posts the cost on the period's last day (today if that day is closed), and employees see their payslip. `reopen` undoes it while nothing is paid.
+- **`send` and `pay`** take `payrunId` (what is left to do) or `payslipIds`. Paying makes one payment per branch; voiding it unpays all its payslips.
+- Don't enter salaries as expenses as well: they would count twice.
 
 ## Documents: PDF, Excel, barcodes
 

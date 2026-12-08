@@ -19,6 +19,10 @@ import {
   BRANCH_CREATED_EVENT,
   type BranchCreatedEvent,
 } from '../branches/branches.events.js';
+import {
+  PAYRUN_APPROVED_EVENT,
+  type PayrunApprovedEvent,
+} from '../payroll/payroll.constants.js';
 import { NOTIFICATION_SETTINGS } from '../settings/definitions/notifications.settings.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { NotificationsService } from './notifications.service.js';
@@ -85,6 +89,18 @@ export class NotificationsListeners {
       title: `Your ${event.leaveType} for ${days} was ${outcome}`,
       body: event.comment ?? undefined,
       data: { leaveRequestId: event.leaveRequestId, status: event.status },
+    });
+  }
+
+  /** Settings › Notifications › "Payrun". */
+  @OnEvent(PAYRUN_APPROVED_EVENT, { async: true, suppressErrors: true })
+  async payrunApproved(event: PayrunApprovedEvent): Promise<void> {
+    const { notifyOnPayrun } = await this.settings.get(NOTIFICATION_SETTINGS);
+    if (!notifyOnPayrun) return;
+    await this.notifications.notify(event.employeeIds, {
+      type: 'payroll.payslip',
+      title: `Your payslip for ${event.period} is ready`,
+      data: { payrunId: event.payrunId },
     });
   }
 

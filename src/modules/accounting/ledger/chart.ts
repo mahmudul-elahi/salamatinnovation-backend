@@ -71,6 +71,13 @@ export const SYSTEM_ACCOUNTS: SystemAccountDefinition[] = [
     isGroup: false,
   },
   {
+    key: SystemAccount.SALARIES_PAYABLE,
+    code: '2400',
+    name: 'Salaries payable',
+    type: AccountType.LIABILITY,
+    isGroup: false,
+  },
+  {
     key: SystemAccount.DIRECTORS,
     code: '3100',
     name: "Directors' current accounts",
@@ -109,6 +116,13 @@ export const SYSTEM_ACCOUNTS: SystemAccountDefinition[] = [
     key: SystemAccount.COST_OF_GOODS_SOLD,
     code: '5100',
     name: 'Cost of goods sold',
+    type: AccountType.EXPENSE,
+    isGroup: false,
+  },
+  {
+    key: SystemAccount.SALARIES,
+    code: '5200',
+    name: 'Salaries',
     type: AccountType.EXPENSE,
     isGroup: false,
   },

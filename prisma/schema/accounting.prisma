@@ -83,6 +83,7 @@ model JournalEntry {
   saleReturn        SaleReturn?               @relation("SaleReturnEntry")
   saleRefund        SaleReturnSettlement?     @relation("SaleRefundEntry")
   bankRecord        BankRecord?               @relation("BankRecordEntry")
+  salaryPayment     SalaryPayment?            @relation("SalaryPaymentEntry")
 
   @@index([branchId, date])
   @@index([sourceType, sourceId])

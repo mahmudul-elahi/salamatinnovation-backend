@@ -41,6 +41,7 @@ model Employee {
   announcementReceipts  AnnouncementReceipt[]
   assets                Asset[]                @relation("AssetHolder")
   assetMoves            AssetMove[]            @relation("AssetMoveEmployee")
+  payslips              Payslip[]
 
   @@index([designationId])
   @@index([departmentId])

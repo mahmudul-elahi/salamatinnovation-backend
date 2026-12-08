@@ -1,16 +1,40 @@
 # Step 24: Payroll and payslips
 
-**Status:** ⬜ · **Depends on:** 23, 16
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 23, 16
 
 ## Goal
 Run payroll for a period from salary, attendance, leave, holidays, allowances and deductions; review it; send PDF payslips by email; ⭐ post salary cost to accounting.
 
-## From step 22 (attendance)
-- Use `COUNTED` days (not rejected or cancelled), each day's `scheduledMinutes` and its finished sessions; a session never punched out counts as 0. Breaks are inside worked time. Days can be changed later, so a payrun must keep its own numbers.
+## What exists
+- `src/modules/payroll/`: `payroll-calculator.ts` (Laravel's `PayrunCalculationService`), `payroll-period.ts`, payruns, payslips (lines, PDF, email, paying), allowances and deductions.
+- Tables `pay_components`, `payruns`, `payslips`, `payslip_items`, `salary_payments`. Accounts `5200 Salaries` and `2400 Salaries payable`.
+- Settings (group `hr`): `payrunPeriod`, `payrunBasis`, `considerOvertime`, `payrunExcluded*Ids`, `latesPerLostDay`, `hourLeavePaysWholeDay`.
+- See the README section "Payroll". The design below is the original plan; where they differ, the code and this part are right. "Laravel behaviour to match" below is not exact: by the hour, Laravel pays worked hours over scheduled hours of the whole period.
 
-## From step 23 (leave)
-- `loadAwayDays` (`src/modules/attendance/away-days.ts`) gives each employee's holidays, approved leave (`isPaid`, whole day, half day or seconds) and managers' marks per day. A mark outranks a holiday and leave; attendance outranks all.
-- Laravel pays a whole day for paid leave by the hour. Decide whether half days and hours pay only their part.
+## Decisions
+Same as Laravel:
+- Days off, holidays and paid leave are paid in full, and work on those days adds nothing. Overtime pays 1.5 times.
+- `NONE` pays the salary only, without allowances and deductions, also to someone who joined during the period.
+- Fixed allowances and deductions count in full however few days were worked.
+- ⚠️ Owner decision: paid leave of a few hours pays the whole day (`hourLeavePaysWholeDay`, on). Off, it pays those hours. Half days, which Laravel does not have, always pay half.
+
+Different from Laravel:
+- **Nobody gets two payslips for the same day.** Laravel paid twice when a payrun was run again.
+- **A period other than a whole month pays its share of the monthly salary.** Laravel paid a full salary each week.
+- **The salary is the one in force on the period's last day**, not the one at the time of running.
+- **Days before the joining date are not paid**; Laravel paid their days off and holidays.
+- **Someone on paid leave all period is paid**; Laravel skipped whoever had no attendance.
+- **No salary set, or no work shift when paying by the hour: no payslip.** Everyone left out is listed with the reason.
+- **The net is the sum of the printed lines**, so with overtime it can differ from Laravel's by 0.01.
+- **Draft, approved, paid.** Only approved payslips are emailed, paid and shown to the employee.
+
+Other:
+- A payrun is worked out in one request; staff numbers need no queue, so there is no progress. Only emails are queued.
+- The cost goes to the employee's first branch by code.
+- The cost posted is the net salary. Money held back for a provident fund or tax becomes a cost when it is paid on, as an expense.
+- Salaries paid together are one journal entry per branch, so the cash book does not show what each person earns.
+- Late penalties (`latesPerLostDay`) are the frontend's "3 late days cost a day"; off by default.
+- Not built: values per department or employee, and pay for people already deactivated (run their payroll first).
 
 ## Laravel code to read
 - `Services/Hrm/Payrun/PayrunCalculationService.php` (all of it): `defaultPayrunType`, `lastPeriodFor`, `eligibleEmployees`, `eligibleEmployeesForManual(departmentIds, employeeIds)`, `defaultBeneficiaryValues`, `calculateForEmployee`, `calculateAttendanceBasedEarning`, `calculateHourMode`, `workedMinutesFor`, `scheduledMinutesFor`, `holidayDates`, `paidLeaveDates`, `audienceRestrictions`
@@ -71,8 +95,8 @@ model PayslipItem { id String @id @default(uuid())  payslipId String  componentI
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] **New** Beneficiary type `Statutory` (besides allowance and deduction) and computation base **% of gross** (besides fixed and % of basic).
-- [ ] Payruns `Processing` → `Completed` with a payslip count; payslips `Draft` → `Paid` with `sentAt`.
+- [x] **New** Beneficiary type `Statutory` (besides allowance and deduction) and computation base **% of gross** (besides fixed and % of basic).
+- [x] Payruns `Processing` → `Completed` with a payslip count; payslips `Draft` → `Paid` with `sentAt`.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -81,60 +105,60 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (23)
 
-- [ ] `GET /api/admin/hrm/beneficiaries` (BeneficiaryController@index)
-- [ ] `POST /api/admin/hrm/beneficiaries` (BeneficiaryController@store)
-- [ ] `DELETE /api/admin/hrm/beneficiaries/{beneficiary}` (BeneficiaryController@destroy)
-- [ ] `GET /api/admin/hrm/beneficiaries/{beneficiary}` (BeneficiaryController@show)
-- [ ] `PUT|PATCH /api/admin/hrm/beneficiaries/{beneficiary}` (BeneficiaryController@update)
-- [ ] `GET /api/admin/hrm/beneficiary-values/default` (BeneficiaryValueController@showDefault)
-- [ ] `POST /api/admin/hrm/beneficiary-values/default` (BeneficiaryValueController@updateDefault)
-- [ ] `GET /api/admin/hrm/payrun-settings` (PayrunSettingController@index)
-- [ ] `POST /api/admin/hrm/payrun-settings` (PayrunSettingController@update)
-- [ ] `GET /api/admin/hrm/payrun-types/default` (PayrunTypeController@showDefault)
-- [ ] `POST /api/admin/hrm/payrun-types/default` (PayrunTypeController@updateDefault)
-- [ ] `GET /api/admin/hrm/payruns` (PayrunController@index)
-- [ ] `GET /api/admin/hrm/payruns/default-preview` (PayrunController@defaultPreview)
-- [ ] `POST /api/admin/hrm/payruns/run-default` (PayrunController@runDefault)
-- [ ] `POST /api/admin/hrm/payruns/run-manual` (PayrunController@runManual)
-- [ ] `DELETE /api/admin/hrm/payruns/{payrun}` (PayrunController@destroy)
-- [ ] `GET /api/admin/hrm/payruns/{payrun}` (PayrunController@show)
-- [ ] `GET /api/admin/hrm/payruns/{payrun}/progress` (PayrunController@progress)
-- [ ] `POST /api/admin/hrm/payruns/{payrun}/send-all` (PayslipController@sendAll)
-- [ ] `GET /api/admin/hrm/payslips` (PayslipController@index)
-- [ ] `GET /api/admin/hrm/payslips/{payslip}` (PayslipController@show)
-- [ ] `GET /api/admin/hrm/payslips/{payslip}/download` (PayslipController@download)
-- [ ] `POST /api/admin/hrm/payslips/{payslip}/send` (PayslipController@send)
+- [x] `GET /api/admin/hrm/beneficiaries` (BeneficiaryController@index)
+- [x] `POST /api/admin/hrm/beneficiaries` (BeneficiaryController@store)
+- [x] `DELETE /api/admin/hrm/beneficiaries/{beneficiary}` (BeneficiaryController@destroy)
+- [x] `GET /api/admin/hrm/beneficiaries/{beneficiary}` (BeneficiaryController@show)
+- [x] `PUT|PATCH /api/admin/hrm/beneficiaries/{beneficiary}` (BeneficiaryController@update)
+- [x] `GET /api/admin/hrm/beneficiary-values/default` (BeneficiaryValueController@showDefault)
+- [x] `POST /api/admin/hrm/beneficiary-values/default` (BeneficiaryValueController@updateDefault)
+- [x] `GET /api/admin/hrm/payrun-settings` (PayrunSettingController@index) → replaced by GET /api/settings/hr
+- [x] `POST /api/admin/hrm/payrun-settings` (PayrunSettingController@update) → replaced by PATCH /api/settings/hr
+- [x] `GET /api/admin/hrm/payrun-types/default` (PayrunTypeController@showDefault) → replaced by GET /api/settings/hr
+- [x] `POST /api/admin/hrm/payrun-types/default` (PayrunTypeController@updateDefault) → replaced by PATCH /api/settings/hr
+- [x] `GET /api/admin/hrm/payruns` (PayrunController@index)
+- [x] `GET /api/admin/hrm/payruns/default-preview` (PayrunController@defaultPreview) → GET /api/payruns/defaults
+- [x] `POST /api/admin/hrm/payruns/run-default` (PayrunController@runDefault) → POST /api/payruns
+- [x] `POST /api/admin/hrm/payruns/run-manual` (PayrunController@runManual) → POST /api/payruns
+- [x] `DELETE /api/admin/hrm/payruns/{payrun}` (PayrunController@destroy)
+- [x] `GET /api/admin/hrm/payruns/{payrun}` (PayrunController@show)
+- [x] `GET /api/admin/hrm/payruns/{payrun}/progress` (PayrunController@progress) → dropped: a payrun is ready at once
+- [x] `POST /api/admin/hrm/payruns/{payrun}/send-all` (PayslipController@sendAll)
+- [x] `GET /api/admin/hrm/payslips` (PayslipController@index)
+- [x] `GET /api/admin/hrm/payslips/{payslip}` (PayslipController@show)
+- [x] `GET /api/admin/hrm/payslips/{payslip}/download` (PayslipController@download)
+- [x] `POST /api/admin/hrm/payslips/{payslip}/send` (PayslipController@send)
 
 ### Tables (6)
 
-- [ ] `beneficiaries`: Hrm/Beneficiary
-- [ ] `beneficiary_values`: Hrm/BeneficiaryValue
-- [ ] `payrun_types`: Hrm/PayrunType
-- [ ] `payruns`: Hrm/Payrun
-- [ ] `payslip_items`: Hrm/PayslipItem
-- [ ] `payslips`: Hrm/Payslip
+- [x] `beneficiaries`: Hrm/Beneficiary
+- [x] `beneficiary_values`: Hrm/BeneficiaryValue → columns of `pay_components`
+- [x] `payrun_types`: Hrm/PayrunType → replaced by settings group `hr`
+- [x] `payruns`: Hrm/Payrun
+- [x] `payslip_items`: Hrm/PayslipItem
+- [x] `payslips`: Hrm/Payslip
 
 ### Permissions (18)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `create_beneficiaries` → `payroll:write`
-- [ ] `default_beneficiary_values` → `payroll:write`
-- [ ] `default_payrun_types` → `payroll:write`
-- [ ] `default_preview_payruns` → `payroll:write`
-- [ ] `delete_beneficiaries` → `payroll:delete`
-- [ ] `download_payslips` → `payroll:export`
-- [ ] `progress_payruns` → `payroll:read`
-- [ ] `run_default_payruns` → `payroll:write`
-- [ ] `send_all_payruns` → `payroll:send`
-- [ ] `send_payslips` → `payroll:send`
-- [ ] `update_beneficiaries` → `payroll:write`
-- [ ] `update_default_beneficiary_values` → `payroll:write`
-- [ ] `update_default_payrun_types` → `payroll:write`
-- [ ] `update_payrun_settings` → `payroll:write`
-- [ ] `view_beneficiaries` → `payroll:read`
-- [ ] `view_payrun_settings` → `payroll:read`
-- [ ] `view_payruns` → `payroll:read`
-- [ ] `view_payslips` → `payroll:read`
+- [x] `create_beneficiaries` → `payroll:write`
+- [x] `default_beneficiary_values` → `payroll:write`
+- [x] `default_payrun_types` → `payroll:write`
+- [x] `default_preview_payruns` → `payroll:write`
+- [x] `delete_beneficiaries` → `payroll:delete`
+- [x] `download_payslips` → `payroll:export`
+- [x] `progress_payruns` → `payroll:read`
+- [x] `run_default_payruns` → `payroll:write`
+- [x] `send_all_payruns` → `payroll:send`
+- [x] `send_payslips` → `payroll:send`
+- [x] `update_beneficiaries` → `payroll:write`
+- [x] `update_default_beneficiary_values` → `payroll:write`
+- [x] `update_default_payrun_types` → `payroll:write`
+- [x] `update_payrun_settings` → `payroll:write`
+- [x] `view_beneficiaries` → `payroll:read`
+- [x] `view_payrun_settings` → `payroll:read`
+- [x] `view_payruns` → `payroll:read`
+- [x] `view_payslips` → `payroll:read`
 
 </details>

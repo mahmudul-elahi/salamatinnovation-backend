@@ -49,6 +49,8 @@ model Branch {
   dayClosings      DayClosing[]
   bankRecords      BankRecord[]
   attendanceDays   AttendanceDay[]
+  payslips         Payslip[]
+  salaryPayments   SalaryPayment[]
 
   @@index([isActive])
   @@index([type, isActive])

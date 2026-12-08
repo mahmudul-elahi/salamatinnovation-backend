@@ -84,6 +84,11 @@ export const AuditEntity = {
   Announcement: 'Announcement',
   AssetCategory: 'AssetCategory',
   Asset: 'Asset',
+  PayComponent: 'PayComponent',
+  Payrun: 'Payrun',
+  /** Label "EMP-0004 Farhana Akter 2026-11-30". */
+  Payslip: 'Payslip',
+  SalaryPayment: 'SalaryPayment',
   /** An administrator's version of an email; label = the template key. */
   EmailTemplate: 'EmailTemplate',
   /** A sign-in account: sign-ins, sign-outs, passwords, passkeys. */

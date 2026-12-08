@@ -23,6 +23,26 @@ export const HR_SETTINGS = defineSettingsGroup({
         'How a payrun counts work: attended hours, days in the daily log, or not at all (fixed salary)',
       ),
     considerOvertime: z.boolean().default(false),
+    payrunExcludedDepartmentIds: z
+      .array(z.uuid())
+      .max(200)
+      .default([])
+      .describe('Left out of payruns that name no departments or employees'),
+    payrunExcludedStatusIds: z.array(z.uuid()).max(50).default([]),
+    payrunExcludedEmployeeIds: z.array(z.uuid()).max(1000).default([]),
+    latesPerLostDay: z
+      .number()
+      .int()
+      .min(0)
+      .max(31)
+      .default(0)
+      .describe('Every this many late days cost a day of salary; 0: none'),
+    hourLeavePaysWholeDay: z
+      .boolean()
+      .default(true)
+      .describe(
+        'Paid leave of some hours pays the whole day, as in Laravel; off: only those hours, next to the time worked',
+      ),
     leaveYearStartMonth: z
       .number()
       .int()

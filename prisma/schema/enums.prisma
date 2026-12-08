@@ -447,6 +447,10 @@ enum SystemAccount {
   EXPENSES_PAYABLE
   /// Money on its way between branches; 0 over all branches.
   BRANCH_TRANSFERS
+  /// What approved payruns cost (step 24).
+  SALARIES
+  /// Approved payslips not paid yet.
+  SALARIES_PAYABLE
 }
 
 /// What a money entry records (step 16).
@@ -654,4 +658,38 @@ enum AssetCondition {
   NEEDS_REPAIR
   DAMAGED
   LOST
+}
+
+enum PayComponentKind {
+  ALLOWANCE
+  DEDUCTION
+  /// A deduction the law asks for (provident fund, tax).
+  STATUTORY
+}
+
+enum PayBase {
+  FIXED
+  /// Percentage of the basic salary earned.
+  PERCENT_BASIC
+  /// Percentage of everything earned; deductions only.
+  PERCENT_GROSS
+}
+
+/// How a payrun counts work.
+enum PayBasis {
+  HOURLY
+  DAILY_LOG
+  /// The fixed salary, and nothing else.
+  NONE
+}
+
+enum PayrunStatus {
+  DRAFT
+  APPROVED
+}
+
+enum PayslipItemType {
+  BASIC
+  EARNING
+  DEDUCTION
 }

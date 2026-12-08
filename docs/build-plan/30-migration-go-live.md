@@ -38,6 +38,11 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 ### From step 19 (returns, warranty)
 - `claims` become `warranty_requests` (`approved` is `RESOLVED`; put `others` in the message). `product_verifies`: drop upazila and union. `warranty_claims`: link each to its `SaleItem`, at most one per item.
 
+### From step 24 (payroll)
+- Copy the default payrun type and payrun settings to the `hr` settings. Overtime is on in Laravel's default type and off here. Laravel saves excluded employee statuses but ignores them; here they count.
+- Compare one real month with Laravel's payslips; known differences are in step 24, Decisions.
+- If salaries are now entered as expenses, stop that when payroll starts, or they count twice.
+
 ### From step 23 (leave, assets)
 - Laravel subtracts approved leave from `employee_leaves.day`. Add the approved requests back when importing grants, or used leave counts twice.
 - Grants in `leave_grants` are unique per employee, type, kind and period start: import Laravel's rows as monthly `ACCRUAL` rows, so the nightly job does not grant them again.

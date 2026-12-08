@@ -52,6 +52,11 @@ export const JournalSource = {
   BankTransfer: 'BANK_TRANSFER',
   /** The old entry of a bank record that was edited or deleted. */
   BankRecordReversal: 'BANK_RECORD_REVERSAL',
+  /** What an approved payrun costs a branch. */
+  Payrun: 'PAYRUN',
+  PayrunReversal: 'PAYRUN_REVERSAL',
+  SalaryPayment: 'SALARY_PAYMENT',
+  SalaryPaymentVoid: 'SALARY_PAYMENT_VOID',
 } as const;
 
 export type JournalSourceType =
@@ -91,6 +96,10 @@ export const SOURCE_LABELS: Record<string, string> = {
   BANK_WITHDRAWAL: 'Bank withdrawal',
   BANK_TRANSFER: 'Bank transfer',
   BANK_RECORD_REVERSAL: 'Bank record changed or deleted',
+  PAYRUN: 'Salaries of a payrun',
+  PAYRUN_REVERSAL: 'Payrun reopened',
+  SALARY_PAYMENT: 'Salaries paid',
+  SALARY_PAYMENT_VOID: 'Salary payment voided',
 };
 
 export const sourceLabel = (type: string): string =>

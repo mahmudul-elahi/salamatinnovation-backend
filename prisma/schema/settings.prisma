@@ -75,6 +75,7 @@ model PaymentMethod {
   dayClosingCounts      DayClosingCount[]
   bankRecords           BankRecord[]               @relation("BankRecordBank")
   bankRecordsOther      BankRecord[]               @relation("BankRecordOther")
+  salaryPayments        SalaryPayment[]
 
   @@index([isActive])
   @@index([directorId])

@@ -179,6 +179,33 @@ export const PERMISSIONS = [
       'Manage assets and their categories; assign, take back, repair and retire them',
   },
   {
+    name: 'payroll:read',
+    module: 'payroll',
+    description:
+      'See payruns, the payslips of employees, and allowances and deductions',
+  },
+  {
+    name: 'payroll:write',
+    module: 'payroll',
+    description:
+      'Run payroll, change draft payslips, delete drafts and email payslips',
+  },
+  {
+    name: 'payroll:approve',
+    module: 'payroll',
+    description: 'Approve payruns (posts the cost) and reopen them',
+  },
+  {
+    name: 'payroll:pay',
+    module: 'payroll',
+    description: 'Pay approved payslips and void those payments',
+  },
+  {
+    name: 'payroll:settings',
+    module: 'payroll',
+    description: 'Manage allowances and deductions and their values',
+  },
+  {
     name: 'users:read',
     module: 'users',
     description:

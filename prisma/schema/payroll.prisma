@@ -1,0 +1,118 @@
+// Payroll (step 24). A payrun works out the payslips of a period as a draft;
+// approving it posts the cost, paying posts the money.
+
+/// An allowance or deduction (Laravel beneficiaries), with the value payruns
+/// use unless they are given others (Laravel beneficiary_values).
+model PayComponent {
+  id          String           @id @default(uuid())
+  name        String           @unique @db.VarChar(100)
+  kind        PayComponentKind
+  description String?          @db.VarChar(500)
+  isActive    Boolean          @default(true)
+  base        PayBase          @default(FIXED)
+  /// Money, or a percentage; null: not in payruns by default.
+  amount      Decimal?         @db.Decimal(15, 4)
+  items       PayslipItem[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@map("pay_components")
+}
+
+model Payrun {
+  id               String       @id @default(uuid())
+  name             String       @db.VarChar(150)
+  periodStart      DateTime     @db.Date
+  periodEnd        DateTime     @db.Date
+  basis            PayBasis
+  considerOvertime Boolean
+  note             String?      @db.VarChar(1000)
+  status           PayrunStatus @default(DRAFT)
+  /// Who got no payslip and why: [{ id, code, name, reason }].
+  skipped          Json         @default("[]")
+  payslips         Payslip[]
+  createdById      String?
+  createdBy        User?        @relation("PayrunCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedById     String?
+  approvedBy       User?        @relation("PayrunApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([periodStart])
+  @@map("payruns")
+}
+
+/// Keeps its own numbers: later changes to attendance or salary don't reach it.
+model Payslip {
+  id          String         @id @default(uuid())
+  payrunId    String
+  payrun      Payrun         @relation(fields: [payrunId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee       @relation(fields: [employeeId], references: [userId], onDelete: Restrict)
+  /// The branch that bears the cost.
+  branchId    String
+  branch      Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department  String         @db.VarChar(255)
+  periodStart DateTime       @db.Date
+  periodEnd   DateTime       @db.Date
+  /// Salary for the whole period, before counting the days.
+  basicSalary Decimal        @db.Decimal(15, 4)
+  netSalary   Decimal        @db.Decimal(15, 4)
+  /// Days and minutes the figure came from.
+  work        Json
+  items       PayslipItem[]
+  sentAt      DateTime?
+  paymentId   String?
+  payment     SalaryPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([payrunId, employeeId])
+  @@index([employeeId, periodStart])
+  @@index([branchId])
+  @@index([paymentId])
+  @@map("payslips")
+}
+
+model PayslipItem {
+  id          String          @id @default(uuid())
+  payslipId   String
+  payslip     Payslip         @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  componentId String?
+  component   PayComponent?   @relation(fields: [componentId], references: [id], onDelete: SetNull)
+  type        PayslipItemType
+  label       String          @db.VarChar(150)
+  amount      Decimal         @db.Decimal(15, 4)
+  /// Added by hand to a draft.
+  isManual    Boolean         @default(false)
+  sortOrder   Int             @default(0)
+
+  @@index([payslipId])
+  @@index([componentId])
+  @@map("payslip_items")
+}
+
+/// Salaries of one branch paid together, as one journal entry, so the cash
+/// book doesn't show what each person earns.
+model SalaryPayment {
+  id              String        @id @default(uuid())
+  branchId        String
+  branch          Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  paymentMethodId String
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  date            DateTime      @db.Date
+  amount          Decimal       @db.Decimal(15, 4)
+  note            String?       @db.VarChar(500)
+  journalEntryId  String        @unique
+  journalEntry    JournalEntry  @relation("SalaryPaymentEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  payslips        Payslip[]
+  createdById     String?
+  createdBy       User?         @relation("SalaryPaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  voidedAt        DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@index([branchId, date])
+  @@index([paymentMethodId])
+  @@map("salary_payments")
+}

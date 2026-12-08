@@ -70,7 +70,11 @@ export class MailTransportService {
   }
 
   /** Throws on delivery failure so the queue can retry the job. */
-  async send(to: string, mail: RenderedMail): Promise<MailRoute> {
+  async send(
+    to: string,
+    mail: RenderedMail,
+    attachments: { filename: string; content: Buffer }[] = [],
+  ): Promise<MailRoute> {
     const email = await this.settings.get(EMAIL_SETTINGS);
     const smtp = hasSmtp(email) ? await this.fromSettings(email) : this.env;
     if (!smtp) {
@@ -92,6 +96,7 @@ export class MailTransportService {
       subject: mail.subject,
       text: mail.text,
       html: mail.html,
+      ...(attachments.length > 0 && { attachments }),
     });
     this.logger.log(`[MAIL] Sent "${mail.subject}" to ${to}`);
     return hasSmtp(email) ? 'settings' : 'environment';
