@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditAction } from '@prisma/client';
 import { RequestContext } from '../../../../src/common/context/request-context.js';
@@ -72,7 +73,10 @@ describe('AuditService', () => {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     };
-    service = new AuditService({ auditLog } as unknown as PrismaService);
+    service = new AuditService(
+      { auditLog } as unknown as PrismaService,
+      new EventEmitter2(),
+    );
   });
 
   const written = () =>

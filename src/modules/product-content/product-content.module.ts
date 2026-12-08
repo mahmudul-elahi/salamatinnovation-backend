@@ -58,6 +58,6 @@ import { SpecGroupsService } from './services/spec-groups.service.js';
     BarcodeLabelsDocument,
     ProductContentLookups,
   ],
-  exports: [CarePlansService, GiftRulesService, BarcodesService],
+  exports: [SeoService, CarePlansService, GiftRulesService, BarcodesService],
 })
 export class ProductContentModule {}

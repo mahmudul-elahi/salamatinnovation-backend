@@ -55,6 +55,12 @@ model Branch {
   orders            Order[]
   stockReservations StockReservation[]
 
+  pages       Page[]
+  sliders     Slider[]
+  faqs        Faq[]
+  newsPosts   NewsPost[]
+  teamMembers TeamMember[]
+
   @@index([isActive])
   @@index([type, isActive])
   @@map("branches")

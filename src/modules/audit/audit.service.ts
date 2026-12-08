@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuditAction, type Prisma } from '@prisma/client';
 import type { Permission } from '../../common/constants/permissions.constants.js';
 import { RequestContext } from '../../common/context/request-context.js';
@@ -50,6 +51,15 @@ export interface AuditFilters {
   to?: Date;
 }
 
+/**
+ * Emitted for every entry. Its transaction may still be open, or fail.
+ */
+export const AUDIT_RECORDED_EVENT = 'audit.recorded';
+export interface AuditRecordedEvent {
+  entityType: string;
+  entityId: string | null;
+}
+
 /** Prisma client or transaction client: record inside the change's transaction. */
 type AuditDb = { auditLog: Prisma.TransactionClient['auditLog'] };
 
@@ -61,7 +71,10 @@ type AuditDb = { auditLog: Prisma.TransactionClient['auditLog'] };
  */
 @Injectable()
 export class AuditService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: EventEmitter2,
+  ) {}
 
   async record(entry: AuditEntry, db: AuditDb = this.prisma): Promise<void> {
     const changes = diffChanges(entry.before ?? {}, entry.after ?? {});
@@ -103,6 +116,11 @@ export class AuditService {
         requiredPermission,
       })),
     });
+    const event: AuditRecordedEvent = {
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+    };
+    this.events.emit(AUDIT_RECORDED_EVENT, event);
   }
 
   /**

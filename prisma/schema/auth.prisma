@@ -116,6 +116,8 @@ model User {
   orderConfirmationsTaken   OrderConfirmation[]  @relation("OrderConfirmationPerson")
   orderConfirmationsCreated OrderConfirmation[]  @relation("OrderConfirmationCreatedBy")
 
+  blogPosts BlogPost[] @relation("BlogPostAuthor")
+
   @@index([roleId])
   @@map("users")
 }

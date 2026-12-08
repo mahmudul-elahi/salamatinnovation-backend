@@ -163,6 +163,11 @@ model Product {
 
   couponTargets CouponTarget[]
 
+  /// Times its page was opened.
+  viewCount Int      @default(0)
+  reels     Reel[]
+  reviews   Review[]
+
   @@index([categoryId])
   @@index([brandId])
   @@index([status, isOnline])

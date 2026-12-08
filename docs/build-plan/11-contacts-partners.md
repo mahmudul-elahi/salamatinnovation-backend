@@ -214,7 +214,7 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 - [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/orders` (OnlineContactController@orders) → GET /api/contacts/:id/orders
 - [x] `POST /api/admin/landlord/online-contacts/{onlineContact}/price-document` (OnlineContactController@priceDocument) → POST /api/contacts/:id/documents
 - [x] `POST /api/admin/landlord/online-contacts/{onlineContact}/price-document-chunk` (OnlineContactController@priceDocumentChunk) → dropped: one upload takes up to 20 MB
-- [ ] `GET /api/admin/landlord/online-contacts/{onlineContact}/reviews` (OnlineContactController@reviews) (step 27)
+- [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/reviews` (OnlineContactController@reviews) → GET /api/contacts/:id/reviews (step 27)
 - [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/sell-device-requests` (OnlineContactController@sellDeviceRequests) → GET /api/contacts/:id/sell-requests
 - [x] `GET /api/admin/landlord/online-contacts/{onlineContact}/wishlist` (OnlineContactController@wishlist) → GET /api/contacts/:id/wishlist
 - [x] `DELETE /api/admin/landlord/online-contacts/{online_contact}` (OnlineContactController@destroy) → DELETE /api/contacts/:id

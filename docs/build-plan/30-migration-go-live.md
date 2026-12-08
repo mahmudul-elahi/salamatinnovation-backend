@@ -51,6 +51,12 @@ Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match
 - Split an imported order's coupon over its lines (`OrderItem.couponDiscount`), or approving it loses the discount.
 - Each `pre_owneds` row needs its serial as a unit in stock. Report the ones without one.
 
+### From step 27 (website content)
+- `page_blocks` rows become the page's `blocks` tree (by `parent_id`, `position`), through `readBlocks()`. A link it refuses needs fixing by hand.
+- `news` of the online store that used "blogs" get its `storefrontId`. FAQs with the same `group_id` become one row with both languages.
+- `reviews`: `is_admin_review` is `isStaffEntry`; link the rest to their order item. Keep one per item.
+- `blog_post_views` become a count. Images and CVs need the Laravel storage folder.
+
 ### From step 24 (payroll)
 - Copy the default payrun type and payrun settings to the `hr` settings. Overtime is on in Laravel's default type and off here. Laravel saves excluded employee statuses but ignores them; here they count.
 - Compare one real month with Laravel's payslips; known differences are in step 24, Decisions.
@@ -81,7 +87,7 @@ Prints a table and exits non-zero on any unexplained difference:
 2. Announce downtime. Put Laravel in read-only mode (maintenance for writes).
 3. Run the final import and `legacy:verify`. Stop if anything is unexplained.
 4. Switch DNS / reverse proxy to the new API and frontend.
-5. Re-register the outside URLs and test each one: Meta webhook (one URL for WhatsApp, Messenger, Instagram), SSLCommerz IPN, Pathao, Steadfast and RedX webhooks; storefront revalidation; Meilisearch index (full reindex).
+5. Re-register the outside URLs and test each one: Meta webhook (one URL for WhatsApp, Messenger, Instagram), SSLCommerz IPN, Pathao, Steadfast and RedX webhooks; storefront revalidation (`websiteRefreshSecret` in `PATCH /api/settings/orders` = the website's `REVALIDATION_SECRET`).
 6. Smoke test with the owners:
    - a serial sale with care plan and two payments;
    - a return;

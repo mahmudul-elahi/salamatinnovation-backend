@@ -21,6 +21,7 @@ import { seedAfterSales } from './seeds/after-sales.seed.js';
 import { seedSales } from './seeds/sales.seed.js';
 import { seedOrderOptions, seedOrders } from './seeds/orders.seed.js';
 import { seedClosing } from './seeds/closing.seed.js';
+import { seedCms } from './seeds/cms.seed.js';
 import { seedAttendance } from './seeds/attendance.seed.js';
 import { seedHr } from './seeds/hr.seed.js';
 import { seedPayroll } from './seeds/payroll.seed.js';
@@ -74,6 +75,7 @@ async function main() {
     await seedAfterSales(prisma);
     await seedOrders(prisma);
     await seedPromotions(prisma);
+    await seedCms(prisma);
     await seedClosing(prisma);
     await seedAttendance(prisma);
     await seedHr(prisma);

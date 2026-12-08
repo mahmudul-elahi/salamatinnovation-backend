@@ -106,7 +106,8 @@ src/
     reports/              one report engine: each report is a definition with a query; daily statements; PDF, Excel and CSV
     dashboard/            dashboard totals and charts, trading result, income statement
     orders/               online and phone orders, gateways, webhooks, order confirmations, carts
-    storefront/           the website's API: customer accounts, cart, checkout, guest orders
+    storefront/           the website's API: products and search, content, accounts, cart, checkout
+    cms/                  website content: pages, sliders, blog, outlets, careers, reviews, messages
     promotions/           coupons, timed offers, elite tiers and points, EMI plans
     pre-owned/            used devices for sale, devices customers want to sell us
     closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
@@ -309,7 +310,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Prices** are Laravel's: MRP (`maxRetailPrice`, required), retail, dealer and B2B prices, and a percent or fixed discount; none may exceed the MRP. **Selling price** (`pricing/selling-price.ts`, Laravel `VariantSellingPriceService`): the MRP less a running offer's discount, else the variant's percent discount (when above 0), else its fixed discount; never below 0, rounded half up to 2 decimals. `price` in pricing answers is what a customer type pays: dealers and B2B buyers pay their own price where the variant has one. Offers plug in with `PricingService.useOfferSource()` (step 26). Every price change is a `ProductVariant` entry in the audit log, so the price on any date can be traced. `salePrice` on `PUT /products/:id/variants` sets the fixed discount to MRP minus it, as Laravel's variant screen did.
 - **Flags:** `status` (INACTIVE, ACTIVE, PENDING, REJECTED, APPROVED), `displayFlags` (SLIDER, NEW_ARRIVAL, COMING_SOON, FEATURED: Laravel statuses 5-8), `isOnline` (needs `products:publish`), `posOnly` (never online), `isChinese`, `isUnofficial`, `isRefurbished`, `hasOfficialWarranty`. `tracking: SERIAL` marks products sold by serial/IMEI (step 14).
 - **Images:** category and brand logos and banners, and the product thumbnail, are public WebP files (`PublicImagesService`). Gallery images per colour and videos are product content (below).
-- **Events:** `catalog.product.changed`, `catalog.category.changed`, `catalog.brand.changed` (IDs only) after each change, for the storefront pages and search documents (step 27).
+- **Events:** `catalog.product.changed`, `catalog.category.changed`, `catalog.brand.changed` (IDs only) after each change, which refresh the website's pages.
 - **Lookups:** `categories` (`parentId=`, `brandId=`), `nested-categories`, `brands`, `attributes`, `attribute-values` (`attributeId=`), `colors`, `products` (`categoryId=`, `brandId=`), `variants` (`productId=`; with MRP and selling price, for POS lines), for any signed-in user.
 
 ## Product content: specifications, SEO, gallery, care plans, gifts, barcodes
@@ -533,6 +534,26 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **The first order gets it.** Nobody else can order it until that order is cancelled, and approval takes only that serial. The website does not count listed units as new stock.
 - **Sell requests** can be changed by the customer until staff answer. Buying the device is a normal purchase.
 
+## Website content
+
+| Endpoint | Permission |
+| --- | --- |
+| `/api/cms/pages`, `GET`, `PUT /:id/blocks` | `pages:read`, `:write`, `:delete` |
+| `/api/cms/sliders`, `popups`, `reels` | `sliders`, `popup_dialogs`, `reels_videos` |
+| `/api/cms/faqs`, `faq-categories`, `news`, `vlogs` | `faqs`, `faq_categories`, `news` (news and vlogs) |
+| `/api/cms/blog-posts`, `PUT /pinned-order`, `blog-categories`, `blog-tags` | `blog_posts`, `blog_categories`, `blog_tags` |
+| `/api/cms/happy-customers`, `press` | `blog_posts` |
+| `/api/cms/team`, `outlets`, `POST`, `DELETE /outlets/:id/gallery` | `our_teams`, `outlets` |
+| `/api/careers`, `/api/careers/applicants` | `careers` |
+| `/api/cms/reviews`, `GET /summary`; `GET /api/contacts/:id/reviews` | `reviews`; `online_customers:read` |
+| `/api/cms/contact-messages`, `POST /:id/read` | `contact_messages` |
+
+- **All kinds work alike:** list, read, add, `PATCH`, delete, and `PUT`/`DELETE /:id/images/:key`. To add a kind, write its table, DTOs and an entry in `src/modules/cms/definitions.ts`.
+- **`storefrontId`** limits content to one online store; null shows it in all. A page always belongs to one.
+- **Page blocks** are saved as one tree. A wrong block is a 400 that names it.
+- **Reviews** come from customers with a completed order and show once approved. Staff can reply, but not change a customer's words or stars.
+- **Website refresh:** after a change, the website is told which pages to rebuild (`POST {storefrontUrl}/api/revalidate`, about 5 seconds later, with retries). Set `websiteRefreshSecret` in `PATCH /api/settings/orders` to switch it on. What each record refreshes is in `src/modules/cms/refresh/refresh.ts`.
+
 ## Storefront API
 
 For the website, under `/api/storefront`. Customers are not staff users: their token works only here, for 60 days.
@@ -542,11 +563,17 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 | `POST /auth/register`, `/login`, `/social/:provider`, `/forgot-password`, `/reset-password` | anyone |
 | `/me`, `/me/dashboard`, `/me/password`, `/me/email`, `/me/social-accounts`, `/me/addresses`, `/me/cart`, `/me/wishlist`, `/me/orders` | the customer |
 | `GET /order-options`, `/districts`, `/districts/:id/areas`; `POST /quote`, `/orders` | anyone |
+| `GET /products`, `/products/slugs`, `/products/:slug`, `/products/:slug/reviews`, `/categories`, `/categories/showcase`, `/categories/:slug`, `/brands`, `/brands/:slug` | anyone |
+| `GET /sliders`, `/popup`, `/reels`, `/faqs`, `/news`, `/blog/posts`, `/blog/categories`, `/team`, `/outlets`, `/careers`, `/happy-customers`, `/press`, `/vlogs`, `/pages/:slug?store=` | anyone |
+| `POST /careers/:slug/applications` (with a CV), `/contact-messages` | anyone |
+| `/me/photo`, `GET /me/delivered-items`, `/me/reviews`, `PUT /me/reviews/:orderItemId` and its `/images` | the customer |
 | `GET /coupons`, `/offers`, `/offers/:slug`, `/elite-tiers`, `/emi-plans?amount=`, `/pre-owned`, `/pre-owned/:id`, `/pre-owned/models`, `/pre-owned/models/:slug`, `/pre-owned/filters` | anyone |
 | `POST /me/cart/quote`, `GET /me/loyalty`, `/me/sell-requests` and their `/images` | the customer |
 | `GET /orders/:number?token=`, `/orders/:number/invoice?token=`, `POST /orders/:number/pay` | whoever has the order's token |
 | `GET /order-tracking/:number`; `POST /warranty-requests`, `/product-verifications`, `/product-verifications/search` | anyone |
 
+- **Product lists** filter by category, brand, price, stock and flag, and search forgives typing mistakes. They are at most 4 seconds old; the product page is always current.
+- **`?store=<slug>`** adds one online store's own content and SEO to what all stores share.
 - **Checkout** (`POST /me/orders`) orders the ticked cart lines; `POST /orders` is the guest version. Prices, gifts and delivery always come from the server. Both answer with `paymentUrl` for online payments; `bookingOnly` pays only the booking amount.
 - **Coupons:** both quotes take `couponCode`. One that can't be used does not fail the quote: `couponProblem` says why. Ordering with it does fail.
 - **After paying,** the customer lands on `{storefrontUrl}/order/successful`, `failed` or `canceled`, with `invoice` and `token`.

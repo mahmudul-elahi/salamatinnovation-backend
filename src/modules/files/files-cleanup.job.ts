@@ -15,8 +15,9 @@ const BATCH = 500;
  * confirmed, and photos, documents, exports and public images whose record
  * is gone (replaced, deleted, or never saved): logos and banners of
  * settings, payment methods, expense, income and product categories, brands,
- * offers, tiers and EMI banks, and photos of products and used devices. Media library files are kept
- * until someone deletes them.
+ * offers, tiers, EMI banks and website content, and photos of products, used
+ * devices, reviews and customers. Media library files are kept until someone
+ * deletes them.
  */
 @Injectable()
 export class FilesCleanupJob {
@@ -79,6 +80,9 @@ export class FilesCleanupJob {
                               WHERE a."inSelfieFileId" = f."id" OR a."outSelfieFileId" = f."id"))
           OR (f."purpose" = 'HR_ATTACHMENT'
               AND NOT EXISTS (SELECT 1 FROM "hr_attachments" a WHERE a."fileId" = f."id"))
+          OR (f."purpose" = 'JOB_APPLICATION'
+              AND NOT EXISTS (SELECT 1 FROM "job_applicants" a
+                              WHERE f."id" IN (a."cvFileId", a."photoFileId")))
           OR (f."purpose" = 'PUBLIC_IMAGE'
               AND NOT EXISTS (SELECT 1 FROM "accounts" a WHERE a."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "payment_methods" p WHERE p."logoFileId" = f."id")
@@ -96,7 +100,35 @@ export class FilesCleanupJob {
                               WHERE f."id" IN (t."logoFileId", t."bannerFileId"))
               AND NOT EXISTS (SELECT 1 FROM "emi_banks" b WHERE b."logoFileId" = f."id")
               AND NOT EXISTS (SELECT 1 FROM "pre_owned_images" i WHERE i."fileId" = f."id")
-              AND NOT EXISTS (SELECT 1 FROM "sell_request_images" i WHERE i."fileId" = f."id"))
+              AND NOT EXISTS (SELECT 1 FROM "sell_request_images" i WHERE i."fileId" = f."id")
+              AND NOT EXISTS (SELECT 1 FROM "pages" x
+                              WHERE f."id" IN (x."primaryLogoFileId", x."secondaryLogoFileId", x."shopBannerFileId", x."infoBannerFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "sliders" x
+                              WHERE f."id" IN (x."imageFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "popups" x
+                              WHERE f."id" IN (x."imageFileId", x."mobileImageFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "review_images" x
+                              WHERE f."id" IN (x."fileId"))
+              AND NOT EXISTS (SELECT 1 FROM "news_posts" x
+                              WHERE f."id" IN (x."imageFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "blog_posts" x
+                              WHERE f."id" IN (x."thumbnailFileId", x."bannerFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "team_members" x
+                              WHERE f."id" IN (x."photoFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "outlets" x
+                              WHERE f."id" IN (x."imageFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "outlet_images" x
+                              WHERE f."id" IN (x."fileId"))
+              AND NOT EXISTS (SELECT 1 FROM "careers" x
+                              WHERE f."id" IN (x."imageFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "happy_customers" x
+                              WHERE f."id" IN (x."photoFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "press_articles" x
+                              WHERE f."id" IN (x."logoFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "vlogs" x
+                              WHERE f."id" IN (x."thumbnailFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "customer_accounts" x
+                              WHERE f."id" IN (x."photoFileId")))
         )
       ORDER BY f."createdAt"
       LIMIT ${BATCH}`;

@@ -1,6 +1,28 @@
 # Step 27: Storefront content (CMS), recruitment, search index, cache refresh
 
-**Status:** ⬜ · **Depends on:** 12, 08 (can run in parallel with steps 14–24)
+**Status:** ✅ Done (2026-12-08) · **Depends on:** 12, 08, 25
+
+## What exists
+- `src/modules/cms/`: one definition per kind of content (`definitions.ts`) with shared routes, plus reviews, applicants, contact messages and the website refresh (`refresh/`).
+- `src/modules/storefront/`: `catalogue/` (products, search, categories, brands), `site-content.service.ts`, customers' reviews and photo, devices on their dashboard.
+- `prisma/schema/cms.prisma`, migration `20261215100000_website_content`.
+- See the README sections "Website content" and "Storefront API". The design below is the original plan; where they differ, the code and this part are right.
+
+## Decisions
+Different from Laravel or the plan:
+- **No Meilisearch.** The API searches its own list of products in memory, forgiving typing mistakes, always with current prices and stock. So there is no index to keep in step, no reindex route and no second server.
+- **No outbox table.** Every audited change passes one listener, which queues the refresh in Redis (retried 6 times). The few seconds between saving and queueing are not covered; the next change refreshes the page.
+- **A customer's review can't be rewritten by staff**: approve, hide, reply or delete. The frontend's "set the rating of many reviews" is not built, because changing real customers' stars misleads buyers. Reviews staff type in can be changed, and never show as a verified buyer.
+- **A changed review waits for approval again.** One review per item bought, at most 4 photos.
+- **News and "blogs" are one list** (`news:*`); a store's own posts have its `storefrontId`.
+- **Page blocks are one JSON tree on the page**, saved whole. Links that run scripts are refused.
+- **FAQs hold both languages** in one row. FAQ view counts are dropped. Blog views are a number, not a row per visit.
+- **Toggles and status routes** are the normal `PATCH`.
+- **`entry_jobs`, `job_applications` and `news_and_faqs` are dropped**: not in the live database. `DELETE response-cache` too: there is no such cache.
+- **New:** contact messages have a screen's worth of routes (`contact_messages:*`).
+- **Happy customers and press** use `blog_posts:*`, **vlogs** `news:*`.
+
+Not built here: page SEO, sitemap and robots (32), the hero campaign studio (33).
 
 ## Goal
 Everything staff edit for the storefront website: shop pages and the block page builder, sliders, popups, reels, reviews, FAQs, news/blogs, blog posts, team, outlets, careers and job applicants. Also keeping the storefront's search index and cached pages up to date.
@@ -62,13 +84,13 @@ Everything staff edit for the storefront website: shop pages and the block page 
 ## Frontend screens (checked 2026-12-02)
 _From `salamatinnovation-frontend`; see [coverage/frontend.md](coverage/frontend.md). Items marked **New** have no Laravel equivalent._
 
-- [ ] Sliders: the frontend replaced Laravel's simple sliders with the hero campaign studio, now step 33.
-- [ ] **New** `ecommerce/about-us/{salamat,tekzo}-about-us`: an about page per storefront built from nested blocks (text, image, button, rows/columns with layout and spacing settings). Use this step's page block tree, one page per storefront.
-- [ ] **New** `ecommerce/blog/happy-customers`: name, photo, quote, rating 1–5, product, date, published.
-- [ ] **New** `ecommerce/blog/press-coverage`: outlet, logo, headline, article URL (http/https), date, published.
-- [ ] **New** `ecommerce/news-vlog/vlogs`: title, video URL (YouTube, Facebook, Vimeo or a file), thumbnail, description, status, publish date; separate from reels and news.
-- [ ] Reviews: **New** customer photos, a **verified buyer** flag worked out from sales (never stored), setting the rating of many reviews at once, and a summary (average, distribution by stars, counts by status).
-- [ ] Outlets, FAQs, popups, reels, team, careers and applicants match the Laravel features above.
+- [x] Sliders (simple ones here): the frontend replaced Laravel's simple sliders with the hero campaign studio, now step 33.
+- [x] **New** `ecommerce/about-us/{salamat,tekzo}-about-us`: an about page per storefront built from nested blocks (text, image, button, rows/columns with layout and spacing settings). Use this step's page block tree, one page per storefront.
+- [x] **New** `ecommerce/blog/happy-customers`: name, photo, quote, rating 1–5, product, date, published.
+- [x] **New** `ecommerce/blog/press-coverage`: outlet, logo, headline, article URL (http/https), date, published.
+- [x] **New** `ecommerce/news-vlog/vlogs`: title, video URL (YouTube, Facebook, Vimeo or a file), thumbnail, description, status, publish date; separate from reels and news.
+- [x] Reviews: **New** customer photos, a **verified buyer** flag worked out from sales (never stored), setting the rating of many reviews at once (not built, see Decisions), and a summary (average, distribution by stars, counts by status).
+- [x] Outlets, FAQs, popups, reels, team, careers and applicants match the Laravel features above.
 
 <!-- PARITY -->
 ## Laravel parity checklist
@@ -77,211 +99,211 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (103)
 
-- [ ] `GET /api/admin/ecommerce/all-pages` (PageController@allPage)
-- [ ] `POST /api/admin/ecommerce/all-pages/{page}/update` (PageController@allPageUpdate)
-- [ ] `GET /api/admin/ecommerce/applicants` (CareerController@applicants)
-- [ ] `GET /api/admin/ecommerce/applicants/{applicant}` (CareerController@showApplicant)
-- [ ] `GET /api/admin/ecommerce/blog-categories` (BlogCategoryController@index)
-- [ ] `POST /api/admin/ecommerce/blog-categories` (BlogCategoryController@store)
-- [ ] `DELETE /api/admin/ecommerce/blog-categories/{blog_category}` (BlogCategoryController@destroy)
-- [ ] `GET /api/admin/ecommerce/blog-categories/{blog_category}` (BlogCategoryController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/blog-categories/{blog_category}` (BlogCategoryController@update)
-- [ ] `GET /api/admin/ecommerce/blog-posts` (BlogPostController@index)
-- [ ] `POST /api/admin/ecommerce/blog-posts` (BlogPostController@store)
-- [ ] `GET /api/admin/ecommerce/blog-posts/pinned` (BlogPostController@pinned)
-- [ ] `POST /api/admin/ecommerce/blog-posts/pinned-order` (BlogPostController@updatePinnedOrder)
-- [ ] `DELETE /api/admin/ecommerce/blog-posts/{blog_post}` (BlogPostController@destroy)
-- [ ] `GET /api/admin/ecommerce/blog-posts/{blog_post}` (BlogPostController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/blog-posts/{blog_post}` (BlogPostController@update)
-- [ ] `PATCH /api/admin/ecommerce/blog-posts/{blog_post}/toggle/{field}` (BlogPostController@toggle)
-- [ ] `GET /api/admin/ecommerce/blog-tags` (BlogTagController@index)
-- [ ] `POST /api/admin/ecommerce/blog-tags` (BlogTagController@store)
-- [ ] `DELETE /api/admin/ecommerce/blog-tags/{blog_tag}` (BlogTagController@destroy)
-- [ ] `GET /api/admin/ecommerce/blog-tags/{blog_tag}` (BlogTagController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/blog-tags/{blog_tag}` (BlogTagController@update)
-- [ ] `GET /api/admin/ecommerce/blogs` (BlogController@index)
-- [ ] `POST /api/admin/ecommerce/blogs` (BlogController@store)
-- [ ] `DELETE /api/admin/ecommerce/blogs/{blog}` (BlogController@destroy)
-- [ ] `GET /api/admin/ecommerce/blogs/{blog}` (BlogController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/blogs/{blog}` (BlogController@update)
-- [ ] `GET /api/admin/ecommerce/careers` (CareerController@index)
-- [ ] `POST /api/admin/ecommerce/careers` (CareerController@store)
-- [ ] `POST /api/admin/ecommerce/careers/status/{career}` (CareerController@updateStatus)
-- [ ] `DELETE /api/admin/ecommerce/careers/{career}` (CareerController@destroy)
-- [ ] `GET /api/admin/ecommerce/careers/{career}` (CareerController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/careers/{career}` (CareerController@update)
-- [ ] `GET /api/admin/ecommerce/faq-categories` (FaqCategoryController@index)
-- [ ] `POST /api/admin/ecommerce/faq-categories` (FaqCategoryController@store)
-- [ ] `GET /api/admin/ecommerce/faq-categories-active` (FaqCategoryController@allActive)
-- [ ] `DELETE /api/admin/ecommerce/faq-categories/{faq_category}` (FaqCategoryController@destroy)
-- [ ] `GET /api/admin/ecommerce/faq-categories/{faq_category}` (FaqCategoryController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/faq-categories/{faq_category}` (FaqCategoryController@update)
-- [ ] `GET /api/admin/ecommerce/faqs` (FaqController@index)
-- [ ] `POST /api/admin/ecommerce/faqs` (FaqController@store)
-- [ ] `DELETE /api/admin/ecommerce/faqs/{faq}` (FaqController@destroy)
-- [ ] `GET /api/admin/ecommerce/faqs/{faq}` (FaqController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/faqs/{faq}` (FaqController@update)
-- [ ] `GET /api/admin/ecommerce/news` (NewsController@index)
-- [ ] `POST /api/admin/ecommerce/news` (NewsController@store)
-- [ ] `DELETE /api/admin/ecommerce/news/{news}` (NewsController@destroy)
-- [ ] `GET /api/admin/ecommerce/news/{news}` (NewsController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/news/{news}` (NewsController@update)
-- [ ] `GET /api/admin/ecommerce/our-teams` (OurTeamController@index)
-- [ ] `POST /api/admin/ecommerce/our-teams` (OurTeamController@store)
-- [ ] `DELETE /api/admin/ecommerce/our-teams/{our_team}` (OurTeamController@destroy)
-- [ ] `GET /api/admin/ecommerce/our-teams/{our_team}` (OurTeamController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/our-teams/{our_team}` (OurTeamController@update)
-- [ ] `GET /api/admin/ecommerce/outlets` (OutletController@index)
-- [ ] `POST /api/admin/ecommerce/outlets` (OutletController@store)
-- [ ] `DELETE /api/admin/ecommerce/outlets/{outlet}` (OutletController@destroy)
-- [ ] `GET /api/admin/ecommerce/outlets/{outlet}` (OutletController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/outlets/{outlet}` (OutletController@update)
-- [ ] `GET /api/admin/ecommerce/pages` (PageController@index)
-- [ ] `POST /api/admin/ecommerce/pages` (PageController@store)
-- [ ] `DELETE /api/admin/ecommerce/pages/{page}` (PageController@destroy)
-- [ ] `GET /api/admin/ecommerce/pages/{page}` (PageController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/pages/{page}` (PageController@update)
-- [ ] `GET /api/admin/ecommerce/pages/{page}/blocks` (PageBlockController@index)
-- [ ] `POST /api/admin/ecommerce/pages/{page}/blocks` (PageBlockController@saveTree)
-- [ ] `GET /api/admin/ecommerce/popup-dialogs` (PopupDialogController@index)
-- [ ] `POST /api/admin/ecommerce/popup-dialogs` (PopupDialogController@store)
-- [ ] `DELETE /api/admin/ecommerce/popup-dialogs/{popup_dialog}` (PopupDialogController@destroy)
-- [ ] `GET /api/admin/ecommerce/popup-dialogs/{popup_dialog}` (PopupDialogController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/popup-dialogs/{popup_dialog}` (PopupDialogController@update)
-- [ ] `GET /api/admin/ecommerce/reels-videos` (ReelsVideoController@index)
-- [ ] `POST /api/admin/ecommerce/reels-videos` (ReelsVideoController@store)
-- [ ] `DELETE /api/admin/ecommerce/reels-videos/{reels_video}` (ReelsVideoController@destroy)
-- [ ] `GET /api/admin/ecommerce/reels-videos/{reels_video}` (ReelsVideoController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/reels-videos/{reels_video}` (ReelsVideoController@update)
-- [ ] `GET /api/admin/ecommerce/reviews` (ReviewController@index)
-- [ ] `POST /api/admin/ecommerce/reviews` (ReviewController@store)
-- [ ] `DELETE /api/admin/ecommerce/reviews/{review}` (ReviewController@destroy)
-- [ ] `GET /api/admin/ecommerce/reviews/{review}` (ReviewController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/reviews/{review}` (ReviewController@update)
-- [ ] `GET /api/admin/ecommerce/sliders` (SliderController@index)
-- [ ] `POST /api/admin/ecommerce/sliders` (SliderController@store)
-- [ ] `PATCH /api/admin/ecommerce/sliders/status-update/{slider}` (SliderController@statusUpdate)
-- [ ] `DELETE /api/admin/ecommerce/sliders/{slider}` (SliderController@destroy)
-- [ ] `GET /api/admin/ecommerce/sliders/{slider}` (SliderController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/sliders/{slider}` (SliderController@update)
-- [ ] `GET /api/admin/ecommerce/tekzo-pages` (TekzoPageController@index)
-- [ ] `POST /api/admin/ecommerce/tekzo-pages` (TekzoPageController@store)
-- [ ] `DELETE /api/admin/ecommerce/tekzo-pages/{tekzo_page}` (TekzoPageController@destroy)
-- [ ] `GET /api/admin/ecommerce/tekzo-pages/{tekzo_page}` (TekzoPageController@show)
-- [ ] `PUT|PATCH /api/admin/ecommerce/tekzo-pages/{tekzo_page}` (TekzoPageController@update)
-- [ ] `GET /api/admin/pos/applicants` (JobApplicationController@index)
-- [ ] `POST /api/admin/pos/applicants` (JobApplicationController@store)
-- [ ] `DELETE /api/admin/pos/applicants/{applicant}` (JobApplicationController@destroy)
-- [ ] `GET /api/admin/pos/applicants/{applicant}` (JobApplicationController@show)
-- [ ] `PUT|PATCH /api/admin/pos/applicants/{applicant}` (JobApplicationController@update)
-- [ ] `GET /api/admin/pos/entry-jobs` (EntryJobController@index)
-- [ ] `POST /api/admin/pos/entry-jobs` (EntryJobController@store)
-- [ ] `DELETE /api/admin/pos/entry-jobs/{entry_job}` (EntryJobController@destroy)
-- [ ] `GET /api/admin/pos/entry-jobs/{entry_job}` (EntryJobController@show)
-- [ ] `PUT|PATCH /api/admin/pos/entry-jobs/{entry_job}` (EntryJobController@update)
-- [ ] `GET /api/app/public/pages/{tenantSlug}/{pageSlug}/blocks` (PageBlockController@publicShow)
+- [x] `GET /api/admin/ecommerce/all-pages` (PageController@allPage)
+- [x] `POST /api/admin/ecommerce/all-pages/{page}/update` (PageController@allPageUpdate)
+- [x] `GET /api/admin/ecommerce/applicants` (CareerController@applicants)
+- [x] `GET /api/admin/ecommerce/applicants/{applicant}` (CareerController@showApplicant)
+- [x] `GET /api/admin/ecommerce/blog-categories` (BlogCategoryController@index)
+- [x] `POST /api/admin/ecommerce/blog-categories` (BlogCategoryController@store)
+- [x] `DELETE /api/admin/ecommerce/blog-categories/{blog_category}` (BlogCategoryController@destroy)
+- [x] `GET /api/admin/ecommerce/blog-categories/{blog_category}` (BlogCategoryController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/blog-categories/{blog_category}` (BlogCategoryController@update)
+- [x] `GET /api/admin/ecommerce/blog-posts` (BlogPostController@index)
+- [x] `POST /api/admin/ecommerce/blog-posts` (BlogPostController@store)
+- [x] `GET /api/admin/ecommerce/blog-posts/pinned` (BlogPostController@pinned)
+- [x] `POST /api/admin/ecommerce/blog-posts/pinned-order` (BlogPostController@updatePinnedOrder)
+- [x] `DELETE /api/admin/ecommerce/blog-posts/{blog_post}` (BlogPostController@destroy)
+- [x] `GET /api/admin/ecommerce/blog-posts/{blog_post}` (BlogPostController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/blog-posts/{blog_post}` (BlogPostController@update)
+- [x] `PATCH /api/admin/ecommerce/blog-posts/{blog_post}/toggle/{field}` (BlogPostController@toggle)
+- [x] `GET /api/admin/ecommerce/blog-tags` (BlogTagController@index)
+- [x] `POST /api/admin/ecommerce/blog-tags` (BlogTagController@store)
+- [x] `DELETE /api/admin/ecommerce/blog-tags/{blog_tag}` (BlogTagController@destroy)
+- [x] `GET /api/admin/ecommerce/blog-tags/{blog_tag}` (BlogTagController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/blog-tags/{blog_tag}` (BlogTagController@update)
+- [x] `GET /api/admin/ecommerce/blogs` (BlogController@index) replaced by /api/cms/news
+- [x] `POST /api/admin/ecommerce/blogs` (BlogController@store) replaced by /api/cms/news
+- [x] `DELETE /api/admin/ecommerce/blogs/{blog}` (BlogController@destroy) replaced by /api/cms/news
+- [x] `GET /api/admin/ecommerce/blogs/{blog}` (BlogController@show) replaced by /api/cms/news
+- [x] `PUT|PATCH /api/admin/ecommerce/blogs/{blog}` (BlogController@update) replaced by /api/cms/news
+- [x] `GET /api/admin/ecommerce/careers` (CareerController@index)
+- [x] `POST /api/admin/ecommerce/careers` (CareerController@store)
+- [x] `POST /api/admin/ecommerce/careers/status/{career}` (CareerController@updateStatus)
+- [x] `DELETE /api/admin/ecommerce/careers/{career}` (CareerController@destroy)
+- [x] `GET /api/admin/ecommerce/careers/{career}` (CareerController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/careers/{career}` (CareerController@update)
+- [x] `GET /api/admin/ecommerce/faq-categories` (FaqCategoryController@index)
+- [x] `POST /api/admin/ecommerce/faq-categories` (FaqCategoryController@store)
+- [x] `GET /api/admin/ecommerce/faq-categories-active` (FaqCategoryController@allActive)
+- [x] `DELETE /api/admin/ecommerce/faq-categories/{faq_category}` (FaqCategoryController@destroy)
+- [x] `GET /api/admin/ecommerce/faq-categories/{faq_category}` (FaqCategoryController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/faq-categories/{faq_category}` (FaqCategoryController@update)
+- [x] `GET /api/admin/ecommerce/faqs` (FaqController@index)
+- [x] `POST /api/admin/ecommerce/faqs` (FaqController@store)
+- [x] `DELETE /api/admin/ecommerce/faqs/{faq}` (FaqController@destroy)
+- [x] `GET /api/admin/ecommerce/faqs/{faq}` (FaqController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/faqs/{faq}` (FaqController@update)
+- [x] `GET /api/admin/ecommerce/news` (NewsController@index)
+- [x] `POST /api/admin/ecommerce/news` (NewsController@store)
+- [x] `DELETE /api/admin/ecommerce/news/{news}` (NewsController@destroy)
+- [x] `GET /api/admin/ecommerce/news/{news}` (NewsController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/news/{news}` (NewsController@update)
+- [x] `GET /api/admin/ecommerce/our-teams` (OurTeamController@index)
+- [x] `POST /api/admin/ecommerce/our-teams` (OurTeamController@store)
+- [x] `DELETE /api/admin/ecommerce/our-teams/{our_team}` (OurTeamController@destroy)
+- [x] `GET /api/admin/ecommerce/our-teams/{our_team}` (OurTeamController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/our-teams/{our_team}` (OurTeamController@update)
+- [x] `GET /api/admin/ecommerce/outlets` (OutletController@index)
+- [x] `POST /api/admin/ecommerce/outlets` (OutletController@store)
+- [x] `DELETE /api/admin/ecommerce/outlets/{outlet}` (OutletController@destroy)
+- [x] `GET /api/admin/ecommerce/outlets/{outlet}` (OutletController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/outlets/{outlet}` (OutletController@update)
+- [x] `GET /api/admin/ecommerce/pages` (PageController@index)
+- [x] `POST /api/admin/ecommerce/pages` (PageController@store)
+- [x] `DELETE /api/admin/ecommerce/pages/{page}` (PageController@destroy)
+- [x] `GET /api/admin/ecommerce/pages/{page}` (PageController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/pages/{page}` (PageController@update)
+- [x] `GET /api/admin/ecommerce/pages/{page}/blocks` (PageBlockController@index)
+- [x] `POST /api/admin/ecommerce/pages/{page}/blocks` (PageBlockController@saveTree)
+- [x] `GET /api/admin/ecommerce/popup-dialogs` (PopupDialogController@index)
+- [x] `POST /api/admin/ecommerce/popup-dialogs` (PopupDialogController@store)
+- [x] `DELETE /api/admin/ecommerce/popup-dialogs/{popup_dialog}` (PopupDialogController@destroy)
+- [x] `GET /api/admin/ecommerce/popup-dialogs/{popup_dialog}` (PopupDialogController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/popup-dialogs/{popup_dialog}` (PopupDialogController@update)
+- [x] `GET /api/admin/ecommerce/reels-videos` (ReelsVideoController@index)
+- [x] `POST /api/admin/ecommerce/reels-videos` (ReelsVideoController@store)
+- [x] `DELETE /api/admin/ecommerce/reels-videos/{reels_video}` (ReelsVideoController@destroy)
+- [x] `GET /api/admin/ecommerce/reels-videos/{reels_video}` (ReelsVideoController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/reels-videos/{reels_video}` (ReelsVideoController@update)
+- [x] `GET /api/admin/ecommerce/reviews` (ReviewController@index)
+- [x] `POST /api/admin/ecommerce/reviews` (ReviewController@store)
+- [x] `DELETE /api/admin/ecommerce/reviews/{review}` (ReviewController@destroy)
+- [x] `GET /api/admin/ecommerce/reviews/{review}` (ReviewController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/reviews/{review}` (ReviewController@update)
+- [x] `GET /api/admin/ecommerce/sliders` (SliderController@index)
+- [x] `POST /api/admin/ecommerce/sliders` (SliderController@store)
+- [x] `PATCH /api/admin/ecommerce/sliders/status-update/{slider}` (SliderController@statusUpdate)
+- [x] `DELETE /api/admin/ecommerce/sliders/{slider}` (SliderController@destroy)
+- [x] `GET /api/admin/ecommerce/sliders/{slider}` (SliderController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/sliders/{slider}` (SliderController@update)
+- [x] `GET /api/admin/ecommerce/tekzo-pages` (TekzoPageController@index)
+- [x] `POST /api/admin/ecommerce/tekzo-pages` (TekzoPageController@store)
+- [x] `DELETE /api/admin/ecommerce/tekzo-pages/{tekzo_page}` (TekzoPageController@destroy)
+- [x] `GET /api/admin/ecommerce/tekzo-pages/{tekzo_page}` (TekzoPageController@show)
+- [x] `PUT|PATCH /api/admin/ecommerce/tekzo-pages/{tekzo_page}` (TekzoPageController@update)
+- [x] `GET /api/admin/pos/applicants` (JobApplicationController@index) dropped: not in the live database, same as careers
+- [x] `POST /api/admin/pos/applicants` (JobApplicationController@store) dropped: not in the live database, same as careers
+- [x] `DELETE /api/admin/pos/applicants/{applicant}` (JobApplicationController@destroy) dropped: not in the live database, same as careers
+- [x] `GET /api/admin/pos/applicants/{applicant}` (JobApplicationController@show) dropped: not in the live database, same as careers
+- [x] `PUT|PATCH /api/admin/pos/applicants/{applicant}` (JobApplicationController@update) dropped: not in the live database, same as careers
+- [x] `GET /api/admin/pos/entry-jobs` (EntryJobController@index) dropped: not in the live database, same as careers
+- [x] `POST /api/admin/pos/entry-jobs` (EntryJobController@store) dropped: not in the live database, same as careers
+- [x] `DELETE /api/admin/pos/entry-jobs/{entry_job}` (EntryJobController@destroy) dropped: not in the live database, same as careers
+- [x] `GET /api/admin/pos/entry-jobs/{entry_job}` (EntryJobController@show) dropped: not in the live database, same as careers
+- [x] `PUT|PATCH /api/admin/pos/entry-jobs/{entry_job}` (EntryJobController@update) dropped: not in the live database, same as careers
+- [x] `GET /api/app/public/pages/{tenantSlug}/{pageSlug}/blocks` (PageBlockController@publicShow) replaced by GET /api/storefront/pages/:slug?store=
 
 ### Tables (22)
 
-- [ ] `blog_categories`: Pos/Blog/BlogCategory
-- [ ] `blog_post_tags`
-- [ ] `blog_post_views`: Pos/Blog/BlogPostView
-- [ ] `blog_posts`: Pos/Blog/BlogPost
-- [ ] `blog_tags`: Pos/Blog/BlogTag
-- [ ] `career_applies` (legacy (no migration)): Ecommerce/Career/CareerApplie
-- [ ] `careers` (legacy (no migration)): Ecommerce/Career/Career
-- [ ] `entry_jobs` (legacy (no migration), not in live DB): Pos/EntryJob
-- [ ] `faq_categories`: Ecommerce/Faq/FaqCategory
-- [ ] `faqs`: Ecommerce/Faq/Faq
-- [ ] `job_applications` (legacy (no migration), not in live DB): Pos/JobApplication
-- [ ] `news`: Pos/News/News
-- [ ] `news_and_faqs` (not in live DB)
-- [ ] `our_teams`: Ecommerce/OurTeam/OurTeam
-- [ ] `outlet_images`: Ecommerce/Outlet/OutletImage
-- [ ] `outlets`: Ecommerce/Outlet/Outlet
-- [ ] `page_blocks`: Pos/Page/PageBlock
-- [ ] `pages`: Pos/Page/Page
-- [ ] `popup_dialogs`: Ecommerce/PopupDialog/PopupDialog
-- [ ] `reels_videos`: Ecommerce/Reels/ReelsVideo
-- [ ] `reviews` (storefront (tekzo-api)): Ecommerce/Review/Review
-- [ ] `sliders`: Ecommerce/Slider/Slider
+- [x] `blog_categories`: Pos/Blog/BlogCategory
+- [x] `blog_post_tags`
+- [x] `blog_post_views`: Pos/Blog/BlogPostView replaced by BlogPost.views
+- [x] `blog_posts`: Pos/Blog/BlogPost
+- [x] `blog_tags`: Pos/Blog/BlogTag
+- [x] `career_applies` (legacy (no migration)): Ecommerce/Career/CareerApplie
+- [x] `careers` (legacy (no migration)): Ecommerce/Career/Career
+- [x] `entry_jobs` (legacy (no migration), not in live DB): Pos/EntryJob (dropped)
+- [x] `faq_categories`: Ecommerce/Faq/FaqCategory
+- [x] `faqs`: Ecommerce/Faq/Faq
+- [x] `job_applications` (legacy (no migration), not in live DB): Pos/JobApplication (dropped)
+- [x] `news`: Pos/News/News
+- [x] `news_and_faqs` (not in live DB) (dropped)
+- [x] `our_teams`: Ecommerce/OurTeam/OurTeam
+- [x] `outlet_images`: Ecommerce/Outlet/OutletImage
+- [x] `outlets`: Ecommerce/Outlet/Outlet
+- [x] `page_blocks`: Pos/Page/PageBlock
+- [x] `pages`: Pos/Page/Page
+- [x] `popup_dialogs`: Ecommerce/PopupDialog/PopupDialog
+- [x] `reels_videos`: Ecommerce/Reels/ReelsVideo
+- [x] `reviews` (storefront (tekzo-api)): Ecommerce/Review/Review
+- [x] `sliders`: Ecommerce/Slider/Slider
 
 ### Permissions (73)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `active_faq_categories` → `faq_categories:read`
-- [ ] `create_blog_categories` → `blog_categories:write`
-- [ ] `create_blog_posts` → `blog_posts:write`
-- [ ] `create_blog_tags` → `blog_tags:write`
-- [ ] `create_blogs` → `blogs:write`
-- [ ] `create_careers` → `careers:write`
-- [ ] `create_faq_categories` → `faq_categories:write`
-- [ ] `create_faqs` → `faqs:write`
-- [ ] `create_news` → `news:write`
-- [ ] `create_our_teams` → `our_teams:write`
-- [ ] `create_outlets` → `outlets:write`
-- [ ] `create_pages` → `pages:write`
-- [ ] `create_popup_dialogs` → `popup_dialogs:write`
-- [ ] `create_reels_videos` → `reels_videos:write`
-- [ ] `create_reviews` → `reviews:write`
-- [ ] `create_sliders` → `sliders:write`
-- [ ] `create_tekzo_pages` → `pages:write`
-- [ ] `delete_blog_categories` → `blog_categories:delete`
-- [ ] `delete_blog_posts` → `blog_posts:delete`
-- [ ] `delete_blog_tags` → `blog_tags:delete`
-- [ ] `delete_blogs` → `blogs:delete`
-- [ ] `delete_careers` → `careers:delete`
-- [ ] `delete_faq_categories` → `faq_categories:delete`
-- [ ] `delete_faqs` → `faqs:delete`
-- [ ] `delete_news` → `news:delete`
-- [ ] `delete_our_teams` → `our_teams:delete`
-- [ ] `delete_outlets` → `outlets:delete`
-- [ ] `delete_pages` → `pages:delete`
-- [ ] `delete_popup_dialogs` → `popup_dialogs:delete`
-- [ ] `delete_reels_videos` → `reels_videos:delete`
-- [ ] `delete_reviews` → `reviews:delete`
-- [ ] `delete_sliders` → `sliders:delete`
-- [ ] `delete_tekzo_pages` → `pages:delete`
-- [ ] `status_update_sliders` → `sliders:write`
-- [ ] `toggle_blog_posts` → `blog_posts:write`
-- [ ] `update_all_pages` → `pages:write`
-- [ ] `update_blog_categories` → `blog_categories:write`
-- [ ] `update_blog_posts` → `blog_posts:write`
-- [ ] `update_blog_tags` → `blog_tags:write`
-- [ ] `update_blogs` → `blogs:write`
-- [ ] `update_career_status` → `careers:write`
-- [ ] `update_careers` → `careers:write`
-- [ ] `update_faq_categories` → `faq_categories:write`
-- [ ] `update_faqs` → `faqs:write`
-- [ ] `update_news` → `news:write`
-- [ ] `update_our_teams` → `our_teams:write`
-- [ ] `update_outlets` → `outlets:write`
-- [ ] `update_page_blocks` → `pages:write`
-- [ ] `update_pages` → `pages:write`
-- [ ] `update_popup_dialogs` → `popup_dialogs:write`
-- [ ] `update_reels_videos` → `reels_videos:write`
-- [ ] `update_reviews` → `reviews:write`
-- [ ] `update_sliders` → `sliders:write`
-- [ ] `update_tekzo_pages` → `pages:write`
-- [ ] `view_all_pages` → `pages:read`
-- [ ] `view_blog_categories` → `blog_categories:read`
-- [ ] `view_blog_posts` → `blog_posts:read`
-- [ ] `view_blog_tags` → `blog_tags:read`
-- [ ] `view_blogs` → `blogs:read`
-- [ ] `view_career_applicants` → `careers:read`
-- [ ] `view_careers` → `careers:read`
-- [ ] `view_faq_categories` → `faq_categories:read`
-- [ ] `view_faqs` → `faqs:read`
-- [ ] `view_news` → `news:read`
-- [ ] `view_our_teams` → `our_teams:read`
-- [ ] `view_outlets` → `outlets:read`
-- [ ] `view_page_blocks` → `pages:read`
-- [ ] `view_pages` → `pages:read`
-- [ ] `view_popup_dialogs` → `popup_dialogs:read`
-- [ ] `view_reels_videos` → `reels_videos:read`
-- [ ] `view_reviews` → `reviews:read`
-- [ ] `view_sliders` → `sliders:read`
-- [ ] `view_tekzo_pages` → `pages:read`
+- [x] `active_faq_categories` → `faq_categories:read`
+- [x] `create_blog_categories` → `blog_categories:write`
+- [x] `create_blog_posts` → `blog_posts:write`
+- [x] `create_blog_tags` → `blog_tags:write`
+- [x] `create_blogs` → `blogs:write` (replaced by `news:*`)
+- [x] `create_careers` → `careers:write`
+- [x] `create_faq_categories` → `faq_categories:write`
+- [x] `create_faqs` → `faqs:write`
+- [x] `create_news` → `news:write`
+- [x] `create_our_teams` → `our_teams:write`
+- [x] `create_outlets` → `outlets:write`
+- [x] `create_pages` → `pages:write`
+- [x] `create_popup_dialogs` → `popup_dialogs:write`
+- [x] `create_reels_videos` → `reels_videos:write`
+- [x] `create_reviews` → `reviews:write`
+- [x] `create_sliders` → `sliders:write`
+- [x] `create_tekzo_pages` → `pages:write`
+- [x] `delete_blog_categories` → `blog_categories:delete`
+- [x] `delete_blog_posts` → `blog_posts:delete`
+- [x] `delete_blog_tags` → `blog_tags:delete`
+- [x] `delete_blogs` → `blogs:delete` (replaced by `news:*`)
+- [x] `delete_careers` → `careers:delete`
+- [x] `delete_faq_categories` → `faq_categories:delete`
+- [x] `delete_faqs` → `faqs:delete`
+- [x] `delete_news` → `news:delete`
+- [x] `delete_our_teams` → `our_teams:delete`
+- [x] `delete_outlets` → `outlets:delete`
+- [x] `delete_pages` → `pages:delete`
+- [x] `delete_popup_dialogs` → `popup_dialogs:delete`
+- [x] `delete_reels_videos` → `reels_videos:delete`
+- [x] `delete_reviews` → `reviews:delete`
+- [x] `delete_sliders` → `sliders:delete`
+- [x] `delete_tekzo_pages` → `pages:delete`
+- [x] `status_update_sliders` → `sliders:write`
+- [x] `toggle_blog_posts` → `blog_posts:write`
+- [x] `update_all_pages` → `pages:write`
+- [x] `update_blog_categories` → `blog_categories:write`
+- [x] `update_blog_posts` → `blog_posts:write`
+- [x] `update_blog_tags` → `blog_tags:write`
+- [x] `update_blogs` → `blogs:write` (replaced by `news:*`)
+- [x] `update_career_status` → `careers:write`
+- [x] `update_careers` → `careers:write`
+- [x] `update_faq_categories` → `faq_categories:write`
+- [x] `update_faqs` → `faqs:write`
+- [x] `update_news` → `news:write`
+- [x] `update_our_teams` → `our_teams:write`
+- [x] `update_outlets` → `outlets:write`
+- [x] `update_page_blocks` → `pages:write`
+- [x] `update_pages` → `pages:write`
+- [x] `update_popup_dialogs` → `popup_dialogs:write`
+- [x] `update_reels_videos` → `reels_videos:write`
+- [x] `update_reviews` → `reviews:write`
+- [x] `update_sliders` → `sliders:write`
+- [x] `update_tekzo_pages` → `pages:write`
+- [x] `view_all_pages` → `pages:read`
+- [x] `view_blog_categories` → `blog_categories:read`
+- [x] `view_blog_posts` → `blog_posts:read`
+- [x] `view_blog_tags` → `blog_tags:read`
+- [x] `view_blogs` → `blogs:read` (replaced by `news:*`)
+- [x] `view_career_applicants` → `careers:read`
+- [x] `view_careers` → `careers:read`
+- [x] `view_faq_categories` → `faq_categories:read`
+- [x] `view_faqs` → `faqs:read`
+- [x] `view_news` → `news:read`
+- [x] `view_our_teams` → `our_teams:read`
+- [x] `view_outlets` → `outlets:read`
+- [x] `view_page_blocks` → `pages:read`
+- [x] `view_pages` → `pages:read`
+- [x] `view_popup_dialogs` → `popup_dialogs:read`
+- [x] `view_reels_videos` → `reels_videos:read`
+- [x] `view_reviews` → `reviews:read`
+- [x] `view_sliders` → `sliders:read`
+- [x] `view_tekzo_pages` → `pages:read`
 
 </details>

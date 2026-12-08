@@ -11,7 +11,9 @@ import {
   OrderPaymentState,
   OrderSource,
   OrderStatus,
+  SaleItemKind,
   SalesChannel,
+  SerialStatus,
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import {
@@ -19,8 +21,10 @@ import {
   type PaginatedResult,
 } from '../../common/pagination/paginated-result.interface.js';
 import type { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import { toCalendarDate } from '../../common/time/calendar-date.js';
 import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { PublicImagesService } from '../../infrastructure/images/public-images.service.js';
 import { sum } from '../accounting/ledger/allocation.js';
 import { GeoService } from '../geo/geo.service.js';
 import type { CartLineDto } from '../orders/dto/order.dto.js';
@@ -81,6 +85,7 @@ export class Shop {
     private readonly payments: OrderPayments,
     private readonly access: OrderAccess,
     private readonly coupons: CouponsService,
+    private readonly images: PublicImagesService,
   ) {}
 
   // --------------------------------------------------------- cart, wishlist
@@ -517,6 +522,30 @@ export class Shop {
       where: { ...mine, status: OrderStatus.COMPLETE },
       select: { grandTotal: true, createdAt: true },
     });
+    const devices = await this.prisma.saleItem.findMany({
+      where: {
+        serialUnitId: { not: null },
+        kind: { not: SaleItemKind.TRADE_IN },
+        serialUnit: { status: SerialStatus.SOLD },
+        sale: { deletedAt: null, order: mine },
+        returnedQty: 0,
+      },
+      select: {
+        serial: true,
+        warrantyUntil: true,
+        sale: { select: { date: true } },
+        variant: {
+          select: {
+            name: true,
+            product: {
+              select: { name: true, slug: true, thumbnailFileId: true },
+            },
+          },
+        },
+      },
+      orderBy: [{ sale: { date: 'desc' } }, { id: 'asc' }],
+      take: 20,
+    });
     const now = new Date();
     const months = [5, 4, 3, 2, 1, 0].map((back) =>
       new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1))
@@ -540,6 +569,14 @@ export class Shop {
       })),
       defaultAddress: addresses.find((a) => a.isDefault) ?? null,
       recentOrders: await Promise.all(recent.map((row) => this.toDto(row))),
+      devices: devices.map(({ serial, sale, variant, warrantyUntil }) => ({
+        serial: serial!,
+        name: [variant.product.name, variant.name].filter(Boolean).join(' '),
+        slug: variant.product.slug,
+        imageUrl: this.images.url(variant.product.thumbnailFileId),
+        boughtOn: toCalendarDate(sale.date),
+        warrantyUntil: warrantyUntil && toCalendarDate(warrantyUntil),
+      })),
     };
   }
 

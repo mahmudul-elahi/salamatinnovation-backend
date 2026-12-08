@@ -15,6 +15,7 @@ import {
   Put,
   Query,
   Redirect,
+  UploadedFile,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -42,7 +43,12 @@ import { BypassTransform } from '../../common/decorators/bypass-transform.decora
 import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import {
+  PublicImageUpload,
+  publicImagePipe,
+} from '../../infrastructure/images/image-upload.decorator.js';
 import { CreateProductVerificationDto } from '../after-sales/dto/after-sales.dto.js';
 import { ProductVerificationsService } from '../after-sales/services/product-verifications.service.js';
 import { WarrantyRequestsService } from '../after-sales/services/warranty-requests.service.js';
@@ -105,9 +111,7 @@ import {
   VerificationSearchDto,
   VerifiedProductListDto,
 } from './storefront.dto.js';
-
-/** Public forms and lookups by a guessable number. */
-const PUBLIC_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
+import { PUBLIC_THROTTLE } from './storefront.constants.js';
 
 /** "google" in the path. */
 const ProviderPipe = {
@@ -199,6 +203,24 @@ export class CustomerController {
   @ApiConflictResponse({ description: 'The phone number is taken.' })
   update(@CurrentCustomer() customer: Customer, @Body() dto: UpdateProfileDto) {
     return this.accounts.update(customer, dto);
+  }
+
+  @Put('photo')
+  @PublicImageUpload('My photo')
+  @ApiOperation({ summary: 'Set my photo' })
+  @ApiOkResponse({ type: CustomerProfileDto })
+  setPhoto(
+    @CurrentCustomer() customer: Customer,
+    @UploadedFile(publicImagePipe) file: FileToUpload,
+  ) {
+    return this.accounts.setPhoto(customer, file.buffer);
+  }
+
+  @Delete('photo')
+  @ApiOperation({ summary: 'Remove my photo' })
+  @ApiOkResponse({ type: CustomerProfileDto })
+  removePhoto(@CurrentCustomer() customer: Customer) {
+    return this.accounts.setPhoto(customer, null);
   }
 
   @Get('dashboard')

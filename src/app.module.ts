@@ -62,6 +62,7 @@ import { PurchasesModule } from './modules/purchases/purchases.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { AfterSalesModule } from './modules/after-sales/after-sales.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
+import { CmsModule } from './modules/cms/cms.module.js';
 import { StorefrontModule } from './modules/storefront/storefront.module.js';
 import { BranchContextGuard } from './modules/branches/branch-context.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
@@ -197,6 +198,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     SalesModule,
     AfterSalesModule,
     OrdersModule,
+    CmsModule,
     StorefrontModule,
     ReportsModule,
     DashboardModule,

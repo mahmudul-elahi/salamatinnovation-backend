@@ -47,7 +47,7 @@ model HeroStat { campaignId String  variant String /// A, B or -
   count Int  @@id([campaignId, variant, day, event])  @@map("hero_stats") }
 ```
 - Draft saves send the `version` they edited; a stale version gets 409, so two editors never overwrite each other silently.
-- Publishing copies the draft to `published`. Scheduling checks for overlap on the placement. A scheduled job (`@nestjs/schedule` + `@OnOneInstance()`) switches campaigns at `startsAt` / `endsAt` and asks the storefront to refresh (step 27 outbox).
+- Publishing copies the draft to `published`. Scheduling checks for overlap on the placement. A scheduled job (`@nestjs/schedule` + `@OnOneInstance()`) switches campaigns at `startsAt` / `endsAt` and asks the storefront to refresh (step 27's `WebsiteRefresh`).
 - Images and videos are files from step 08; content holds file ids, and the public endpoint returns links.
 
 | Endpoint | Permission |

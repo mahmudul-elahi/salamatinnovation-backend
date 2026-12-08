@@ -191,6 +191,8 @@ enum FilePurpose {
   ATTENDANCE_SELFIE
   /// Files on leave requests and announcements.
   HR_ATTACHMENT
+  /// A job applicant's CV or photo; private.
+  JOB_APPLICATION
 }
 
 /// What kind of content a file holds (media library filter).
@@ -767,5 +769,23 @@ enum SellRequestStatus {
   PENDING
   CONTACTED
   APPROVED
+  REJECTED
+}
+
+/// Where a slider image shows on the website (Laravel banner_feature).
+enum SliderPlacement {
+  SLIDE
+  BANNER
+  FLASH_SALE
+  COMING_SOON
+  NEW_FEATURE
+  HOME_LARGE
+  FOUR_CARD
+  THREE_CARD
+}
+
+enum ApplicantStatus {
+  PENDING
+  SHORTLISTED
   REJECTED
 }

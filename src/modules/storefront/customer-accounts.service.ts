@@ -22,8 +22,10 @@ import type { Plain } from '../../common/types/plain.js';
 import { normalizePhone } from '../../common/validation/phone.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RedisService } from '../../infrastructure/redis/redis.service.js';
+import { PublicImagesService } from '../../infrastructure/images/public-images.service.js';
 import { AuditEntity } from '../audit/audit.constants.js';
 import { AuditService } from '../audit/audit.service.js';
+import { replaceImage } from '../catalog/catalog-images.js';
 import { isUniqueViolation } from '../catalog/prisma-errors.js';
 import { GeoService } from '../geo/geo.service.js';
 import type {
@@ -57,6 +59,7 @@ type Tx = Prisma.TransactionClient;
 const FAILED_TTL_MS = 15 * 60_000;
 const FAILED_MAX = 10;
 const MAX_ADDRESSES = 20;
+const PHOTO = { field: 'photoFileId', label: 'Photo', maxEdge: 512 };
 const CODE_SENT = 'If that email can be used, a 6-digit code was sent to it.';
 
 /**
@@ -73,6 +76,7 @@ export class CustomerAccounts {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly audit: AuditService,
+    private readonly images: PublicImagesService,
     private readonly sessions: CustomerSessions,
     private readonly codes: CustomerCodes,
     private readonly social: SocialVerifier,
@@ -317,7 +321,27 @@ export class CustomerAccounts {
       gender: account.gender,
       dateOfBirth: account.dateOfBirth && toCalendarDate(account.dateOfBirth),
       hasPassword: account.passwordHash !== null,
+      photoUrl: this.images.url(account.photoFileId),
     };
+  }
+
+  /** Null removes it. */
+  async setPhoto(
+    customer: Customer,
+    buffer: Buffer | null,
+  ): Promise<CustomerProfileDto> {
+    const row = await replaceImage(
+      this.images,
+      PHOTO,
+      buffer,
+      customer.photoFileId,
+      (photoFileId) =>
+        this.prisma.customerAccount.update({
+          where: { id: customer.id },
+          data: { photoFileId },
+        }),
+    );
+    return this.profile(row);
   }
 
   async update(

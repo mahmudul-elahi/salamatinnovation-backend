@@ -1,0 +1,412 @@
+// Website content (step 27): pages, sliders, popups, reels, reviews, FAQs,
+// news, blog, team, outlets, careers and messages. A storefrontId is an
+// ONLINE branch; null is every online store.
+
+/// A website page: its text, meta tags, banners and builder blocks.
+model Page {
+  id                  String   @id @default(uuid())
+  storefrontId        String
+  storefront          Branch   @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  title               String   @db.VarChar(255)
+  slug                String   @db.VarChar(255)
+  /// HTML from the editor.
+  description         String?
+  metaTitle           String?  @db.VarChar(255)
+  metaDescription     String?  @db.VarChar(500)
+  tags                String[]
+  /// The builder's tree: [{ id, type, props, isActive, children }].
+  blocks              Json     @default("[]")
+  primaryLogoFileId   String?  @unique
+  primaryLogo         File?    @relation("PagePrimaryLogo", fields: [primaryLogoFileId], references: [id], onDelete: SetNull)
+  secondaryLogoFileId String?  @unique
+  secondaryLogo       File?    @relation("PageSecondaryLogo", fields: [secondaryLogoFileId], references: [id], onDelete: SetNull)
+  shopBannerFileId    String?  @unique
+  shopBanner          File?    @relation("PageShopBanner", fields: [shopBannerFileId], references: [id], onDelete: SetNull)
+  infoBannerFileId    String?  @unique
+  infoBanner          File?    @relation("PageInfoBanner", fields: [infoBannerFileId], references: [id], onDelete: SetNull)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([storefrontId, slug])
+  @@map("pages")
+}
+
+model Slider {
+  id           String          @id @default(uuid())
+  storefrontId String?
+  storefront   Branch?         @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  placement    SliderPlacement @default(SLIDE)
+  heading      String?         @db.VarChar(255)
+  text         String?         @db.VarChar(255)
+  shortText    String?         @db.VarChar(255)
+  buttonText   String?         @db.VarChar(100)
+  url          String?         @db.VarChar(1000)
+  imageFileId  String?         @unique
+  image        File?           @relation("SliderImage", fields: [imageFileId], references: [id], onDelete: SetNull)
+  sortOrder    Int             @default(0)
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([isActive, placement, sortOrder])
+  @@map("sliders")
+}
+
+/// At most one is active.
+model Popup {
+  id                String   @id @default(uuid())
+  name              String   @db.VarChar(255)
+  url               String?  @db.VarChar(2048)
+  imageFileId       String?  @unique
+  image             File?    @relation("PopupImage", fields: [imageFileId], references: [id], onDelete: SetNull)
+  mobileImageFileId String?  @unique
+  mobileImage       File?    @relation("PopupMobileImage", fields: [mobileImageFileId], references: [id], onDelete: SetNull)
+  isActive          Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("popups")
+}
+
+model Reel {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  videoUrl  String   @db.VarChar(1000)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([productId])
+  @@map("reels")
+}
+
+/// A customer's review of something they bought (orderItemId), or one staff
+/// typed in (isStaffEntry).
+model Review {
+  id           String           @id @default(uuid())
+  productId    String
+  product      Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  accountId    String?
+  account      CustomerAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  orderItemId  String?          @unique
+  orderItem    OrderItem?       @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  customerName String           @db.VarChar(255)
+  rating       Int              @db.SmallInt
+  comment      String?
+  reply        String?
+  status       ReviewStatus     @default(PENDING)
+  isStaffEntry Boolean          @default(false)
+  images       ReviewImage[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([productId, status, createdAt])
+  @@index([accountId])
+  @@index([status, createdAt])
+  @@map("reviews")
+}
+
+model ReviewImage {
+  id       String @id @default(uuid())
+  reviewId String
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  fileId   String @unique
+  file     File   @relation("ReviewImageFile", fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([reviewId])
+  @@map("review_images")
+}
+
+model FaqCategory {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(255)
+  slug      String   @unique @db.VarChar(255)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  faqs      Faq[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("faq_categories")
+}
+
+model Faq {
+  id           String       @id @default(uuid())
+  storefrontId String?
+  storefront   Branch?      @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  categoryId   String?
+  category     FaqCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  question     String
+  /// HTML from the editor.
+  answer       String
+  /// The Bangla version.
+  questionBn   String?
+  answerBn     String?
+  sortOrder    Int          @default(0)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("faqs")
+}
+
+/// Laravel news; its "blogs" are the same for the other online store.
+model NewsPost {
+  id           String   @id @default(uuid())
+  storefrontId String?
+  storefront   Branch?  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  heading      String   @db.VarChar(255)
+  name         String?  @db.VarChar(255)
+  slug         String   @unique @db.VarChar(255)
+  description  String?
+  imageFileId  String?  @unique
+  image        File?    @relation("NewsImage", fields: [imageFileId], references: [id], onDelete: SetNull)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("news_posts")
+}
+
+model BlogCategory {
+  id          String     @id @default(uuid())
+  name        String     @db.VarChar(255)
+  slug        String     @unique @db.VarChar(255)
+  icon        String?    @db.VarChar(255)
+  color       String?    @db.VarChar(255)
+  description String?
+  isActive    Boolean    @default(true)
+  posts       BlogPost[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("blog_categories")
+}
+
+model BlogTag {
+  id        String        @id @default(uuid())
+  name      String        @db.VarChar(255)
+  slug      String        @unique @db.VarChar(255)
+  posts     BlogPostTag[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@map("blog_tags")
+}
+
+model BlogPost {
+  id              String        @id @default(uuid())
+  categoryId      String
+  category        BlogCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  authorId        String?
+  author          User?         @relation("BlogPostAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  title           String        @db.VarChar(255)
+  slug            String        @unique @db.VarChar(255)
+  excerpt         String?       @db.VarChar(500)
+  content         String
+  thumbnailFileId String?       @unique
+  thumbnail       File?         @relation("BlogThumbnail", fields: [thumbnailFileId], references: [id], onDelete: SetNull)
+  bannerFileId    String?       @unique
+  banner          File?         @relation("BlogBanner", fields: [bannerFileId], references: [id], onDelete: SetNull)
+  /// Minutes.
+  readingTime     Int?
+  isFeatured      Boolean       @default(false)
+  isTrending      Boolean       @default(false)
+  isPopular       Boolean       @default(false)
+  /// Its place among the pinned posts, from 1; null: not pinned.
+  pinnedPosition  Int?
+  isPublished     Boolean       @default(false)
+  /// Not shown before this.
+  publishedAt     DateTime?
+  metaTitle       String?       @db.VarChar(191)
+  metaDescription String?       @db.VarChar(255)
+  metaKeywords    String?       @db.VarChar(191)
+  views           Int           @default(0)
+  tags            BlogPostTag[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([categoryId])
+  @@index([isPublished, publishedAt])
+  @@map("blog_posts")
+}
+
+model BlogPostTag {
+  postId String
+  post   BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tagId  String
+  tag    BlogTag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+  @@map("blog_post_tags")
+}
+
+model TeamMember {
+  id           String   @id @default(uuid())
+  storefrontId String?
+  storefront   Branch?  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  name         String   @db.VarChar(255)
+  designation  String   @db.VarChar(255)
+  about        String?
+  photoFileId  String?  @unique
+  photo        File?    @relation("TeamPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("team_members")
+}
+
+/// A shop as the website shows it.
+model Outlet {
+  id           String        @id @default(uuid())
+  name         String        @db.VarChar(255)
+  slug         String        @unique @db.VarChar(255)
+  description  String?
+  phone        String?       @db.VarChar(20)
+  email        String?       @db.VarChar(255)
+  address      String?       @db.VarChar(500)
+  districtId   Int?
+  district     District?     @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  areaId       Int?
+  area         Area?         @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  postalCode   String?       @db.VarChar(20)
+  googleMapUrl String?       @db.VarChar(1000)
+  /// "10:00", 24 hours.
+  opensAt      String        @db.VarChar(5)
+  closesAt     String        @db.VarChar(5)
+  closedOn     Weekday?
+  imageFileId  String?       @unique
+  image        File?         @relation("OutletMainImage", fields: [imageFileId], references: [id], onDelete: SetNull)
+  images       OutletImage[]
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@map("outlets")
+}
+
+model OutletImage {
+  id        String @id @default(uuid())
+  outletId  String
+  outlet    Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  fileId    String @unique
+  file      File   @relation("OutletImageFile", fields: [fileId], references: [id], onDelete: Restrict)
+  sortOrder Int    @default(0)
+
+  @@index([outletId, sortOrder])
+  @@map("outlet_images")
+}
+
+/// A job opening on the website.
+model Career {
+  id            String         @id @default(uuid())
+  heading       String         @db.VarChar(255)
+  slug          String         @unique @db.VarChar(255)
+  vacancies     Int            @default(1)
+  type          String         @db.VarChar(100)
+  salary        String?        @db.VarChar(100)
+  qualification String?
+  description   String?
+  benefits      String?
+  keywords      String?        @db.VarChar(255)
+  /// The last day to apply.
+  deadline      DateTime?      @db.Date
+  imageFileId   String?        @unique
+  image         File?          @relation("CareerImage", fields: [imageFileId], references: [id], onDelete: SetNull)
+  isActive      Boolean        @default(true)
+  applicants    JobApplicant[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@map("careers")
+}
+
+model JobApplicant {
+  id           String          @id @default(uuid())
+  careerId     String
+  career       Career          @relation(fields: [careerId], references: [id], onDelete: Restrict)
+  name         String          @db.VarChar(150)
+  email        String          @db.VarChar(255)
+  phone        String          @db.VarChar(20)
+  gender       Gender?
+  age          Int?
+  department   String?         @db.VarChar(100)
+  skills       String?         @db.VarChar(500)
+  reasonToJoin String?         @db.VarChar(500)
+  whyChooseYou String?         @db.VarChar(500)
+  cvFileId     String          @unique
+  cv           File            @relation("ApplicantCv", fields: [cvFileId], references: [id], onDelete: Restrict)
+  photoFileId  String?         @unique
+  photo        File?           @relation("ApplicantPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  status       ApplicantStatus @default(PENDING)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([careerId, createdAt])
+  @@map("job_applicants")
+}
+
+model HappyCustomer {
+  id          String   @id @default(uuid())
+  name        String   @db.VarChar(255)
+  quote       String
+  rating      Int      @db.SmallInt
+  product     String?  @db.VarChar(255)
+  date        DateTime @db.Date
+  photoFileId String?  @unique
+  photo       File?    @relation("HappyCustomerPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("happy_customers")
+}
+
+model PressArticle {
+  id         String   @id @default(uuid())
+  outlet     String   @db.VarChar(255)
+  headline   String   @db.VarChar(255)
+  url        String   @db.VarChar(1000)
+  date       DateTime @db.Date
+  logoFileId String?  @unique
+  logo       File?    @relation("PressLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("press_articles")
+}
+
+model Vlog {
+  id              String   @id @default(uuid())
+  title           String   @db.VarChar(255)
+  videoUrl        String   @db.VarChar(1000)
+  description     String?
+  /// Shown from this day on.
+  date            DateTime @db.Date
+  thumbnailFileId String?  @unique
+  thumbnail       File?    @relation("VlogThumbnail", fields: [thumbnailFileId], references: [id], onDelete: SetNull)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("vlogs")
+}
+
+/// From the website's contact form.
+model ContactMessage {
+  id        String    @id @default(uuid())
+  name      String    @db.VarChar(100)
+  email     String    @db.VarChar(100)
+  subject   String    @db.VarChar(190)
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@map("contact_messages")
+}

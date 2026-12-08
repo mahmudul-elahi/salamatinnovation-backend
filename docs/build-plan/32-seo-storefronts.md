@@ -67,7 +67,7 @@ Rules: templates must contain `%s`; `canonicalDomain` is an https URL without a 
 | Public: `GET /api/public/:storefront/seo` (config + meta by slug), `/robots.txt`, `/sitemap.xml`; `GET /api/public/price-ranges` | none |
 
 - `sitemap.xml` is generated from active, storefront-visible products, categories and brands (with their last change date), cached, and rebuilt when the catalogue changes; split into several files past 50,000 URLs.
-- Every change asks the storefront to refresh its cached pages (step 27's revalidation outbox).
+- Every change asks the storefront to refresh its cached pages (step 27: add a rule to `REFRESH_RULES`).
 
 ### From step 25 (online orders)
 - `GET seos/{pageSlug}` of the old storefront API: see [coverage/storefront-api.md](coverage/storefront-api.md).

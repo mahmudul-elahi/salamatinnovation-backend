@@ -6,7 +6,7 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | Laravel | Step | NestJS |
 |---|---|---|
 | `queue:work --queue=high-priority,high,default` every minute | 01 | BullMQ workers run all the time (worker container) |
-| `products:sync-search-index --minutes=15` every 10 min | 27 | not needed: outbox worker retries until Meilisearch accepts |
+| `products:sync-search-index --minutes=15` every 10 min | 27 | not needed: no Meilisearch, the API searches its own list |
 | `coupons:expire` daily 00:01 | 26 | dropped: dates decide |
 | `AssignEmployeeLeavesJob` monthly (commented out) | 23 | `@Cron('5 0 1 * *')` + manual endpoint |
 
@@ -47,8 +47,8 @@ Every class in salamat-pos that isn't a route or a table, and where it goes. Tak
 | `Notifications/Hrm/AttendanceRequestStatusNotification` | 22 | `NotificationsService.notify` |
 | `Events/Chat/ChatMessageReceived`, `ChatMessageStatusUpdated`, `ChatConversationAssigned` + `routes/channels.php` | 29 | gateway events and rooms |
 | `Observers/OrderObserver` (points on Complete) | 26 | `LoyaltyService.sync` |
-| `Observers/ProductObserver` (search index) | 27 | `product.changed` listener → outbox |
-| `Helpers/Traits/RevalidatesFrontendTrait` (storefront cache refresh on 18 models) | 27 | outbox topic `storefront.revalidate` |
+| `Observers/ProductObserver` (search index) | 27 | dropped with Meilisearch |
+| `Helpers/Traits/RevalidatesFrontendTrait` (storefront cache refresh on 18 models) | 27 | `cms/refresh`: audit listener → BullMQ queue |
 
 ## Middleware, providers, helpers
 | Laravel | Step | NestJS |

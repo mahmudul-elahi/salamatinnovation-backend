@@ -12,9 +12,9 @@ The paths and answers are new, not copies: `tekzo_website` has to be changed to 
 - [x] `POST /api/v1/auth/forgot-password` → POST /api/storefront/auth/forgot-password
 - [x] `POST /api/v1/auth/verify-otp` → replaced: reset-password takes the code and the new password together
 - [x] `POST /api/v1/auth/confirm-password` → POST /api/storefront/auth/reset-password
-- [x] `GET /api/v1/customer/dashboard` → GET /api/storefront/me/dashboard (devices: step 27)
+- [x] `GET /api/v1/customer/dashboard` → GET /api/storefront/me/dashboard
 - [x] `GET /api/v1/customer/profile` → GET /api/storefront/me
-- [x] `POST /api/v1/customer/profile` → PATCH /api/storefront/me (picture: step 27)
+- [x] `POST /api/v1/customer/profile` → PATCH /api/storefront/me, picture: PUT /api/storefront/me/photo
 - [x] `GET /api/v1/customer/social-accounts` → GET /api/storefront/me/social-accounts
 - [x] `POST /api/v1/customer/social-accounts/{provider}` → POST /api/storefront/me/social-accounts/:provider
 - [x] `DELETE /api/v1/customer/social-accounts/{provider}` → DELETE /api/storefront/me/social-accounts/:provider
@@ -95,52 +95,52 @@ The paths and answers are new, not copies: `tekzo_website` has to be changed to 
 
 ## Step 27: home, catalog, search, blog, reviews, careers, content (46)
 
-- [ ] `GET /api/v1/refurbisheds`
-- [ ] `GET /api/v1/refurbished-brands`
-- [ ] `GET /api/v1/customer/delivered-products`
-- [ ] `GET /api/v1/customer/delivered-products/{orderListId}`
-- [ ] `GET /api/v1/customer/reviews`
-- [ ] `POST /api/v1/customer/reviews`
-- [ ] `GET /api/v1/customer/orders/{order}/product`
-- [ ] `GET /api/v1/search-products`
-- [ ] `GET /api/v1/search`
-- [ ] `GET /api/v1/home-categories`
-- [ ] `GET /api/v1/categories`
-- [ ] `GET /api/v1/category-tree`
-- [ ] `GET /api/v1/brands`
-- [ ] `GET /api/v1/all-brands`
-- [ ] `GET /api/v1/category-products`
-- [ ] `GET /api/v1/sliders`
-- [ ] `GET /api/v1/featured-products`
-- [ ] `GET /api/v1/home-new-arrival-products`
-- [ ] `GET /api/v1/new-arrival-products`
-- [ ] `GET /api/v1/news`
-- [ ] `GET /api/v1/blogs`
-- [ ] `GET /api/v1/blogs/{slug}`
-- [ ] `GET /api/v1/featured-blogs`
-- [ ] `GET /api/v1/recent-blogs`
-- [ ] `GET /api/v1/popular-blogs`
-- [ ] `GET /api/v1/trending-blogs`
-- [ ] `GET /api/v1/blog-tags/{slug}`
-- [ ] `GET /api/v1/reels-videos`
-- [ ] `GET /api/v1/shops`
-- [ ] `GET /api/v1/products`
-- [ ] `GET /api/v1/product/{slug}`
-- [ ] `GET /api/v1/product/{slug}/reviews`
-- [ ] `GET /api/v1/related/{slug}/products`
-- [ ] `GET /api/v1/category/{slug}`
-- [ ] `GET /api/v1/category/{slug}/products`
-- [ ] `GET /api/v1/brand/{slug}/products`
-- [ ] `POST /api/v1/contacts`
-- [ ] `GET /api/v1/careers`
-- [ ] `GET /api/v1/careers/{slug}`
-- [ ] `GET /api/v1/faqs`
-- [ ] `GET /api/v1/outlets`
-- [ ] `GET /api/v1/outlets/{slug}/detail`
-- [ ] `GET /api/v1/our-teams`
-- [ ] `POST /api/v1/job-apply/{slug}`
-- [ ] `GET /api/v1/popup-dialogs`
-- [ ] `DELETE /api/v1/response-cache`
+- [x] `GET /api/v1/refurbisheds` → GET /api/storefront/products?isRefurbished=true
+- [x] `GET /api/v1/refurbished-brands` → GET /api/storefront/brands?isRefurbished=true
+- [x] `GET /api/v1/customer/delivered-products` → GET /api/storefront/me/delivered-items
+- [x] `GET /api/v1/customer/delivered-products/{orderListId}` → replaced: delivered-items holds the review
+- [x] `GET /api/v1/customer/reviews` → GET /api/storefront/me/reviews
+- [x] `POST /api/v1/customer/reviews` → PUT /api/storefront/me/reviews/:orderItemId
+- [x] `GET /api/v1/customer/orders/{order}/product` → replaced: delivered-items
+- [x] `GET /api/v1/search-products` → GET /api/storefront/products?search=
+- [x] `GET /api/v1/search` → GET /api/storefront/products?search=
+- [x] `GET /api/v1/home-categories` → GET /api/storefront/categories
+- [x] `GET /api/v1/categories` → GET /api/storefront/categories
+- [x] `GET /api/v1/category-tree` → GET /api/storefront/categories
+- [x] `GET /api/v1/brands` → GET /api/storefront/brands
+- [x] `GET /api/v1/all-brands` → GET /api/storefront/brands
+- [x] `GET /api/v1/category-products` → GET /api/storefront/categories/showcase
+- [x] `GET /api/v1/sliders` → GET /api/storefront/sliders
+- [x] `GET /api/v1/featured-products` → GET /api/storefront/products?flag=FEATURED
+- [x] `GET /api/v1/home-new-arrival-products` → GET /api/storefront/products?isNew=true
+- [x] `GET /api/v1/new-arrival-products` → GET /api/storefront/products?isNew=true
+- [x] `GET /api/v1/news` → GET /api/storefront/news
+- [x] `GET /api/v1/blogs` → GET /api/storefront/blog/posts
+- [x] `GET /api/v1/blogs/{slug}` → GET /api/storefront/blog/posts/:slug
+- [x] `GET /api/v1/featured-blogs` → blog/posts?list=featured
+- [x] `GET /api/v1/recent-blogs` → blog/posts
+- [x] `GET /api/v1/popular-blogs` → blog/posts?list=popular
+- [x] `GET /api/v1/trending-blogs` → blog/posts?list=trending
+- [x] `GET /api/v1/blog-tags/{slug}` → blog/posts?tag=
+- [x] `GET /api/v1/reels-videos` → GET /api/storefront/reels
+- [x] `GET /api/v1/shops` → GET /api/storefront/products
+- [x] `GET /api/v1/products` → GET /api/storefront/products/slugs
+- [x] `GET /api/v1/product/{slug}` → GET /api/storefront/products/:slug
+- [x] `GET /api/v1/product/{slug}/reviews` → GET /api/storefront/products/:slug/reviews
+- [x] `GET /api/v1/related/{slug}/products` → `related` of the product page
+- [x] `GET /api/v1/category/{slug}` → GET /api/storefront/categories/:slug
+- [x] `GET /api/v1/category/{slug}/products` → GET /api/storefront/products?category=
+- [x] `GET /api/v1/brand/{slug}/products` → GET /api/storefront/brands/:slug and products?brand=
+- [x] `POST /api/v1/contacts` → POST /api/storefront/contact-messages
+- [x] `GET /api/v1/careers` → GET /api/storefront/careers
+- [x] `GET /api/v1/careers/{slug}` → GET /api/storefront/careers/:slug
+- [x] `GET /api/v1/faqs` → GET /api/storefront/faqs
+- [x] `GET /api/v1/outlets` → GET /api/storefront/outlets
+- [x] `GET /api/v1/outlets/{slug}/detail` → GET /api/storefront/outlets/:slug
+- [x] `GET /api/v1/our-teams` → GET /api/storefront/team
+- [x] `POST /api/v1/job-apply/{slug}` → POST /api/storefront/careers/:slug/applications
+- [x] `GET /api/v1/popup-dialogs` → GET /api/storefront/popup
+- [x] `DELETE /api/v1/response-cache` → dropped: no such cache
 
 ## Step 28: SMS codes (4)
 

@@ -23,6 +23,11 @@ export const ORDERS_SETTINGS = defineSettingsGroup({
       .transform((value) => value.replace(/\/+$/, ''))
       .default('http://localhost:3001')
       .describe('Where customers return to after paying, and email links go'),
+    websiteRefreshSecret: optionalText(200)
+      .default(null)
+      .describe(
+        "The website's REVALIDATION_SECRET: tells it which pages changed; empty: off",
+      ),
     cancelUnpaidAfterMinutes: z
       .number()
       .int()
@@ -48,6 +53,7 @@ export const ORDERS_SETTINGS = defineSettingsGroup({
     appleClientId: optionalText(200).default(null),
   }),
   secretKeys: [
+    'websiteRefreshSecret',
     'sslcommerzStorePassword',
     'bkashPassword',
     'bkashAppKey',

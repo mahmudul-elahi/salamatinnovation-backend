@@ -113,6 +113,13 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'hr',
     download: true,
   },
+  JOB_APPLICATION: {
+    // CVs and photos from the website's form.
+    maxBytes: { IMAGE: 2 * MB, PDF: 2 * MB, DOCUMENT: 2 * MB },
+    isPublic: false,
+    folder: 'careers',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */

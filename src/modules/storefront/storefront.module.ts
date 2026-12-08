@@ -1,9 +1,19 @@
 import { Module } from '@nestjs/common';
 import { AfterSalesModule } from '../after-sales/after-sales.module.js';
+import { AccountingModule } from '../accounting/accounting.module.js';
+import { CatalogModule } from '../catalog/catalog.module.js';
+import { CmsModule } from '../cms/cms.module.js';
 import { EmailTemplatesModule } from '../email-templates/email-templates.module.js';
 import { OrdersModule } from '../orders/orders.module.js';
 import { PreOwnedModule } from '../pre-owned/pre-owned.module.js';
+import { ProductContentModule } from '../product-content/product-content.module.js';
 import { PromotionsModule } from '../promotions/promotions.module.js';
+import { Catalogue } from './catalogue/catalogue.service.js';
+import {
+  CatalogueController,
+  CustomerReviewsController,
+  SiteContentController,
+} from './content.controllers.js';
 import { CustomerGuard } from './customer.js';
 import { CustomerAccounts } from './customer-accounts.service.js';
 import { CustomerCodes } from './customer-codes.service.js';
@@ -13,6 +23,7 @@ import {
   StorefrontPromotionsController,
 } from './promotions.controllers.js';
 import { Shop } from './shop.service.js';
+import { SiteContent } from './site-content.service.js';
 import { SocialVerifier } from './social-verifier.service.js';
 import {
   CustomerAuthController,
@@ -24,14 +35,18 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
 
 /**
  * What the shop's website calls (replaces tekzo-api): customer accounts,
- * cart, checkout, orders, promotions, used devices and forms. Products and
- * content come with step 27.
+ * products and search, website content, cart, checkout, orders, reviews,
+ * promotions, used devices and forms.
  */
 @Module({
   imports: [
     EmailTemplatesModule.forFeature([CUSTOMER_CODE_EMAIL]),
     OrdersModule,
+    AccountingModule,
     AfterSalesModule,
+    CatalogModule,
+    CmsModule,
+    ProductContentModule,
     PreOwnedModule,
     PromotionsModule,
   ],
@@ -42,6 +57,9 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
     PaymentReturnsController,
     StorefrontPromotionsController,
     CustomerPromotionsController,
+    CatalogueController,
+    SiteContentController,
+    CustomerReviewsController,
   ],
   providers: [
     CustomerAccounts,
@@ -50,6 +68,8 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
     CustomerGuard,
     SocialVerifier,
     Shop,
+    Catalogue,
+    SiteContent,
   ],
 })
 export class StorefrontModule {}

@@ -27,6 +27,8 @@ model District {
 
   sellRequests SellRequest[]
 
+  outlets Outlet[]
+
   @@map("districts")
 }
 
@@ -46,6 +48,8 @@ model Area {
   /// Delivery charge for the area; null: the district's (settings). 0 is free.
   shippingCharge Decimal? @db.Decimal(15, 4)
   orders         Order[]
+
+  outlets Outlet[]
 
   @@index([districtId])
   @@map("areas")

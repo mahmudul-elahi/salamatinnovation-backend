@@ -204,6 +204,7 @@ export class CustomerProfileDto {
   gender!: Gender | null;
   @ApiProperty({ type: String, nullable: true }) dateOfBirth!: string | null;
   @ApiProperty() hasPassword!: boolean;
+  @ApiProperty({ type: String, nullable: true }) photoUrl!: string | null;
 }
 
 export class SocialAccountDto {
@@ -477,6 +478,16 @@ class MonthDto {
   @ApiProperty() total!: string;
 }
 
+/** A unit with a serial, bought with an order of this account. */
+export class CustomerDeviceDto {
+  @ApiProperty() serial!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() slug!: string;
+  @ApiProperty({ type: String, nullable: true }) imageUrl!: string | null;
+  @ApiProperty({ example: '2026-12-08' }) boughtOn!: string;
+  @ApiProperty({ type: String, nullable: true }) warrantyUntil!: string | null;
+}
+
 export class CustomerDashboardDto {
   @ApiProperty({ type: CustomerProfileDto }) profile!: CustomerProfileDto;
   @ApiProperty() orders!: number;
@@ -489,6 +500,8 @@ export class CustomerDashboardDto {
   @ApiProperty({ type: ContactAddressDto, nullable: true })
   defaultAddress!: ContactAddressDto | null;
   @ApiProperty({ type: [CustomerOrderDto] }) recentOrders!: CustomerOrderDto[];
+  @ApiProperty({ type: [CustomerDeviceDto], description: 'The newest 20' })
+  devices!: CustomerDeviceDto[];
 }
 
 // --------------------------------------------------------------------- forms

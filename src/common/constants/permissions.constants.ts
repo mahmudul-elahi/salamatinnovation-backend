@@ -826,7 +826,233 @@ export const PERMISSIONS = [
     name: 'online_customers:read',
     module: 'orders',
     description:
-      "See an online customer's orders, cart, wishlist, points and devices offered",
+      "See an online customer's orders, cart, wishlist, points, reviews and devices offered",
+  },
+  {
+    name: 'pages:read',
+    module: 'website',
+    description: 'View website pages and their blocks',
+  },
+  {
+    name: 'pages:write',
+    module: 'website',
+    description: 'Add and change website pages and their blocks',
+  },
+  {
+    name: 'pages:delete',
+    module: 'website',
+    description: 'Delete website pages and their blocks',
+  },
+  {
+    name: 'sliders:read',
+    module: 'website',
+    description: 'View website sliders and banners',
+  },
+  {
+    name: 'sliders:write',
+    module: 'website',
+    description: 'Add and change website sliders and banners',
+  },
+  {
+    name: 'sliders:delete',
+    module: 'website',
+    description: 'Delete website sliders and banners',
+  },
+  {
+    name: 'popup_dialogs:read',
+    module: 'website',
+    description: 'View website popups',
+  },
+  {
+    name: 'popup_dialogs:write',
+    module: 'website',
+    description: 'Add and change website popups',
+  },
+  {
+    name: 'popup_dialogs:delete',
+    module: 'website',
+    description: 'Delete website popups',
+  },
+  {
+    name: 'reels_videos:read',
+    module: 'website',
+    description: 'View product reels',
+  },
+  {
+    name: 'reels_videos:write',
+    module: 'website',
+    description: 'Add and change product reels',
+  },
+  {
+    name: 'reels_videos:delete',
+    module: 'website',
+    description: 'Delete product reels',
+  },
+  {
+    name: 'reviews:read',
+    module: 'website',
+    description: 'View product reviews',
+  },
+  {
+    name: 'reviews:write',
+    module: 'website',
+    description: 'Approve, reply to and add product reviews',
+  },
+  {
+    name: 'reviews:delete',
+    module: 'website',
+    description: 'Delete product reviews',
+  },
+  {
+    name: 'faq_categories:read',
+    module: 'website',
+    description: 'View FAQ categories',
+  },
+  {
+    name: 'faq_categories:write',
+    module: 'website',
+    description: 'Add and change FAQ categories',
+  },
+  {
+    name: 'faq_categories:delete',
+    module: 'website',
+    description: 'Delete FAQ categories',
+  },
+  {
+    name: 'faqs:read',
+    module: 'website',
+    description: 'View FAQs',
+  },
+  {
+    name: 'faqs:write',
+    module: 'website',
+    description: 'Add and change FAQs',
+  },
+  {
+    name: 'faqs:delete',
+    module: 'website',
+    description: 'Delete FAQs',
+  },
+  {
+    name: 'news:read',
+    module: 'website',
+    description: 'View news and vlogs',
+  },
+  {
+    name: 'news:write',
+    module: 'website',
+    description: 'Add and change news and vlogs',
+  },
+  {
+    name: 'news:delete',
+    module: 'website',
+    description: 'Delete news and vlogs',
+  },
+  {
+    name: 'blog_posts:read',
+    module: 'website',
+    description: 'View blog posts, happy customers and press coverage',
+  },
+  {
+    name: 'blog_posts:write',
+    module: 'website',
+    description:
+      'Add and change blog posts, happy customers and press coverage',
+  },
+  {
+    name: 'blog_posts:delete',
+    module: 'website',
+    description: 'Delete blog posts, happy customers and press coverage',
+  },
+  {
+    name: 'blog_categories:read',
+    module: 'website',
+    description: 'View blog categories',
+  },
+  {
+    name: 'blog_categories:write',
+    module: 'website',
+    description: 'Add and change blog categories',
+  },
+  {
+    name: 'blog_categories:delete',
+    module: 'website',
+    description: 'Delete blog categories',
+  },
+  {
+    name: 'blog_tags:read',
+    module: 'website',
+    description: 'View blog tags',
+  },
+  {
+    name: 'blog_tags:write',
+    module: 'website',
+    description: 'Add and change blog tags',
+  },
+  {
+    name: 'blog_tags:delete',
+    module: 'website',
+    description: 'Delete blog tags',
+  },
+  {
+    name: 'our_teams:read',
+    module: 'website',
+    description: 'View the website team page',
+  },
+  {
+    name: 'our_teams:write',
+    module: 'website',
+    description: 'Add and change the website team page',
+  },
+  {
+    name: 'our_teams:delete',
+    module: 'website',
+    description: 'Delete the website team page',
+  },
+  {
+    name: 'outlets:read',
+    module: 'website',
+    description: 'View outlets on the website',
+  },
+  {
+    name: 'outlets:write',
+    module: 'website',
+    description: 'Add and change outlets on the website',
+  },
+  {
+    name: 'outlets:delete',
+    module: 'website',
+    description: 'Delete outlets on the website',
+  },
+  {
+    name: 'careers:read',
+    module: 'website',
+    description: 'View job openings and applicants',
+  },
+  {
+    name: 'careers:write',
+    module: 'website',
+    description: 'Add and change job openings and applicants',
+  },
+  {
+    name: 'careers:delete',
+    module: 'website',
+    description: 'Delete job openings and applicants',
+  },
+  {
+    name: 'contact_messages:read',
+    module: 'website',
+    description: 'View messages from the website',
+  },
+  {
+    name: 'contact_messages:write',
+    module: 'website',
+    description: 'Mark read messages from the website',
+  },
+  {
+    name: 'contact_messages:delete',
+    module: 'website',
+    description: 'Delete messages from the website',
   },
   {
     name: 'coupons:read',

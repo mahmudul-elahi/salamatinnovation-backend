@@ -98,6 +98,8 @@ model OrderItem {
   /// Its share of the coupon; not part of lineTotal.
   couponDiscount Decimal   @default(0) @db.Decimal(15, 4)
 
+  review Review?
+
   @@index([orderId, sortOrder])
   @@index([variantId])
   @@index([giftVariantId])
@@ -271,6 +273,10 @@ model CustomerAccount {
   updatedAt       DateTime                @updatedAt
 
   sellRequests SellRequest[]
+
+  photoFileId String?  @unique
+  photo       File?    @relation("CustomerPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
+  reviews     Review[]
 
   @@index([contactId])
   @@map("customer_accounts")
