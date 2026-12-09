@@ -38,6 +38,7 @@ const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || null : value;
 const lower = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() || null : value;
+import { enumCountsProperty } from '../../../common/openapi/enum-counts.js';
 
 /** The types an approved partner can have (APPLICATION is waiting). */
 export const PARTNER_KINDS = [
@@ -191,7 +192,11 @@ export class PartnerStatusDto {
   @IsIn([PartnerStatus.ACTIVE, PartnerStatus.INACTIVE])
   status!: 'ACTIVE' | 'INACTIVE';
 
-  @ApiPropertyOptional({ description: 'Why, kept in the history' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Why, kept in the history',
+  })
   @Transform(trim)
   @IsOptional()
   @IsString()
@@ -209,7 +214,7 @@ export class ApprovePartnerDto {
   @IsEnum(PartnerTier)
   tier?: PartnerTier;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trim)
   @IsOptional()
   @IsString()
@@ -237,6 +242,14 @@ const list = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.split(',').filter(Boolean) : value;
 
 export class PartnerQueryDto extends PaginationDto {
+  @ApiPropertyOptional({
+    enum: PARTNER_SORT_FIELDS,
+    description: 'Default: newest first',
+  })
+  @IsOptional()
+  @IsIn(PARTNER_SORT_FIELDS)
+  override sortBy?: (typeof PARTNER_SORT_FIELDS)[number] = undefined;
+
   @ApiPropertyOptional({
     enum: PartnerType,
     isArray: true,
@@ -373,11 +386,9 @@ export class PartnerListDto {
 
 export class PartnerMetricsDto {
   @ApiProperty() total!: number;
-  @ApiProperty({
-    example: { ACTIVE: 12, INACTIVE: 2, PENDING: 3, REJECTED: 1 },
-  })
+  @ApiProperty(enumCountsProperty(PartnerStatus, 'Partners per status'))
   byStatus!: Record<PartnerStatus, number>;
-  @ApiProperty({ example: { PLATINUM: 1, GOLD: 3, SILVER: 4, STANDARD: 10 } })
+  @ApiProperty(enumCountsProperty(PartnerTier, 'Partners per tier'))
   byTier!: Record<PartnerTier, number>;
   @ApiProperty({ description: 'Added since the 1st of this month' })
   newThisMonth!: number;

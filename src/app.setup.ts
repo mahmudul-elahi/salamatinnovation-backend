@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { RequestContext } from './common/context/request-context.js';
+import { normalizeOpenApi } from './common/openapi/normalize-openapi.js';
 import type { Env } from './config/env.schema.js';
 import { RedisIoAdapter } from './infrastructure/realtime/redis-io.adapter.js';
 
@@ -36,8 +37,9 @@ export function configureApp(app: NestExpressApplication): void {
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true,
-    // Lets browser code read when to retry an Idempotency-Key still in use (409).
-    exposedHeaders: ['Retry-After'],
+    // Retry-After: when to retry an Idempotency-Key still in use (409).
+    // Content-Disposition: the file name of a download.
+    exposedHeaders: ['Retry-After', 'Content-Disposition'],
   });
 
   app.useGlobalPipes(
@@ -69,7 +71,7 @@ export function configureApp(app: NestExpressApplication): void {
  * frontend's generated API types. Call after the global prefix is set.
  */
 export function createOpenApiDocument(app: NestExpressApplication) {
-  return SwaggerModule.createDocument(
+  const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
       .setTitle('Salamat Innovation POS & ERP API')
@@ -80,4 +82,5 @@ export function createOpenApiDocument(app: NestExpressApplication) {
       .addBearerAuth()
       .build(),
   );
+  return normalizeOpenApi(document);
 }

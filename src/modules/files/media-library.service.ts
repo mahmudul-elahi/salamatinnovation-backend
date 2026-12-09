@@ -32,6 +32,7 @@ import {
   type FileDto,
   type FileListQueryDto,
   type FileStatsDto,
+  type KindStatsDto,
   FILE_SORT_FIELDS,
   ROOT,
   type UpdateFileDto,
@@ -306,7 +307,7 @@ export class MediaLibraryService {
     ]);
     const kinds = Object.fromEntries(
       Object.values(FileKind).map((kind) => [kind, { count: 0, bytes: 0 }]),
-    ) as FileStatsDto['byKind'];
+    ) as Record<FileKind, KindStatsDto>;
     for (const row of byKind) {
       kinds[row.kind] = { count: row._count, bytes: row._sum.size ?? 0 };
     }

@@ -65,6 +65,8 @@ export class CreateContactDto {
   name!: string;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: 'Rahim Telecom',
     description: 'Required for suppliers',
   })
@@ -82,12 +84,14 @@ export class CreateContactDto {
   @IsPhone()
   phone!: string;
 
-  @ApiPropertyOptional({ example: '01812345678' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '01812345678' })
   @IsOptional()
   @IsPhone()
   secondaryPhone?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: 'rahim@example.com',
     description: 'Unique among contacts (409 EMAIL_EXISTS)',
   })
@@ -109,14 +113,14 @@ export class CreateContactDto {
   @IsEnum(ContactStatus)
   status?: ContactStatus;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 5 })
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 1, maximum: 5 })
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(5)
   rating?: number | null;
 
-  @ApiPropertyOptional({ maxLength: 2000 })
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 2000 })
   @Transform(trim)
   @IsOptional()
   @IsString()
@@ -128,33 +132,46 @@ export class CreateContactDto {
   @IsEnum(Gender)
   gender?: Gender | null;
 
-  @ApiPropertyOptional({ example: '1990-04-21', format: 'date' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '1990-04-21',
+    format: 'date',
+  })
   @IsOptional()
   @IsDateString({ strict: true })
   dateOfBirth?: string | null;
 
-  @ApiPropertyOptional({ example: 'https://facebook.com/rahimtelecom' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'https://facebook.com/rahimtelecom',
+  })
   @Transform(trim)
   @IsOptional()
   @IsUrl({ require_protocol: true })
   @MaxLength(255)
   platformUrl?: string | null;
 
-  @ApiPropertyOptional({ example: 'WhatsApp' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'WhatsApp' })
   @Transform(trim)
   @IsOptional()
   @IsString()
   @MaxLength(50)
   orderChannel?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trim)
   @IsOptional()
   @IsString()
   @MaxLength(100)
   tradeLicenseNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Business TIN' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Business TIN',
+  })
   @Transform(trim)
   @IsOptional()
   @IsString()
@@ -162,6 +179,8 @@ export class CreateContactDto {
   tinNo?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: 'Shop C-39/B, Mirpur 1',
     description:
       'The street as typed; area, district and country are picked. Required for suppliers.',
@@ -173,6 +192,8 @@ export class CreateContactDto {
   address?: string | null;
 
   @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
     example: 19,
     description: 'See GET /lookups/countries. Suppliers default to Bangladesh.',
   })
@@ -182,6 +203,8 @@ export class CreateContactDto {
   countryId?: number | null;
 
   @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
     example: 1,
     description: 'See GET /lookups/districts; set from the area when left out',
   })
@@ -191,6 +214,8 @@ export class CreateContactDto {
   districtId?: number | null;
 
   @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
     example: 12,
     description: 'See GET /lookups/areas?districtId=',
   })
@@ -200,6 +225,8 @@ export class CreateContactDto {
   areaId?: number | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: '1216',
     description: "Defaults to the area's postcode in addresses",
   })
@@ -210,6 +237,8 @@ export class CreateContactDto {
   postcode?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: '50000.00',
     description: 'Most a customer may owe; none when null',
   })
@@ -245,6 +274,14 @@ export const CONTACT_SORT_FIELDS = [
 ] as const;
 
 export class ContactQueryDto extends PaginationDto {
+  @ApiPropertyOptional({
+    enum: CONTACT_SORT_FIELDS,
+    description: 'Default: newest first',
+  })
+  @IsOptional()
+  @IsIn(CONTACT_SORT_FIELDS)
+  override sortBy?: (typeof CONTACT_SORT_FIELDS)[number] = undefined;
+
   @ApiPropertyOptional({
     enum: CONTACT_ROLES,
     description: 'Contacts with this role',

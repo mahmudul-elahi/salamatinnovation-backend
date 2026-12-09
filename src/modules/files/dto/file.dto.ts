@@ -212,20 +212,25 @@ export class UploadCreatedDto {
   @ApiProperty({ type: SignedUploadDto }) upload!: SignedUploadDto;
 }
 
-class KindStatsDto {
+export class KindStatsDto {
   @ApiProperty() count!: number;
   @ApiProperty({ description: 'Bytes' }) bytes!: number;
+}
+
+/** One entry per file kind; a kind with no files has zeros. */
+export class FileKindStatsDto implements Record<FileKind, KindStatsDto> {
+  @ApiProperty({ type: KindStatsDto }) IMAGE!: KindStatsDto;
+  @ApiProperty({ type: KindStatsDto }) PDF!: KindStatsDto;
+  @ApiProperty({ type: KindStatsDto }) VIDEO!: KindStatsDto;
+  @ApiProperty({ type: KindStatsDto }) DOCUMENT!: KindStatsDto;
+  @ApiProperty({ type: KindStatsDto }) SPREADSHEET!: KindStatsDto;
 }
 
 export class FileStatsDto {
   @ApiProperty() totalFiles!: number;
   @ApiProperty({ description: 'Bytes' }) totalBytes!: number;
-  @ApiProperty({
-    type: 'object',
-    additionalProperties: { $ref: '#/components/schemas/KindStatsDto' },
-    description: 'By kind: IMAGE, PDF, VIDEO…',
-  })
-  byKind!: Record<FileKind, KindStatsDto>;
+  @ApiProperty({ type: FileKindStatsDto, description: 'By kind' })
+  byKind!: FileKindStatsDto;
   @ApiProperty() folders!: number;
   @ApiProperty() lockedFolders!: number;
 }
@@ -233,5 +238,3 @@ export class FileStatsDto {
 export class BulkDeleteResultDto {
   @ApiProperty() deleted!: number;
 }
-
-export { KindStatsDto };

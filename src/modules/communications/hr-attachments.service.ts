@@ -7,7 +7,7 @@ import {
 import { FilePurpose, type Prisma } from '@prisma/client';
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import type { AttachmentDto } from '../after-sales/dto/after-sales.dto.js';
+import type { LinkedFileDto } from '../after-sales/dto/after-sales.dto.js';
 import { fileLinkSelect, FilesService } from '../files/files.service.js';
 
 const MAX_ATTACHMENTS = 10;
@@ -32,7 +32,7 @@ export class HrAttachmentsService {
     private readonly files: FilesService,
   ) {}
 
-  toDtos(rows: Row[]): Promise<AttachmentDto[]> {
+  toDtos(rows: Row[]): Promise<LinkedFileDto[]> {
     return Promise.all(
       rows.map(async ({ id, file }) => ({
         id,

@@ -24,8 +24,12 @@ export class PaginationDto {
   @IsOptional()
   search?: string;
 
-  /** Validate per endpoint with `toOrderBy()`: free text from the client. */
-  @ApiPropertyOptional({ description: 'Field to sort by' })
+  /**
+   * Free text from the client: validate per endpoint with `toOrderBy()`.
+   * Not in the OpenAPI document here, because most lists have a fixed order
+   * and ignore it. A list that sorts by it overrides it with
+   * `@ApiPropertyOptional({ enum: FIELDS })` and `@IsIn(FIELDS)`.
+   */
   @IsString()
   @IsOptional()
   sortBy?: string;

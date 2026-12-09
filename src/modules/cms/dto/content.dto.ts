@@ -35,6 +35,7 @@ import {
 import {
   BooleanQuery,
   Day,
+  OptionalDay,
   Flag,
   OptionalHtml,
   OptionalId,
@@ -105,7 +106,12 @@ export class PageDto extends IntersectionType(CreatePageDto, PageImagesDto) {}
 export class PageBlockDto {
   @ApiProperty() id!: string;
   @ApiProperty({ example: 'section' }) type!: string;
-  @ApiProperty({ type: Object }) props!: Record<string, unknown>;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description: "The block's settings; their keys depend on its type",
+  })
+  props!: Record<string, unknown>;
   @ApiProperty() isActive!: boolean;
   @ApiProperty({ type: () => [PageBlockDto] }) children!: PageBlockDto[];
 }
@@ -454,8 +460,7 @@ export class CreateCareerDto {
   @OptionalHtml() description?: string | null;
   @OptionalHtml() benefits?: string | null;
   @OptionalText() keywords?: string | null;
-  @Day('deadline', 'The last day to apply; null: open')
-  @IsOptional()
+  @OptionalDay('deadline', 'The last day to apply; null: open')
   deadline?: string | null;
   @Flag(true) isActive?: boolean;
 }

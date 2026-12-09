@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { FilePurpose, type Prisma } from '@prisma/client';
 import type { FileToUpload } from '../../../common/types/file-to-upload.js';
 import { fileLinkSelect, FilesService } from '../../files/files.service.js';
-import type { AttachmentDto } from '../dto/after-sales.dto.js';
+import type { LinkedFileDto } from '../dto/after-sales.dto.js';
 
 type LinkedFile = Prisma.FileGetPayload<{ select: typeof fileLinkSelect }>;
 
@@ -13,7 +13,7 @@ export class AttachmentsService {
 
   constructor(private readonly files: FilesService) {}
 
-  async toDto(id: string, file: LinkedFile): Promise<AttachmentDto> {
+  async toDto(id: string, file: LinkedFile): Promise<LinkedFileDto> {
     return {
       id,
       fileName: file.originalName,

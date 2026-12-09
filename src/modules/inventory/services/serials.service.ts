@@ -36,6 +36,7 @@ import type {
   GenerateSerialsDto,
   GeneratedSerialDto,
   SerialDetailDto,
+  SerialEventDetailsDto,
   SerialEventDto,
   SerialEventRowDto,
   SerialEventsQueryDto,
@@ -469,7 +470,7 @@ function toEvent(row: EventRow): Plain<SerialEventDto> {
     toBranch: row.toBranch,
     sourceType: row.sourceType,
     sourceId: row.sourceId,
-    details: (row.details ?? {}) as Record<string, unknown>,
+    details: (row.details ?? {}) as SerialEventDetailsDto,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
   };

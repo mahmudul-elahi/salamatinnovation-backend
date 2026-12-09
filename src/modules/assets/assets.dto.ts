@@ -215,7 +215,7 @@ export class AssetQueryDto extends PaginationDto {
   holderId?: string;
 }
 
-class CategoryRefDto {
+class AssetCategoryRefDto {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
 }
@@ -225,7 +225,7 @@ export class OwnAssetDto {
   @ApiProperty({ example: 'LAP-0001' }) code!: string;
   @ApiProperty() name!: string;
   @ApiProperty(TEXT) serial!: string | null;
-  @ApiProperty({ type: CategoryRefDto }) category!: CategoryRefDto;
+  @ApiProperty({ type: AssetCategoryRefDto }) category!: AssetCategoryRefDto;
 }
 
 export class OwnAssetListDto {

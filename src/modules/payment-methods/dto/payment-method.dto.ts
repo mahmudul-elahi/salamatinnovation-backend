@@ -41,6 +41,8 @@ export class CreatePaymentMethodDto {
   type!: PaymentMethodType;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: '01711000000',
     description: 'Account or wallet number shown on receipts',
   })
@@ -51,6 +53,8 @@ export class CreatePaymentMethodDto {
   accountNo?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     description:
       'The director (owner) whose money this is (GET /lookups/directors); null for the business’s own',
   })

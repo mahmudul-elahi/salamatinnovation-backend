@@ -18,6 +18,7 @@ import { toBoolean } from '../../catalog/dto/catalog-fields.js';
 import { BranchRefDto, StockVariantDto, UserRefDto } from './common.dto.js';
 
 const COST_NOTE = 'null without inventory:costs';
+import { enumCountsProperty } from '../../../common/openapi/enum-counts.js';
 
 export const STOCK_SORT_FIELDS = ['product', 'quantity', 'updatedAt'] as const;
 
@@ -157,11 +158,12 @@ export class StockCalculationRowDto {
   @ApiProperty({ description: 'The count before `from`' })
   openingBalance!: number;
 
-  @ApiProperty({
-    description:
+  @ApiProperty(
+    enumCountsProperty(
+      StockReason,
       'Units moved in the period by reason (+ in, - out); every reason is present',
-    example: { PURCHASE: 10, SALE: -4, TRANSFER_OUT: -1 },
-  })
+    ),
+  )
   byReason!: Record<StockReason, number>;
 
   @ApiProperty({ description: 'The count at `to`' })

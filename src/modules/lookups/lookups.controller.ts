@@ -58,11 +58,16 @@ export class LookupsController {
   }
 
   @Get(':kind')
-  @ApiParam({ name: 'kind', example: 'payment-methods' })
+  @ApiParam({
+    name: 'kind',
+    example: 'payment-methods',
+    description:
+      'GET /lookups lists every kind with its extra filters (e.g. areas: districtId) and the permission it needs',
+  })
   @ApiOperation({
     summary: 'Choices for a select box',
     description:
-      'Small lists (at most 50) of id and label plus a few fields per kind; GET /lookups lists the kinds. Each kind filters by your branches where that matters.',
+      'Small lists (at most 50) of id and label plus a few fields per kind. GET /lookups lists the kinds, and for each its filters: query parameters it takes besides search, limit and ids (any other parameter is a 400). Each kind filters by your branches where that matters.',
   })
   @ApiQuery({
     name: 'search',

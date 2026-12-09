@@ -159,7 +159,7 @@ export class CategoryEntryQueryDto extends PeriodQueryDto {
   paymentStatus?: DocPaymentStatus;
 }
 
-export class CategoryRefDto {
+export class MoneyCategoryRefDto {
   @ApiProperty() id!: string;
   @ApiProperty({ example: '5900-0003' }) code!: string;
   @ApiProperty({ example: 'Shop rent' }) name!: string;
@@ -174,11 +174,11 @@ export class MoneyEntryDto {
   @ApiProperty() title!: string;
   @ApiProperty({ type: BranchRefDto }) branch!: BranchRefDto;
   @ApiProperty({
-    type: CategoryRefDto,
+    type: MoneyCategoryRefDto,
     nullable: true,
     description: 'Expenses and income',
   })
-  category!: CategoryRefDto | null;
+  category!: MoneyCategoryRefDto | null;
   @ApiProperty({
     type: UserRefDto,
     nullable: true,

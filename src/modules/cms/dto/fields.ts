@@ -103,7 +103,20 @@ export const Stars = () =>
 
 export const Day = (field: string, description?: string) =>
   applyDecorators(
-    ApiProperty({ example: '2026-12-08', description }),
+    ApiProperty({ type: String, example: '2026-12-08', description }),
+    IsDay(field),
+  );
+
+/** A calendar day that may be left out or null. */
+export const OptionalDay = (field: string, description?: string) =>
+  applyDecorators(
+    ApiPropertyOptional({
+      type: String,
+      nullable: true,
+      example: '2026-12-08',
+      description,
+    }),
+    IsOptional(),
     IsDay(field),
   );
 

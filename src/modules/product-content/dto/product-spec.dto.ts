@@ -44,6 +44,8 @@ export class ProductSpecRowDto {
   groupId?: string;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: 'Display',
     description: 'Group name; created when no group has it',
   })
@@ -54,12 +56,18 @@ export class ProductSpecRowDto {
   @MaxLength(255)
   group?: string | null;
 
-  @ApiPropertyOptional({ description: 'Item ID; or give `item`' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Item ID; or give `item`',
+  })
   @IsOptional()
   @IsUUID()
   itemId?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: 'Size',
     description:
       'Item name; created in the group when it has none by this name',

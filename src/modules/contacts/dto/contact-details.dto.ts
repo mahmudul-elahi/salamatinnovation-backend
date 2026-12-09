@@ -62,21 +62,25 @@ export class ContactDocumentDto {
 }
 
 export class ContactAddressInputDto {
-  @ApiPropertyOptional({ example: 'Office' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Office' })
   @Transform(trim)
   @IsOptional()
   @IsString()
   @MaxLength(50)
   label?: string | null;
 
-  @ApiPropertyOptional({ description: 'Who receives deliveries there' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Who receives deliveries there',
+  })
   @Transform(trim)
   @IsOptional()
   @IsString()
   @MaxLength(255)
   recipient?: string | null;
 
-  @ApiPropertyOptional({ example: '01712345678' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '01712345678' })
   @IsOptional()
   @IsPhone()
   phone?: string | null;
@@ -88,25 +92,25 @@ export class ContactAddressInputDto {
   @MaxLength(500)
   street!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   areaId?: number | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   districtId?: number | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   countryId?: number | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trim)
   @IsOptional()
   @IsString()

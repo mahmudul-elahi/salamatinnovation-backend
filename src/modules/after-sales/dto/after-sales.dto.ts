@@ -163,7 +163,7 @@ export class WarrantyRequestQueryDto extends PaginationDto {
   status?: WarrantyRequestStatus;
 }
 
-export class AttachmentDto {
+export class LinkedFileDto {
   @ApiProperty() id!: string;
   @ApiProperty() fileName!: string;
   @ApiProperty() mimeType!: string;
@@ -189,7 +189,7 @@ export class WarrantyRequestDto {
     enumName: 'WarrantyRequestStatus',
   })
   status!: WarrantyRequestStatus;
-  @ApiProperty({ type: [AttachmentDto] }) attachments!: AttachmentDto[];
+  @ApiProperty({ type: [LinkedFileDto] }) attachments!: LinkedFileDto[];
   @ApiProperty({ type: UserRefDto, nullable: true })
   createdBy!: UserRefDto | null;
   @ApiProperty() createdAt!: Date;
@@ -381,8 +381,8 @@ export class ProductVerificationDto {
   @ApiProperty({ type: Number, nullable: true }) districtId!: number | null;
   @ApiProperty({ type: Number, nullable: true }) areaId!: number | null;
   @ApiProperty({ description: 'In one line' }) fullAddress!: string;
-  @ApiProperty({ type: AttachmentDto, nullable: true })
-  invoice!: AttachmentDto | null;
+  @ApiProperty({ type: LinkedFileDto, nullable: true })
+  invoice!: LinkedFileDto | null;
   @ApiProperty({ enum: ReviewStatus, enumName: 'ReviewStatus' })
   status!: ReviewStatus;
   @ApiProperty({ type: String, nullable: true }) adminNote!: string | null;

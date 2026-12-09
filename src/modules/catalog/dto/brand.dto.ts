@@ -41,21 +41,33 @@ export class CreateBrandDto {
   @SlugField()
   slug?: string;
 
-  @ApiPropertyOptional({ example: 'Do what you can’t' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Do what you can’t',
+  })
   @Transform(trimToNull)
   @IsOptional()
   @IsString()
   @MaxLength(255)
   tagline?: string | null;
 
-  @ApiPropertyOptional({ description: 'SEO title' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'SEO title',
+  })
   @Transform(trimToNull)
   @IsOptional()
   @IsString()
   @MaxLength(255)
   title?: string | null;
 
-  @ApiPropertyOptional({ description: 'SEO description' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'SEO description',
+  })
   @Transform(trimToNull)
   @IsOptional()
   @IsString()
@@ -66,6 +78,8 @@ export class CreateBrandDto {
   tags?: string[];
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example:
       'https://play.google.com/store/apps/details?id=com.samsung.android.app.shealth',
     description: 'Android app link (Laravel android_app)',
@@ -77,6 +91,8 @@ export class CreateBrandDto {
   androidAppUrl?: string | null;
 
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     example: 'https://apps.apple.com/app/samsung-health/id1224541484',
     description: 'iOS app link (Laravel ios_app)',
   })

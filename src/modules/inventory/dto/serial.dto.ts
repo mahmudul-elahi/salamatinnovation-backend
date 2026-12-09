@@ -117,6 +117,64 @@ export class SerialUnitDto {
   updatedAt!: Date;
 }
 
+interface MrpChange {
+  from: string | null;
+  to: string | null;
+}
+
+/** What a serial event keeps besides its columns; every key is optional. */
+export class SerialEventDetailsDto {
+  @ApiPropertyOptional({
+    example: 'ST-000012',
+    description:
+      'Number of the document behind the event (transfer, adjustment, purchase, sale, return…)',
+  })
+  number?: string;
+
+  @ApiPropertyOptional({
+    type: UserRefDto,
+    nullable: true,
+    description: 'Stock transfers: who handed the goods over',
+  })
+  handedOverBy?: UserRefDto | null;
+
+  @ApiPropertyOptional({
+    type: UserRefDto,
+    nullable: true,
+    description: 'Stock transfers: who received them',
+  })
+  receivedBy?: UserRefDto | null;
+
+  @ApiPropertyOptional({
+    oneOf: [
+      { type: 'string', example: '125000.00' },
+      {
+        type: 'object',
+        properties: {
+          from: { type: 'string', nullable: true },
+          to: { type: 'string', nullable: true },
+        },
+        required: ['from', 'to'],
+      },
+    ],
+    description:
+      'GENERATED: the MRP the labels were made with. MRP_CHANGED: { from, to }, null when there was none',
+  })
+  mrp?: string | MrpChange;
+
+  @ApiPropertyOptional({
+    enum: SerialStatus,
+    enumName: 'SerialStatus',
+    description: 'Trade-ins: the status the unit had before it came back',
+  })
+  previousStatus?: SerialStatus;
+
+  @ApiPropertyOptional({
+    description: 'Set when the unit moved as faulty stock',
+  })
+  faulty?: boolean;
+}
+
 export class SerialEventDto {
   @ApiProperty()
   id!: string;
@@ -136,11 +194,8 @@ export class SerialEventDto {
   @ApiProperty({ type: String, nullable: true })
   sourceId!: string | null;
 
-  @ApiProperty({
-    description:
-      'e.g. { number: "ST-000012", handedOverBy: {…}, receivedBy: {…} } or { mrp: { from, to } }',
-  })
-  details!: Record<string, unknown>;
+  @ApiProperty({ type: SerialEventDetailsDto })
+  details!: SerialEventDetailsDto;
 
   @ApiProperty({ type: UserRefDto, nullable: true })
   createdBy!: UserRefDto | null;

@@ -106,6 +106,8 @@ export class PunchDto {
 
 export class PunchInDto extends PunchDto {
   @ApiPropertyOptional({
+    type: String,
+    nullable: true,
     description:
       'One of today.workShifts; needed when there are several. Ignored after the first punch of the day.',
   })

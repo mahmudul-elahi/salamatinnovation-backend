@@ -48,14 +48,22 @@ export class CreateCategoryDto {
   @SlugField()
   slug?: string;
 
-  @ApiPropertyOptional({ description: 'SEO title' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'SEO title',
+  })
   @Transform(trimToNull)
   @IsOptional()
   @IsString()
   @MaxLength(255)
   title?: string | null;
 
-  @ApiPropertyOptional({ description: 'SEO description' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'SEO description',
+  })
   @Transform(trimToNull)
   @IsOptional()
   @IsString()

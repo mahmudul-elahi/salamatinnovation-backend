@@ -21,7 +21,7 @@ import {
   UPDATE_DTO_OPTIONS,
 } from '../../../common/validation/optional-not-null.js';
 import { IsDay, UserRefDto } from '../../accounting/dto/common.dto.js';
-import { AttachmentDto } from '../../after-sales/dto/after-sales.dto.js';
+import { LinkedFileDto } from '../../after-sales/dto/after-sales.dto.js';
 import { AttendanceEmployeeDto } from '../../attendance/dto/attendance.dto.js';
 import { TIME_OF_DAY_PATTERN } from '../../employees/work-shift-time.js';
 import { toNote } from '../../finance/dto/money-entry.dto.js';
@@ -268,7 +268,7 @@ export class LeaveRequestDto {
   @ApiProperty({ type: UserRefDto, nullable: true })
   reviewedBy!: UserRefDto | null;
   @ApiProperty({ type: Date, nullable: true }) reviewedAt!: Date | null;
-  @ApiProperty({ type: [AttachmentDto] }) attachments!: AttachmentDto[];
+  @ApiProperty({ type: [LinkedFileDto] }) attachments!: LinkedFileDto[];
   @ApiProperty() createdAt!: Date;
 }
 

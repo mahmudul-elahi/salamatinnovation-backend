@@ -31,7 +31,7 @@ import {
   UPDATE_DTO_OPTIONS,
 } from '../../../common/validation/optional-not-null.js';
 import { IsDay } from '../../accounting/dto/common.dto.js';
-import { AttachmentDto } from '../../after-sales/dto/after-sales.dto.js';
+import { LinkedFileDto } from '../../after-sales/dto/after-sales.dto.js';
 import { toNote } from '../../finance/dto/money-entry.dto.js';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -326,7 +326,7 @@ export class OwnAnnouncementDto {
   @ApiProperty() acknowledgementRequired!: boolean;
   @ApiProperty({ description: 'You confirmed reading it' })
   acknowledged!: boolean;
-  @ApiProperty({ type: [AttachmentDto] }) attachments!: AttachmentDto[];
+  @ApiProperty({ type: [LinkedFileDto] }) attachments!: LinkedFileDto[];
 }
 
 export class ReceiptDto extends NamedRefDto {
