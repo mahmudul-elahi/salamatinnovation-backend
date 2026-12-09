@@ -1,6 +1,37 @@
 # Step 33: Hero campaign studio (storefront home hero)
 
-**Status:** ⬜ · **Depends on:** 08, 12, 26, 27 · **Source:** frontend (replaces Laravel's simple sliders from step 27)
+**Status:** ✅ Done (2026-12-09) · **Depends on:** 08, 12, 26, 27 · **Source:** frontend (replaces Laravel's simple sliders from step 27)
+
+## What exists
+- `src/modules/storefront/hero/`: `hero-rules.ts` (the frontend's live-campaign, schedule-overlap and status rules, the content envelope check and its product/variant/coupon references; pure, unit-tested), `hero-campaigns.service.ts` (campaigns, drafts, publish, schedule, archive, snapshots, preview links, the live hero), `hero-templates.service.ts`, `hero-experiments.service.ts` (A/B tests, event counting, daily stats), `hero.controllers.ts`.
+- `prisma/schema/hero.prisma`, migration `20261219100000_hero_campaigns` (with a partial unique index: one running A/B test per placement).
+- `WebsiteRefresh.heroes()` (every minute, one instance): asks the website to refresh `slider` when a scheduled campaign starts or ends. Publishing, archiving and A/B tests refresh it through the audit log.
+- Tests: `test/unit/modules/storefront/hero/hero-rules.spec.ts`, `test/hero-campaigns.e2e-spec.ts`.
+- The design below is the original plan; where they differ, the code and this part are right.
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/hero-campaigns?placement=&status=&search=` (with `liveCampaignId`, `kpis`), `GET /:id` | `hero:read` |
+| `POST /api/hero-campaigns` (blank `draft`, or `templateId`), `PATCH /:id` (rename), `DELETE /:id`, `PUT /:id/draft` (with `version`; 409 when stale) | `hero:write` |
+| `POST /:id/publish`, `PUT /:id/schedule`, `POST /:id/archive` | `hero:publish` |
+| `GET/POST /:id/snapshots`, `GET/DELETE /:id/snapshots/:snapshotId`, `POST /:id/snapshots/:snapshotId/restore` | `hero:read`, `hero:write` |
+| `POST /:id/preview-link?source=DRAFT\|PUBLISHED`, `GET /:id/stats?from=&to=` | `hero:read` |
+| `/api/hero-templates` list, get, create (from `content` or `campaignId`), edit, delete | `hero:read`, `hero:write` |
+| `GET /api/hero-experiments`, `POST /api/hero-experiments`, `POST /:id/stop` | `hero:read`, `hero:publish` |
+| Public: `GET /api/storefront/hero/HOME_HERO`, `GET /api/storefront/hero/preview/:id?source=&expires=&token=`, `POST /api/storefront/hero-events` (≤ 50 a batch, 60 batches a minute per address) | none |
+
+## Decisions
+Different from the plan, or not in it:
+- **Enums are upper case** like the rest of the API (`HOME_HERO`, `DRAFT`, `PUBLISHED`, `SCHEDULED`, `ARCHIVED`); the frontend maps its lower-case values. The schedule is `startsAt`/`endsAt` (ISO with offset), not `startAt`/`endAt`.
+- **`displayStatus`** (`LIVE`, `PUBLISHED`, `SCHEDULED`, `ENDED`, `DRAFT`, `ARCHIVED`), `abVariant`, `hasUnpublishedChanges`, `preset`, `zoneCount`, `slideCount` come with each campaign, worked out as the frontend's `campaignRows` does, so the manager needs no content to draw its rows.
+- **Content holds image and video links**, not file ids: the studio picks them from the media library (step 08), whose links are stable. The API does not rewrite them.
+- **Missing references do not block publishing.** Product layers carry a fallback snapshot, so publish and schedule return `missingReferences` (deleted products, unknown variants and coupons) for the studio to warn about.
+- **Archive stops the campaign's A/B test**; delete removes its snapshots, numbers and tests. A stopped test is kept (with `stoppedAt`) so its numbers stay; at most one runs per placement.
+- **Templates are stored, not seeded.** The frontend's five seed templates point at its demo products, so the gallery starts empty; "save as template" (`campaignId`) fills it.
+- **Events:** `IMPRESSION`, `CTA_CLICK`, `HOTSPOT_CLICK`, `COUPON_CLICK`, counted per campaign, arm (`A`, `B`, `NONE`) and day in the business time zone; raw events are not kept. `clickRate` = clicks per 100 impressions.
+- **Draft saves are not audited** (the studio saves often and the storefront does not change); create, rename, delete, publish, schedule and archive are.
+- **One placement, every store:** campaigns are not per storefront yet, as the studio has no store picker.
+- **JSON body limit is 2 MB** (content may be up to 1 MB); it was Express's 100 KB.
 
 ## Goal
 Store and serve the storefront's home-page hero campaigns built in the frontend's Slider Studio: drafts and published versions, schedules, named snapshots, templates, A/B tests, and click/impression numbers.
@@ -63,5 +94,5 @@ model HeroStat { campaignId String  variant String /// A, B or -
 - E2e: a stale draft save is refused; two scheduled campaigns cannot overlap; the live endpoint switches at the scheduled time (fake clock); an A/B test returns both campaigns and the split; events are counted per campaign, arm and day; a deleted product referenced by a layer is reported when publishing.
 
 ## Done when
-- [ ] The Slider Studio, campaign manager and preview work on this API, and the storefront reads the live hero from it.
+- [ ] The Slider Studio, campaign manager and preview work on this API, and the storefront reads the live hero from it (frontend work; the API is done).
 - [ ] Laravel's sliders are migrated or retired (step 30).

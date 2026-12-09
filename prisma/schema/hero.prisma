@@ -1,0 +1,124 @@
+// Hero campaign studio (step 33): the storefront's home hero, built in the
+// frontend's Slider Studio. The content is the frontend's JSON document; the
+// API checks its envelope and stores it as is.
+
+enum HeroPlacement {
+  HOME_HERO
+}
+
+enum HeroCampaignStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
+enum HeroVariant {
+  A
+  B
+  /// Not part of an A/B test.
+  NONE
+}
+
+enum HeroEventType {
+  IMPRESSION
+  CTA_CLICK
+  HOTSPOT_CLICK
+  COUPON_CLICK
+}
+
+model HeroCampaign {
+  id            String             @id @default(uuid())
+  name          String             @db.VarChar(120)
+  placement     HeroPlacement      @default(HOME_HERO)
+  status        HeroCampaignStatus @default(DRAFT)
+  /// The content's schema version, as the frontend writes it.
+  schemaVersion Int
+  /// What the studio edits.
+  draft         Json
+  /// What the storefront shows; null until first published.
+  published     Json?
+  publishedAt   DateTime?
+  /// The schedule window (SCHEDULED only); a null end is open.
+  startsAt      DateTime?
+  endsAt        DateTime?
+  templateId    String?
+  template      HeroTemplate?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  /// Bumped by every draft change; a draft save naming an older one is refused.
+  version       Int                @default(1)
+  createdById   String?
+  createdBy     User?              @relation("HeroCampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById   String?
+  updatedBy     User?              @relation("HeroCampaignUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  snapshots     HeroSnapshot[]
+  experimentsA  HeroExperiment[]   @relation("HeroExperimentA")
+  experimentsB  HeroExperiment[]   @relation("HeroExperimentB")
+  stats         HeroStat[]
+
+  @@index([placement, status])
+  @@map("hero_campaigns")
+}
+
+/// A named copy of a campaign's draft.
+model HeroSnapshot {
+  id            String       @id @default(uuid())
+  campaignId    String
+  campaign      HeroCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name          String       @db.VarChar(120)
+  schemaVersion Int
+  content       Json
+  createdById   String?
+  createdBy     User?        @relation("HeroSnapshotCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+
+  @@index([campaignId, createdAt])
+  @@map("hero_snapshots")
+}
+
+/// A starter for new campaigns.
+model HeroTemplate {
+  id            String         @id @default(uuid())
+  name          String         @db.VarChar(120)
+  description   String         @default("") @db.VarChar(500)
+  thumbnailUrl  String?        @db.VarChar(2048)
+  schemaVersion Int
+  content       Json
+  sortOrder     Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  campaigns     HeroCampaign[]
+
+  @@map("hero_templates")
+}
+
+/// An A/B test of a placement; at most one runs per placement.
+model HeroExperiment {
+  id          String        @id @default(uuid())
+  placement   HeroPlacement
+  campaignAId String
+  campaignA   HeroCampaign  @relation("HeroExperimentA", fields: [campaignAId], references: [id], onDelete: Cascade)
+  campaignBId String
+  campaignB   HeroCampaign  @relation("HeroExperimentB", fields: [campaignBId], references: [id], onDelete: Cascade)
+  /// Share of visitors who get A, in %.
+  splitA      Int           @default(50)
+  startedAt   DateTime      @default(now())
+  stoppedAt   DateTime?
+
+  @@index([placement, stoppedAt])
+  @@map("hero_experiments")
+}
+
+/// Daily totals of the hero's events; raw events are not kept.
+model HeroStat {
+  campaignId String
+  campaign   HeroCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  variant    HeroVariant
+  day        DateTime      @db.Date
+  event      HeroEventType
+  count      Int           @default(0)
+
+  @@id([campaignId, variant, day, event])
+  @@map("hero_stats")
+}

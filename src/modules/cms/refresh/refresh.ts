@@ -59,6 +59,10 @@ export const REFRESH_RULES: Partial<Record<string, Rule>> = {
   [AuditEntity.PriceRange]: { type: 'shop' },
   // Site name, title template, share image: every page's head.
   [AuditEntity.SeoConfig]: { type: 'settings' },
+  // The home hero replaces the sliders; publishing, scheduling, archiving and
+  // A/B tests change what the home page shows.
+  [AuditEntity.HeroCampaign]: { type: 'slider' },
+  [AuditEntity.HeroExperiment]: { type: 'slider' },
   [AuditEntity.NewsPost]: {
     type: 'news',
     slug: async (db, id) =>

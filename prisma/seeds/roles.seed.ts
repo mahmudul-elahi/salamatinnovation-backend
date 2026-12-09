@@ -54,6 +54,7 @@ export const DEMO_ROLES = [
       'specifications:write',
       'seo:read',
       'price_ranges:read',
+      'hero:read',
       'care_plans:read',
       'gifts:read',
       'barcodes:read',

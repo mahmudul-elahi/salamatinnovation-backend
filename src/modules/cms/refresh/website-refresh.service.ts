@@ -140,6 +140,23 @@ export class WebsiteRefresh {
     });
   }
 
+  /** A scheduled hero campaign that starts or ends changes the home page. */
+  @Cron(CronExpression.EVERY_MINUTE, { name: 'website-hero' })
+  @OnOneInstance({ key: 'website:hero' })
+  async heroes(): Promise<void> {
+    const now = new Date();
+    const lately = { gte: new Date(now.getTime() - 90_000), lte: now };
+    await this.run(async () => {
+      const crossed = await this.prisma.heroCampaign.count({
+        where: {
+          status: 'SCHEDULED',
+          OR: [{ startsAt: lately }, { endsAt: lately }],
+        },
+      });
+      return crossed ? [{ type: 'slider', slug: null }] : [];
+    });
+  }
+
   /** Asks the website; throws so that the queue tries again. */
   async send(job: RefreshJob): Promise<void> {
     const { storefrontUrl, websiteRefreshSecret: secret } =

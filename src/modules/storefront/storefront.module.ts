@@ -34,6 +34,15 @@ import {
   StorefrontSeoController,
 } from './seo/site-seo.controllers.js';
 import { SiteSeoService } from './seo/site-seo.service.js';
+import {
+  HeroCampaignsController,
+  HeroExperimentsController,
+  HeroTemplatesController,
+  StorefrontHeroController,
+} from './hero/hero.controllers.js';
+import { HeroCampaignsService } from './hero/hero-campaigns.service.js';
+import { HeroExperimentsService } from './hero/hero-experiments.service.js';
+import { HeroTemplatesService } from './hero/hero-templates.service.js';
 import { Shop } from './shop.service.js';
 import { SiteContent } from './site-content.service.js';
 import { SocialVerifier } from './social-verifier.service.js';
@@ -78,6 +87,10 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
     StorefrontPriceRangesController,
     SiteSeoController,
     StorefrontSeoController,
+    HeroCampaignsController,
+    HeroTemplatesController,
+    HeroExperimentsController,
+    StorefrontHeroController,
   ],
   providers: [
     CustomerAccounts,
@@ -90,6 +103,9 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
     SiteContent,
     PriceRangesService,
     SiteSeoService,
+    HeroCampaignsService,
+    HeroTemplatesService,
+    HeroExperimentsService,
   ],
 })
 export class StorefrontModule {}

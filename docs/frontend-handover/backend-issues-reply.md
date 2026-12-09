@@ -307,6 +307,76 @@ You can remove the notice from the Price Ranges screen.
 
 ---
 
+## Hero campaigns (Slider Studio)
+
+### HERO-1 · Slider Studio API — **new**
+The Slider Studio, campaign manager and preview can move from IndexedDB to the API. Everything is under the
+**Hero campaigns** tag in the spec.
+
+| Store action | Endpoint |
+|---|---|
+| list (manager rows, KPIs, live id) | `GET /hero-campaigns?placement=HOME_HERO&status=&search=` |
+| open in the studio | `GET /hero-campaigns/{id}` (has `draft`, `published`, `version`) |
+| `createBlank` | `POST /hero-campaigns` `{ name, schemaVersion, draft }` (draft from `generateBlankCampaign`) |
+| `createFromTemplate` | `POST /hero-campaigns` `{ name, templateId }` |
+| `renameCampaign` / `deleteCampaign` | `PATCH /hero-campaigns/{id}` `{ name }` / `DELETE /hero-campaigns/{id}` |
+| `setDraft`, `applyTemplate` | `PUT /hero-campaigns/{id}/draft` `{ version, schemaVersion, draft, templateId? }` |
+| `publishCampaign` | `POST /hero-campaigns/{id}/publish` |
+| `scheduleCampaign` | `PUT /hero-campaigns/{id}/schedule` `{ startsAt, endsAt }` |
+| archive | `POST /hero-campaigns/{id}/archive` |
+| `saveSnapshot` / `restoreSnapshot` | `POST /hero-campaigns/{id}/snapshots` `{ name? }` / `POST …/snapshots/{snapshotId}/restore` |
+| snapshot list | `GET /hero-campaigns/{id}/snapshots` (no content); `GET …/snapshots/{snapshotId}` has it |
+| templates gallery | `GET /hero-templates` (no content); `GET /hero-templates/{id}`; `POST /hero-templates` `{ name, campaignId }` saves a campaign as a template |
+| `startExperiment` / `stopExperiment` | `POST /hero-experiments` `{ campaignAId, campaignBId, splitA? }` / `POST /hero-experiments/{id}/stop` |
+| A/B results | `GET /hero-experiments` (counts and `clickRate` per arm) |
+| campaign numbers | `GET /hero-campaigns/{id}/stats?from=&to=` |
+| preview page | `POST /hero-campaigns/{id}/preview-link?source=DRAFT` → open its `path` (works 24 h, no sign-in) |
+
+**What differs from your types:**
+- Enums are upper case: `HOME_HERO`; status `DRAFT | PUBLISHED | SCHEDULED | ARCHIVED`; arms `A | B`.
+- The schedule is `schedule: { startsAt, endsAt }` (ISO with offset, `+06:00` as `fromDhakaInput` writes it).
+- Campaign rows carry `displayStatus` (`LIVE | PUBLISHED | SCHEDULED | ENDED | DRAFT | ARCHIVED`), `abVariant`,
+  `hasUnpublishedChanges`, `preset`, `zoneCount` and `slideCount`, worked out the way your `campaignRows` does, so
+  the manager doesn't need any content. The list also returns `liveCampaignId` and `kpis { active, scheduled, drafts }`.
+- `createdBy` / `updatedBy` are `{ id, name }` or `null`.
+- Snapshots carry their own `schemaVersion`; run them through `migrateCampaign` like campaigns.
+
+**Things to handle:**
+- **Draft saves need `version`.** Send the `version` you loaded; every response gives you the next one. A **409**
+  means someone else saved first. Reload and apply your change again. Restoring a snapshot also bumps the version.
+- **Errors you'll see:**
+  - Schedule: 400 when there's no start and no end, or the end isn't after the start. 409 when the window overlaps
+    another scheduled campaign; the message names it, just like your `findScheduleConflict` text.
+  - A/B test: 400 when both arms are the same campaign or one isn't published. 409 when a test is already running.
+- **Check `missingReferences` after publishing.** Publish and schedule return `missingReferences { productIds,
+  variantIds, couponIds }` (deleted or unknown ids in the content). Publishing still goes through, so show a warning.
+- **Content limits:** content must be `{ topology, zones }` and at most 1 MB. Image and video links are stored as
+  you send them.
+- **Templates start empty.** Your five seed templates point at demo product ids, so they aren't on the server. Keep
+  them in the frontend until real ones are saved with "save as template", or send me the ones to load.
+- **Archiving** takes a campaign off the storefront and stops its A/B test. Publish it again to bring it back.
+
+**Storefront (public):**
+- `GET /storefront/hero/HOME_HERO` returns `{ experiment, campaign }`:
+  - When an A/B test is running: `experiment { id, splitA, a, b }`. Bucket the visitor with your cookie and show
+    `a` or `b`.
+  - Otherwise: `campaign` (the live one) or `null`.
+  - Each campaign has `id`, `name`, `schemaVersion`, `content` (the published content), `publishedAt` and
+    `schedule`.
+- `POST /storefront/hero-events` `{ events: [{ campaignId, variant, event }] }`:
+  - `event` is one of `IMPRESSION | CTA_CLICK | HOTSPOT_CLICK | COUPON_CLICK`.
+  - Send up to 50 events per call, and batch them (`sendBeacon` on unload is fine).
+  - Please also send an `IMPRESSION` when the hero renders: click rates need them.
+  - Your `HeroInteractionEvent` maps like this: `element: cta` → `CTA_CLICK`, and so on. `label` and `target`
+    aren't stored.
+- Scheduled campaigns start and end on their own. The server also tells the website to refresh `slider` at those
+  times, as it does when you publish.
+
+**Roles:** super admins already have the new permissions. Grant `hero:read`, `hero:write` and `hero:publish` to
+other roles in Roles (Store Manager has `hero:read`).
+
+---
+
 ## Upcoming modules
 
 ### INV-1 · `Idempotency-Key` on draft creates — **fixed**

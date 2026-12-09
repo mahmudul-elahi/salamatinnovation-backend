@@ -41,6 +41,9 @@ export const AuditEntity = {
   SeoMeta: 'SeoMeta',
   PriceRange: 'PriceRange',
   SeoConfig: 'SeoConfig',
+  HeroCampaign: 'HeroCampaign',
+  HeroTemplate: 'HeroTemplate',
+  HeroExperiment: 'HeroExperiment',
   /** A care plan; label = its name. */
   CarePlan: 'CarePlan',
   /** The gifts of a product; label = the product name. */

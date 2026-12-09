@@ -403,6 +403,24 @@ export const PERMISSIONS = [
       'Add, edit and delete the price filter ranges of the online stores',
   },
   {
+    name: 'hero:read',
+    module: 'catalog',
+    description:
+      "View the storefront's hero campaigns, templates, A/B tests and their numbers",
+  },
+  {
+    name: 'hero:write',
+    module: 'catalog',
+    description:
+      'Create, edit and delete hero campaigns, snapshots and templates (drafts only)',
+  },
+  {
+    name: 'hero:publish',
+    module: 'catalog',
+    description:
+      'Publish, schedule and archive hero campaigns, and run A/B tests: what the storefront shows',
+  },
+  {
     name: 'care_plans:read',
     module: 'catalog',
     description: 'View care plans',

@@ -6,6 +6,7 @@ import {
   Param,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -17,6 +18,7 @@ import {
   ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { BypassTransform } from '../../../common/decorators/bypass-transform.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
@@ -149,7 +151,6 @@ export class StorefrontSeoController {
 
   @Get('sitemap.xml')
   @BypassTransform()
-  @Header('Content-Type', 'application/xml; charset=utf-8')
   @Header('Cache-Control', 'public, max-age=300')
   @ApiProduces('application/xml')
   @ApiOperation({
@@ -161,7 +162,13 @@ export class StorefrontSeoController {
   @ApiNotFoundResponse({
     description: 'No such store, no canonicalDomain set yet, or no such part.',
   })
-  sitemap(@Query() { store, part }: SitemapQueryDto) {
-    return this.seo.sitemap(store, part);
+  async sitemap(
+    @Query() { store, part }: SitemapQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<string> {
+    const xml = await this.seo.sitemap(store, part);
+    // Set here, not with @Header, so a 404 keeps its JSON type.
+    res.type('application/xml; charset=utf-8');
+    return xml;
   }
 }

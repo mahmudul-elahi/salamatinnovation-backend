@@ -34,6 +34,9 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.use(helmet());
 
+  // Hero campaign content is up to 1 MB of JSON (the default limit is 100 KB).
+  app.useBodyParser('json', { limit: '2mb' });
+
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true,
