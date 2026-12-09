@@ -48,6 +48,7 @@ import {
   StoreField,
   WebAddress,
 } from './fields.js';
+import { BLOCK_TYPES, CONTAINER_BLOCK_TYPES } from '../page-blocks.js';
 
 // What staff send, and the same fields with the saved record's own added
 // (ids, dates, image links) as everyone reads them.
@@ -105,11 +106,17 @@ export class PageDto extends IntersectionType(CreatePageDto, PageImagesDto) {}
 
 export class PageBlockDto {
   @ApiProperty() id!: string;
-  @ApiProperty({ example: 'section' }) type!: string;
+  @ApiProperty({
+    enum: BLOCK_TYPES,
+    example: 'section',
+    description: `Only ${CONTAINER_BLOCK_TYPES.join(', ')} may have children`,
+  })
+  type!: string;
   @ApiProperty({
     type: 'object',
     additionalProperties: true,
-    description: "The block's settings; their keys depend on its type",
+    description:
+      "The block's settings, as the page builder writes them; the server keeps them as they are. A key ending in url, href, src or link (at any depth) must be a path or a web address.",
   })
   props!: Record<string, unknown>;
   @ApiProperty() isActive!: boolean;

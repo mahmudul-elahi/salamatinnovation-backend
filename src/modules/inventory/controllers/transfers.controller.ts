@@ -23,6 +23,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
@@ -79,6 +80,7 @@ export class TransfersController {
 
   @Post()
   @RequirePermissions('stock_transfers:write')
+  @IdempotentRoute()
   @ApiOperation({
     summary: 'Draft a stock transfer',
     description:

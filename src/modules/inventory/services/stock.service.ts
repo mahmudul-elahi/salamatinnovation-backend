@@ -324,10 +324,33 @@ export class StockService {
   }
 
   async verify(): Promise<StockCheckDto> {
-    const result = await checkStock(this.prisma);
+    const { levels, serials } = await checkStock(this.prisma);
+    const rows = [...levels, ...serials];
+    const [branches, variants] = rows.length
+      ? await Promise.all([
+          this.prisma.branch.findMany({
+            where: { id: { in: [...new Set(rows.map((r) => r.branchId))] } },
+            select: branchRefSelect,
+          }),
+          this.prisma.productVariant.findMany({
+            where: { id: { in: [...new Set(rows.map((r) => r.variantId))] } },
+            select: stockVariantSelect,
+          }),
+        ])
+      : [[], []];
+    const branchById = new Map(branches.map((b) => [b.id, b]));
+    const variantById = new Map(variants.map((v) => [v.id, toStockVariant(v)]));
+    const named = <T extends { branchId: string; variantId: string }>(
+      row: T,
+    ) => ({
+      ...row,
+      branch: branchById.get(row.branchId) ?? null,
+      variant: variantById.get(row.variantId) ?? null,
+    });
     return {
-      ok: result.levels.length === 0 && result.serials.length === 0,
-      ...result,
+      ok: rows.length === 0,
+      levels: levels.map(named),
+      serials: serials.map(named),
       checkedAt: new Date(),
     };
   }

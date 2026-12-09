@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { LINK } from './dto/fields.js';
 
 /** Blocks that hold other blocks (Laravel's page builder). */
-const CONTAINERS = new Set([
+export const CONTAINER_BLOCK_TYPES = [
   'section',
   'tabs',
   'tab',
@@ -12,9 +12,10 @@ const CONTAINERS = new Set([
   'timeline_item',
   'cards',
   'card',
-]);
+];
+const CONTAINERS = new Set(CONTAINER_BLOCK_TYPES);
 export const BLOCK_TYPES = [
-  ...CONTAINERS,
+  ...CONTAINER_BLOCK_TYPES,
   'heading',
   'paragraph',
   'image',

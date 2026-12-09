@@ -282,6 +282,20 @@ export class MovementDto {
 }
 
 export class LevelDifferenceDto {
+  @ApiProperty({
+    type: BranchRefDto,
+    nullable: true,
+    description: 'null only if the branch no longer exists',
+  })
+  branch!: BranchRefDto | null;
+
+  @ApiProperty({
+    type: StockVariantDto,
+    nullable: true,
+    description: 'null only if the variant no longer exists',
+  })
+  variant!: StockVariantDto | null;
+
   @ApiProperty()
   branchId!: string;
 
@@ -302,6 +316,20 @@ export class LevelDifferenceDto {
 }
 
 export class SerialDifferenceDto {
+  @ApiProperty({
+    type: BranchRefDto,
+    nullable: true,
+    description: 'null only if the branch no longer exists',
+  })
+  branch!: BranchRefDto | null;
+
+  @ApiProperty({
+    type: StockVariantDto,
+    nullable: true,
+    description: 'null only if the variant no longer exists',
+  })
+  variant!: StockVariantDto | null;
+
   @ApiProperty()
   branchId!: string;
 
