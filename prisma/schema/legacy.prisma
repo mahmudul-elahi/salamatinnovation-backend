@@ -1,0 +1,14 @@
+// Step 30: which row each Laravel row became. Lets the import resolve
+// foreign keys and run again without making duplicates.
+
+model LegacyIdMap {
+  /// The Laravel table (or a name for a derived entity), e.g. "users".
+  entity    String   @db.VarChar(60)
+  legacyId  String   @db.VarChar(60)
+  newId     String
+  createdAt DateTime @default(now())
+
+  @@id([entity, legacyId])
+  @@index([entity, newId])
+  @@map("legacy_id_map")
+}

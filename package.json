@@ -32,7 +32,9 @@
     "db:studio": "prisma studio"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "legacy:import": "tsx prisma/legacy-import/index.ts",
+    "legacy:verify": "tsx prisma/legacy-import/verify.ts"
   },
   "dependencies": {
     "@keyv/redis": "^6.1.0",
