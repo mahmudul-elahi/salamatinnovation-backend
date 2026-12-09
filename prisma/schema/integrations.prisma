@@ -1,0 +1,100 @@
+// Integrations hub and developer API (step 31): keys for outside systems,
+// and webhooks that tell them when something happens here.
+
+/// A key an outside system uses to call this API. It acts as its own user
+/// (kind API_CLIENT) with its own role, so every change it makes is audited
+/// under its name.
+model ApiClient {
+  id          String    @id @default(uuid())
+  name        String    @db.VarChar(100)
+  /// Public part of the key.
+  clientId    String    @unique @db.VarChar(64)
+  /// SHA-256 of the secret; the secret is shown once.
+  secretHash  String    @db.VarChar(64)
+  userId      String    @unique
+  user        User      @relation("ApiClientUser", fields: [userId], references: [id], onDelete: Restrict)
+  roleId      String    @unique
+  role        Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  /// The session its current tokens belong to; a new one is opened when it
+  /// has ended (idle timeout, "sign out everyone").
+  sessionId   String?   @unique
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdById String?
+  createdBy   User?     @relation("ApiClientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("api_clients")
+}
+
+enum WebhookEndpointStatus {
+  ACTIVE
+  PAUSED
+  /// Stopped after too many failed deliveries in a row; resume it by hand.
+  FAILING
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model WebhookEndpoint {
+  id             String                @id @default(uuid())
+  name           String                @db.VarChar(100)
+  url            String                @db.VarChar(2048)
+  /// Event names, e.g. sale.created; "*" is every event.
+  events         String[]
+  /// The signing secret, encrypted (SecretBox); shown once.
+  secret         String
+  status         WebhookEndpointStatus @default(ACTIVE)
+  /// Failed deliveries in a row.
+  failureCount   Int                   @default(0)
+  lastDeliveryAt DateTime?
+  lastSuccessAt  DateTime?
+  createdById    String?
+  createdBy      User?                 @relation("WebhookEndpointCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  deliveries     WebhookDelivery[]
+
+  @@map("webhook_endpoints")
+}
+
+/// Events to send, written in the transaction of the change that caused
+/// them: a change that is rolled back sends nothing.
+model WebhookOutbox {
+  id           String    @id @default(uuid())
+  event        String    @db.VarChar(60)
+  data         Json
+  occurredAt   DateTime  @default(now())
+  dispatchedAt DateTime?
+
+  @@index([dispatchedAt, occurredAt])
+  @@map("webhook_outbox")
+}
+
+/// One event sent (or to send) to one endpoint; kept 30 days.
+model WebhookDelivery {
+  id             String                @id @default(uuid())
+  endpointId     String
+  endpoint       WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  event          String                @db.VarChar(60)
+  /// The exact JSON body sent.
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  responseStatus Int?
+  /// The start of the answer, for debugging.
+  responseBody   String?               @db.VarChar(1000)
+  error          String?               @db.VarChar(1000)
+  durationMs     Int?
+  createdAt      DateTime              @default(now())
+  deliveredAt    DateTime?
+
+  @@index([endpointId, createdAt])
+  @@index([createdAt])
+  @@map("webhook_deliveries")
+}

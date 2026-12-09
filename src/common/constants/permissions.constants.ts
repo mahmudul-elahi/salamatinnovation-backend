@@ -439,6 +439,24 @@ export const PERMISSIONS = [
       'Supervise the inbox: answer and act on any conversation, assign agents and teams, manage teams and labels, sync WhatsApp templates',
   },
   {
+    name: 'integrations:read',
+    module: 'integrations',
+    description:
+      'See the integrations hub: which outside services are connected and working',
+  },
+  {
+    name: 'api_clients:manage',
+    module: 'integrations',
+    description:
+      'Make, rotate and revoke API keys for outside systems; a key gets only permissions you hold',
+  },
+  {
+    name: 'webhooks:manage',
+    module: 'integrations',
+    description:
+      'Add, test, pause and resume webhook endpoints, and see and resend their deliveries',
+  },
+  {
     name: 'care_plans:read',
     module: 'catalog',
     description: 'View care plans',
@@ -1445,3 +1463,8 @@ export const PERMISSIONS = [
 ] as const satisfies readonly PermissionDefinition[];
 
 export type Permission = (typeof PERMISSIONS)[number]['name'];
+
+/** Every permission name, for validating lists of them. */
+export const PERMISSION_NAMES: readonly Permission[] = PERMISSIONS.map(
+  (p) => p.name,
+);

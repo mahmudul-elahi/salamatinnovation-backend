@@ -63,6 +63,9 @@ model User {
   chatTeams                     ChatTeamMember[]           @relation("ChatTeamMembers")
   chatAssignmentsReceived       ChatAssignmentLog[]        @relation("ChatAssignmentAgent")
   chatAssignmentsMade           ChatAssignmentLog[]        @relation("ChatAssignmentBy")
+  apiClient                     ApiClient?                 @relation("ApiClientUser")
+  apiClientsCreated             ApiClient[]                @relation("ApiClientCreatedBy")
+  webhookEndpointsCreated       WebhookEndpoint[]          @relation("WebhookEndpointCreatedBy")
   serialsGenerated              SerialUnit[]               @relation("SerialGeneratedBy")
   serialEvents                  SerialEvent[]              @relation("SerialEventCreatedBy")
   transfersHandedOver           StockTransfer[]            @relation("StockTransferHandedOverBy")
@@ -141,6 +144,8 @@ model Role {
   description String?
   users       User[]
   permissions RolePermission[]
+  /// The role of an API client (step 31), not offered to people.
+  apiClient   ApiClient?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 

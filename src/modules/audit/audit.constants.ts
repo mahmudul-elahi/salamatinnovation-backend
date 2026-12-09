@@ -44,6 +44,10 @@ export const AuditEntity = {
   HeroCampaign: 'HeroCampaign',
   HeroTemplate: 'HeroTemplate',
   HeroExperiment: 'HeroExperiment',
+  /** A key for an outside system; label = its name. */
+  ApiClient: 'ApiClient',
+  /** Where webhooks are sent; label = its name. */
+  WebhookEndpoint: 'WebhookEndpoint',
   /** A care plan; label = its name. */
   CarePlan: 'CarePlan',
   /** The gifts of a product; label = the product name. */

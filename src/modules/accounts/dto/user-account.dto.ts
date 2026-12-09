@@ -26,6 +26,9 @@ import {
 } from '../../../common/validation/optional-not-null.js';
 import { BranchSummaryDto } from '../../branches/dto/branch.dto.js';
 
+/** The kinds of account a person can have (API_CLIENT is made at /api-clients). */
+const PERSON_KINDS = [UserKind.STAFF, UserKind.DIRECTOR];
+
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
@@ -84,14 +87,14 @@ export class AccountContactDto {
 
 export class CreateUserAccountDto extends AccountContactDto {
   @ApiPropertyOptional({
-    enum: UserKind,
-    enumName: 'UserKind',
+    enum: [UserKind.STAFF, UserKind.DIRECTOR],
+    enumName: 'PersonKind',
     default: UserKind.STAFF,
     description:
       'DIRECTOR for owners and investors (finance uses them), STAFF otherwise. Staff who need an HR profile are added with POST /employees, or made employees later with POST /users/:id/employee.',
   })
   @IsOptionalNotNull()
-  @IsEnum(UserKind)
+  @IsIn(PERSON_KINDS)
   kind?: UserKind;
 
   @ApiProperty({ description: 'Role ID from GET /roles' })

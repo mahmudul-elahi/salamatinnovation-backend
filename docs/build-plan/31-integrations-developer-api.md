@@ -1,6 +1,67 @@
 # Step 31: Integrations hub and developer API
 
-**Status:** ⬜ · **Depends on:** 03, 07, 10 · **Source:** frontend only (no Laravel equivalent)
+**Status:** ✅ Done (2026-12-09) · **Depends on:** 03, 07, 10 · **Source:** frontend only (no Laravel equivalent)
+
+## What exists
+- `src/modules/integrations/`:
+  - `integrations-hub.service.ts`: the connection list.
+  - `api-clients.service.ts`: keys and `POST /auth/client-token`.
+  - `webhook-endpoints.service.ts`: endpoints, test, deliveries, redeliver.
+  - `webhook-dispatcher.service.ts`: outbox to deliveries, sending, retries, stopping, cleanup.
+  - `webhook-sender.ts`: HTTPS POST with the SSRF guard from `safe-fetch.ts`.
+  - `webhook-signature.ts`: pure, unit-tested.
+  - `webhook-events.ts`: the event catalog.
+  - The `webhooks` queue: `webhooks.processor.ts` in `IntegrationsWorkerModule`.
+- `prisma/schema/integrations.prisma`, migration `20261221100000_integrations`. The migration also adds user kind `API_CLIENT` and login method `CLIENT_CREDENTIALS`.
+- `AuditService.addWebhookEvent()`: audited changes write their webhook event in the same transaction.
+- Tests: `test/unit/modules/integrations/webhooks.spec.ts` and `test/integrations.e2e-spec.ts` (sender faked).
+- The design below is the original plan. Where they differ, the code and this part are right.
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/integrations` | `integrations:read` |
+| `GET/POST /api/api-clients`, `GET/PATCH /:id`, `POST /:id/rotate`, `POST /:id/revoke` | `api_clients:manage` |
+| `POST /api/auth/client-token` | public (30 a minute) |
+| `GET /api/webhook-endpoints/events`, `GET/POST /api/webhook-endpoints`, `GET/PATCH/DELETE /:id`, `POST /:id/{pause,resume,rotate-secret,test}`, `GET /:id/deliveries`, `POST /:id/deliveries/:deliveryId/redeliver` | `webhooks:manage` |
+
+## Decisions
+- ⚠️ **Owner decision (2026-12-09):** build the connection list, API keys and outgoing webhooks. No sales channels or accounting connections.
+- **The connection list is computed, not stored.**
+  - Each provider's status comes from its existing settings group: `chat`, `couriers`, `orders` (SSLCommerz, bKash), `sms`, `email`.
+  - Last activity comes from conversations, shipments and online payments.
+  - Statuses:
+    - `DISCONNECTED`: nothing is filled in.
+    - `WARNING`: some fields are filled in but not all, or there is a known problem (sandbox mode, no webhook secret, no payment method). `problem` says which.
+    - `CONNECTED`: everything is filled in and no problem was found.
+  - No `Integration` table. Credentials stay where steps 28 and 29 already keep them, encrypted, edited at `settingsPath`.
+- **An API key is a service account.** Each key is a user of kind `API_CLIENT` with a role of its own and optional branches, so every endpoint's permission and branch checks apply unchanged.
+  - The account cannot sign in with a password.
+  - It is hidden from `/users`, and its role is hidden from `/roles`.
+  - Its actions appear in the audit log under the key's name.
+  - Its permissions and branches never exceed its maker's.
+  - A key that can do more than you can cannot be edited or rotated by you.
+  - No sandbox/production split: this server is one environment.
+- **Tokens:** `POST /auth/client-token` returns an access token (lifetime `JWT_EXPIRES_IN`) and no refresh token. When it runs out, ask again.
+  - Rotate and revoke end existing tokens at once (token version).
+  - Each key keeps one login session, opened again after an idle timeout or "sign out everyone".
+- **Outbox instead of `@nestjs/outbox`/`@nestjs/webhooks`.**
+  - Audited changes (sales, orders, purchases, products, variants, contacts, shipments, payments) write a `webhook_outbox` row in their own transaction. A rolled-back change sends nothing.
+  - `order.status_changed`, `order.paid` and `stock.changed` are written right after their commit (from the existing events).
+  - Nothing is written when no active endpoint wants the event.
+  - A 5-second job, on one instance, turns rows into deliveries.
+- **Deliveries carry ids, not records.**
+  - The body is `{ id, event, occurredAt, data: { id, label } }`, where `id` is the same on every redelivery.
+  - The receiver reads the record through the API with its key, so a webhook never shows more than a key may see.
+  - Each delivery is signed: `X-Webhook-Signature: t=<unix>,v1=<HMAC-SHA256(secret, "<t>.<body>")>`.
+  - The signing secret is stored encrypted (it must be readable to sign) and shown once.
+- **Retries:** 6 tries over about 15 minutes.
+  - After 20 deliveries in a row fail all their tries, the endpoint becomes `FAILING` and stops.
+  - Resuming it sets the failure count back to 0.
+  - A test ping does not count towards stopping.
+  - Delivery log kept 30 days.
+- **Only public https addresses.** Webhook URLs must be https. Private and local addresses are refused when saving and again when connecting (DNS included). Redirects are not followed.
+- `integrations:read` is not in any seeded role yet: the super admin has it, and the owner gives it out.
+
 
 ## Goal
 One place to see and manage every outside connection (WhatsApp, Messenger, couriers, sales channels, accounting), and a developer API: keys for outside systems to call this API, and webhooks that tell outside systems when something happens here.
@@ -72,5 +133,5 @@ model WebhookEndpoint {
 - E2e: a credential is never returned after saving; an API client cannot be given a permission its creator lacks; a sale created inside a rolled-back transaction sends no webhook; a failing endpoint is paused after the limit and resumes; webhook signatures verify with the shown secret.
 
 ## Done when
-- [ ] Every connection the owner confirmed shows its real status, and the courier and chat steps use it.
-- [ ] Developer API keys and webhooks work end to end, or the owner decided not to offer them.
+- [x] Every connection the owner confirmed shows its real status (computed from the courier, chat, payment, SMS and email settings).
+- [x] Developer API keys and webhooks work end to end.

@@ -453,6 +453,66 @@ agents' roles.
 
 ---
 
+## Integrations (developer API)
+
+### INT-1 · Integrations API — **new**
+`/admin/general/integrations` can use the API now. Everything is under the **Integrations** tag in the spec.
+
+**Tabs:**
+- **Hide `sales-channels` and `accounting-finance`.** The owner decided not to have them.
+- `chat-channels` and `logistics-couriers` both come from `GET /integrations`. Filter by `category`:
+  - `CHAT` for chat channels.
+  - `COURIER` for couriers.
+  - The same list also has `PAYMENT` (SSLCommerz, bKash) and `MESSAGING` (SMS, email). Show those where they fit.
+- `developer-api` uses `/api-clients` and `/webhook-endpoints`.
+
+**Connection → `IntegrationDto`:**
+- `providerKey` → `key` (`whatsapp`, `messenger`, `instagram`, `pathao`, `steadfast`, `redx`, `bdcourier`,
+  `sslcommerz`, `bkash`, `sms`, `email`).
+- `providerName` → `name`.
+- `status`:
+  - `Connected` → `CONNECTED`.
+  - `Disconnected` → `DISCONNECTED`.
+  - `Sync_Warning` → `WARNING`. `problem` says why, e.g. `Sandbox mode is on` or `Missing: app secret`.
+- `lastSyncedAt` → `lastActivityAt`.
+- `accountName` → `accountName`.
+- `metadata` → there is none. Use `settingsPath` (e.g. `/settings/couriers`) for the "configure" button.
+- There is no connect/disconnect endpoint. A provider is connected by filling in its settings group.
+
+**API credentials → `/api-clients`:**
+- There are no sandbox/production environments: one list of keys.
+- `POST /api-clients { name, permissions[], branchIds? }` returns `clientSecret` once. Show it with a copy button and
+  "you won't see this again".
+  - The list never returns the secret. Show `clientId` and a fixed mask.
+  - `lastGeneratedAt` → `createdAt`. A rotate is not dated; the audit log has it.
+  - `lastUsedAt` is when the key last asked for a token.
+- `POST /api-clients/{id}/rotate` returns a new `clientSecret` once.
+- `POST /api-clients/{id}/revoke` ends the key for good. It stays in the list with `status: REVOKED`.
+- **403:** you picked a permission or branch you don't hold yourself, or the key can do more than you can.
+  Offer only the user's own permissions in the picker.
+- The outside system calls `POST /auth/client-token { clientId, clientSecret }`. It gets `{ accessToken, expiresIn }`
+  back and uses the token like a user's.
+
+**Webhook endpoints → `/webhook-endpoints`:**
+- `subscribedEvents` → `events`. `GET /webhook-endpoints/events` lists the choices with descriptions. `"*"` means
+  every event.
+- `status` → `ACTIVE | PAUSED | FAILING`.
+  - `FAILING` means it stopped after 20 failed deliveries in a row.
+  - `POST /{id}/resume` starts it again (also for `PAUSED`). `POST /{id}/pause` pauses it.
+- `POST /webhook-endpoints` returns `secret` once, like the key secret. `POST /{id}/rotate-secret` makes a new one.
+- **URLs must be https on a public address.** Otherwise you get a 400 with the reason.
+- `POST /{id}/test` sends a ping and answers `{ ok, delivery }`.
+- `GET /{id}/deliveries?status=&event=` is the delivery log, newest first, kept 30 days.
+  - Each delivery has `responseStatus`, `responseBody`, `error` and `attempts`.
+  - `POST /{id}/deliveries/{deliveryId}/redeliver` sends one again.
+- Show receivers how to check the signature, from the `GET /webhook-endpoints/events` description:
+  `X-Webhook-Signature: t=…,v1=…`, an HMAC-SHA256 of `"<t>.<raw body>"`.
+
+**Permissions:**
+- `integrations:read`: the connection list.
+- `api_clients:manage`: the keys.
+- `webhooks:manage`: the webhooks.
+
 ## Upcoming modules
 
 ### INV-1 · `Idempotency-Key` on draft creates — **fixed**

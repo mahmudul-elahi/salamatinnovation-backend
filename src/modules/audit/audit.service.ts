@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { AuditAction, type Prisma } from '@prisma/client';
 import type { Permission } from '../../common/constants/permissions.constants.js';
 import { RequestContext } from '../../common/context/request-context.js';
@@ -9,6 +9,10 @@ import {
 } from '../../common/pagination/paginated-result.interface.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import {
+  AUDIT_WEBHOOK_EVENTS,
+  WEBHOOKS_CHANGED_EVENT,
+} from '../integrations/webhook-events.js';
 import type { AuditEntityType } from './audit.constants.js';
 import type { AuditChangeDto, AuditLogDto } from './dto/audit-log.dto.js';
 
@@ -61,7 +65,13 @@ export interface AuditRecordedEvent {
 }
 
 /** Prisma client or transaction client: record inside the change's transaction. */
-type AuditDb = { auditLog: Prisma.TransactionClient['auditLog'] };
+type AuditDb = {
+  auditLog: Prisma.TransactionClient['auditLog'];
+  webhookOutbox: Prisma.TransactionClient['webhookOutbox'];
+};
+
+/** How long the list of subscribed webhook events is trusted. */
+const SUBSCRIBED_TTL_MS = 30_000;
 
 /**
  * The audit log: who created, changed, deleted or restored what, when, and
@@ -75,6 +85,14 @@ export class AuditService {
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
   ) {}
+
+  /** Events some active webhook endpoint wants ("*": all), cached briefly. */
+  private subscribed: { events: Set<string>; until: number } | null = null;
+
+  @OnEvent(WEBHOOKS_CHANGED_EVENT)
+  forgetSubscriptions(): void {
+    this.subscribed = null;
+  }
 
   async record(entry: AuditEntry, db: AuditDb = this.prisma): Promise<void> {
     const changes = diffChanges(entry.before ?? {}, entry.after ?? {});
@@ -116,11 +134,51 @@ export class AuditService {
         requiredPermission,
       })),
     });
+    await this.queueWebhook(entry, db);
     const event: AuditRecordedEvent = {
       entityType: entry.entityType,
       entityId: entry.entityId,
     };
     this.events.emit(AUDIT_RECORDED_EVENT, event);
+  }
+
+  /** The audited change's webhook event, if it is one (step 31). */
+  private async queueWebhook(entry: AuditEntry, db: AuditDb): Promise<void> {
+    const name = AUDIT_WEBHOOK_EVENTS[entry.entityType]?.[entry.action];
+    if (!name || !entry.entityId) return;
+    await this.addWebhookEvent(
+      name,
+      { id: entry.entityId, label: entry.entityLabel ?? null },
+      db,
+    );
+  }
+
+  /**
+   * Queues a webhook event, inside the change's transaction when `db` is one,
+   * so a change that is rolled back sends nothing. Skipped when no active
+   * endpoint wants it.
+   */
+  async addWebhookEvent(
+    event: string,
+    data: Prisma.InputJsonObject,
+    db: Pick<AuditDb, 'webhookOutbox'> = this.prisma,
+  ): Promise<void> {
+    const wanted = await this.subscribedEvents();
+    if (!wanted.has('*') && !wanted.has(event)) return;
+    await db.webhookOutbox.create({ data: { event, data } });
+  }
+
+  private async subscribedEvents(): Promise<Set<string>> {
+    if (this.subscribed && this.subscribed.until > Date.now()) {
+      return this.subscribed.events;
+    }
+    const rows = await this.prisma.webhookEndpoint.findMany({
+      where: { status: 'ACTIVE' },
+      select: { events: true },
+    });
+    const events = new Set(rows.flatMap((r) => r.events));
+    this.subscribed = { events, until: Date.now() + SUBSCRIBED_TTL_MS };
+    return events;
   }
 
   /**

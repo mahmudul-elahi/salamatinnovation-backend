@@ -117,7 +117,7 @@ export function checkUrl(raw: string | URL): URL {
  * socket's lookup, so the address checked is the address connected to
  * (no second DNS answer can slip in between).
  */
-const guardedLookup: LookupFunction = (hostname, options, callback) => {
+export const guardedLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) {
       callback(err, '', 4);

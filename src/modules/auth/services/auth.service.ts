@@ -5,7 +5,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { compare } from '@node-rs/bcrypt';
-import { AuditAction, LoginMethod, SessionEndReason } from '@prisma/client';
+import {
+  AuditAction,
+  LoginMethod,
+  SessionEndReason,
+  UserKind,
+} from '@prisma/client';
 import type { ClientInfo } from '../../../common/decorators/client-info.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
@@ -64,11 +69,13 @@ export class AuthService {
       ? 'Unknown email'
       : user.deletedAt
         ? 'Account deleted'
-        : !passwordValid
-          ? 'Wrong password'
-          : !user.isActive
-            ? 'Account inactive'
-            : null;
+        : user.kind === UserKind.API_CLIENT
+          ? 'API client'
+          : !passwordValid
+            ? 'Wrong password'
+            : !user.isActive
+              ? 'Account inactive'
+              : null;
 
     if (refusal) {
       await this.audit.record({

@@ -56,9 +56,10 @@ export class AccountRulesService {
       where: { id: roleId },
       select: {
         permissions: { select: { permission: { select: { name: true } } } },
+        apiClient: { select: { id: true } },
       },
     });
-    if (!role) {
+    if (!role || role.apiClient) {
       throw new BadRequestException('Role not found.');
     }
     return role.permissions.map((rp) => rp.permission.name);

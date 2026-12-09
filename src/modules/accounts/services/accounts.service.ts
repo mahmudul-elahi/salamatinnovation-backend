@@ -71,6 +71,7 @@ const SELF_EDITABLE_FIELDS = new Set(['name', 'email', 'phone', 'title']);
 const KIND_LABELS: Record<UserKind, string> = {
   STAFF: 'Staff',
   DIRECTOR: 'Director',
+  API_CLIENT: 'API client',
 };
 
 /**
@@ -355,9 +356,9 @@ export class AccountsService {
   ): Promise<{ updated: number }> {
     const role = await this.prisma.role.findUnique({
       where: { id: roleId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, apiClient: { select: { id: true } } },
     });
-    if (!role) {
+    if (!role || role.apiClient) {
       throw new NotFoundException('Role not found.');
     }
     if (userIds.includes(actor.id)) {
@@ -421,9 +422,9 @@ export class AccountsService {
   ): Promise<PaginatedResult<UserAccountDto>> {
     const role = await this.prisma.role.findUnique({
       where: { id: roleId },
-      select: { id: true },
+      select: { id: true, apiClient: { select: { id: true } } },
     });
-    if (!role) {
+    if (!role || role.apiClient) {
       throw new NotFoundException('Role not found.');
     }
     const where: Prisma.UserWhereInput = {
@@ -526,10 +527,11 @@ export class AccountsService {
   }
 }
 
-/** Accounts other than the super admin, by deleted state. */
+/** People's accounts (not the super admin, not API clients), by deleted state. */
 function visible(state: AccountState): Prisma.UserWhereInput {
   return {
     isSuperAdmin: null,
+    kind: { not: UserKind.API_CLIENT },
     deletedAt: state === 'deleted' ? { not: null } : null,
   };
 }

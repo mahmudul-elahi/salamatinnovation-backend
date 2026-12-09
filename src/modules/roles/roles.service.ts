@@ -47,6 +47,7 @@ export class RolesService implements OnModuleInit {
 
   async list(): Promise<RoleDto[]> {
     const roles = await this.prisma.role.findMany({
+      where: { apiClient: null },
       include: roleInclude,
       orderBy: { name: 'asc' },
     });
@@ -159,11 +160,12 @@ export class RolesService implements OnModuleInit {
   }
 
   private async load(id: string): Promise<RoleWithPermissions> {
+    // An API client's role is managed with the client, not here.
     const role = await this.prisma.role.findUnique({
       where: { id },
-      include: roleInclude,
+      include: { ...roleInclude, apiClient: { select: { id: true } } },
     });
-    if (!role) {
+    if (!role || role.apiClient) {
       throw new NotFoundException('Role not found.');
     }
     return role;
