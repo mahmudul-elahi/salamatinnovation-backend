@@ -14,6 +14,8 @@ export const Rooms = {
   branch: (branchId: string) => `branch:${branchId}`,
   /** People who work in every branch (super admin, branches:access_all). */
   allBranches: 'branches:all',
+  /** People who may see the chat inbox (chat:read). */
+  chatInbox: 'chat:inbox',
 } as const;
 
 /** Events the server sends. The frontend listens for these names. */
@@ -24,6 +26,12 @@ export const RealtimeEvent = {
   NotificationsRead: 'notifications.read',
   /** A document job moved on: `{ id, kind, status, progress }`. */
   DocumentUpdated: 'document.updated',
+  /** A chat message came in or was sent: `{ conversation, message }`. */
+  ChatMessageNew: 'chat.message.new',
+  /** A sent message was delivered, read or failed: `{ conversationId, message }`. */
+  ChatMessageStatus: 'chat.message.status',
+  /** A conversation was assigned, closed, labelled…: `{ conversation }`. */
+  ChatConversationUpdated: 'chat.conversation.updated',
 } as const;
 
 export type RealtimeEventName =

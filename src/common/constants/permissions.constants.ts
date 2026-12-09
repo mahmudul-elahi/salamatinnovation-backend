@@ -421,6 +421,24 @@ export const PERMISSIONS = [
       'Publish, schedule and archive hero campaigns, and run A/B tests: what the storefront shows',
   },
   {
+    name: 'chat:read',
+    module: 'chat',
+    description:
+      'See the chat inbox (WhatsApp, Messenger, Instagram): conversations, messages, teams, labels and templates',
+  },
+  {
+    name: 'chat:reply',
+    module: 'chat',
+    description:
+      'Take conversations and answer the ones assigned to you: reply, label, set priority, link a contact, close and reopen',
+  },
+  {
+    name: 'chat:manage',
+    module: 'chat',
+    description:
+      'Supervise the inbox: answer and act on any conversation, assign agents and teams, manage teams and labels, sync WhatsApp templates',
+  },
+  {
     name: 'care_plans:read',
     module: 'catalog',
     description: 'View care plans',

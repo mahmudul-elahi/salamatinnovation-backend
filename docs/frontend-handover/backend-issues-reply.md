@@ -377,6 +377,82 @@ other roles in Roles (Store Manager has `hero:read`).
 
 ---
 
+## Chat inbox (WhatsApp, Messenger, Instagram)
+
+### CHAT-1 · Chat inbox API — **new**
+`/admin/crm/chat` can use the API now. Everything is under the **Chat** tag in the spec. Meta isn't connected yet;
+the owner adds the accounts later in `PATCH /settings/chat`.
+
+**Your types → API:**
+- `ChatPlatform` → `channel` (`WHATSAPP | MESSENGER | INSTAGRAM`).
+- `ChatStatus` → `status` (`OPEN | CLOSED`).
+- `priority` → `HIGH | MEDIUM | LOW | null` (`null` is your `"None"`).
+- `customerName` → `profileName`. A linked contact is also in `contact { id, name, phone }`.
+- `assigneeId` → `assignedAgent { id, name } | null`.
+- `MessageStatus` → `QUEUED | SENT | DELIVERED | READ | FAILED` for our replies, `RECEIVED` for the customer's
+  messages. Your `sending` is our `QUEUED`, `error` is `FAILED`, and `errorMessage` says why.
+- `senderId` → `direction` (`INBOUND | OUTBOUND`) plus `sender { id, name }` for the agent who replied.
+- `text` → `body`. Messages also have a `type`: `TEXT`, `IMAGE`, `VIDEO`, `AUDIO`, `DOCUMENT`, `STICKER`, `TEMPLATE`,
+  `LOCATION`, …
+
+**Tabs:**
+
+| Tab | Query |
+|---|---|
+| `all` | `GET /chat/conversations?status=OPEN` |
+| `unassigned` | `?status=OPEN&assignee=unassigned` |
+| `mine` | `?status=OPEN&assignee=me` |
+| `closed` | `?status=CLOSED` |
+
+Every list response also has `counts { all, unassigned, mine, closed, unread }` for the tab badges.
+
+**Messages:**
+- `GET /chat/conversations/{id}/messages` returns the newest page, oldest first. For older messages, pass
+  `before=<first id>` while `hasMore` is true.
+- Call `POST /chat/conversations/{id}/read` when the agent opens a conversation. It sets `unreadCount` to 0, and on
+  WhatsApp the customer sees blue ticks.
+- **Replying:** `POST /chat/conversations/{id}/messages` with one of:
+  - `{ body }` for text.
+  - `{ type: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT', fileId, body? }` for a file. Upload it first with
+    `POST /chat/attachments` (multipart `file`, up to 16 MB); a media-library file works too.
+  - `{ type: 'TEMPLATE', templateName, templateLanguage, templateParams }`, WhatsApp only.
+- The reply comes back `QUEUED`, then turns `SENT`, `DELIVERED` and `READ` over the socket.
+
+**The 24-hour rule:** each conversation has `replyWindowEndsAt` and `canReply`. When `canReply` is false:
+- WhatsApp: only an approved template can be sent. Templates are in `GET /chat/whatsapp-templates`, which gives
+  `bodyText` and `paramCount`.
+- Messenger and Instagram: the customer has to write again.
+
+Sending free text anyway returns **422** with a message you can show.
+
+**Who may act on a conversation:**
+- Agents with `chat:reply` must **claim** a conversation (`POST /{id}/claim`) before replying, labelling, setting
+  priority, linking a contact or closing it. Doing those on a conversation that isn't theirs returns 403.
+- Claiming a conversation another agent has returns 409.
+- `chat:manage` can act on any conversation. It's also needed to assign an agent or team, edit teams and labels,
+  and sync templates.
+
+**Other actions:**
+- `reassign { agentId }` and `unassign`.
+- `reopen`. A new customer message also reopens a closed conversation.
+- `PUT /{id}/labels { labelIds }`.
+- `PATCH /{id}/contact { contactId }`.
+- `GET /{id}/assignments` for the history.
+
+**Live updates:** sockets of users with `chat:read` join the inbox room automatically. Listen for:
+- `chat.message.new` → `{ conversation, message }`. Covers new customer messages and our own replies.
+- `chat.message.status` → `{ conversationId, message }`.
+- `chat.conversation.updated` → `{ conversation }`.
+
+**Integrations → Chat channels:** use `GET/PATCH /settings/chat`.
+- Show the webhook address `https://<api>/api/webhooks/meta` with `webhookVerifyToken` for the Meta app.
+- Tokens and secrets come back masked, like the courier settings.
+
+**Roles:** `chat:read`, `chat:reply` and `chat:manage` are new. Store Manager has all three. Grant them to the
+agents' roles.
+
+---
+
 ## Upcoming modules
 
 ### INV-1 · `Idempotency-Key` on draft creates — **fixed**

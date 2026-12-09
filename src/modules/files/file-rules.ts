@@ -120,6 +120,21 @@ export const PURPOSE_RULES: Record<FilePurpose, PurposeRule> = {
     folder: 'careers',
     download: true,
   },
+  CHAT_ATTACHMENT: {
+    // WhatsApp's own limits: 5 MB images, 16 MB video and audio, 100 MB
+    // documents. Agents upload through POST /chat/attachments (16 MB).
+    maxBytes: {
+      IMAGE: 5 * MB,
+      VIDEO: 16 * MB,
+      AUDIO: 16 * MB,
+      PDF: 100 * MB,
+      DOCUMENT: 100 * MB,
+      SPREADSHEET: 100 * MB,
+    },
+    isPublic: false,
+    folder: 'chat',
+    download: true,
+  },
 };
 
 /** Raster images sharp can shrink (GIFs stay as they are: they may move). */
@@ -137,6 +152,7 @@ export const KIND_NAMES: Record<FileKind, string> = {
   VIDEO: 'videos',
   DOCUMENT: 'Word files',
   SPREADSHEET: 'Excel files',
+  AUDIO: 'audio',
 };
 
 /** "images (10 MB), PDFs (20 MB)" */

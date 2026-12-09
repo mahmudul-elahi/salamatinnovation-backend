@@ -27,6 +27,14 @@ const KNOWN: Record<string, Omit<DetectedType, 'ext'>> = {
   m4v: { kind: FileKind.VIDEO, mimeType: 'video/mp4' },
   webm: { kind: FileKind.VIDEO, mimeType: 'video/webm' },
   mov: { kind: FileKind.VIDEO, mimeType: 'video/quicktime' },
+  '3gp': { kind: FileKind.VIDEO, mimeType: 'video/3gpp' },
+  // Audio is taken only by the chat inbox (WhatsApp voice notes are Opus).
+  ogg: { kind: FileKind.AUDIO, mimeType: 'audio/ogg' },
+  opus: { kind: FileKind.AUDIO, mimeType: 'audio/ogg' },
+  mp3: { kind: FileKind.AUDIO, mimeType: 'audio/mpeg' },
+  m4a: { kind: FileKind.AUDIO, mimeType: 'audio/mp4' },
+  aac: { kind: FileKind.AUDIO, mimeType: 'audio/aac' },
+  amr: { kind: FileKind.AUDIO, mimeType: 'audio/amr' },
   docx: {
     kind: FileKind.DOCUMENT,
     mimeType:

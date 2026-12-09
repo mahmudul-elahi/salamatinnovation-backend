@@ -38,6 +38,7 @@ import {
   COURIERS_SETTINGS,
   SMS_SETTINGS,
 } from './definitions/delivery.settings.js';
+import { CHAT_SETTINGS } from './definitions/chat.settings.js';
 import { EMAIL_SETTINGS } from './definitions/email.settings.js';
 import { HR_SETTINGS } from './definitions/hr.settings.js';
 import { INVENTORY_SETTINGS } from './definitions/inventory.settings.js';
@@ -352,6 +353,33 @@ export class SettingsController {
   @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
   updateCouriers(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
     return this.admin.update(COURIERS_SETTINGS, objectBody(body), actor.id);
+  }
+
+  // Chat inbox: the Meta apps
+
+  @Get('chat')
+  @RequirePermissions('settings:read')
+  @ApiOperation({
+    summary: 'Meta accounts of the chat inbox (WhatsApp, Messenger, Instagram)',
+    description:
+      'The webhook address for the Meta app is /api/webhooks/meta, with webhookVerifyToken as its verify token.',
+  })
+  @ApiOkResponse({ schema: settingsApiSchema(CHAT_SETTINGS, 'view') })
+  getChat() {
+    return this.admin.view(CHAT_SETTINGS);
+  }
+
+  @Patch('chat')
+  @RequirePermissions('settings:write')
+  @ApiOperation({
+    summary: 'Change the Meta accounts of the chat inbox',
+    description: PATCH_NOTE,
+  })
+  @ApiBody({ schema: settingsApiSchema(CHAT_SETTINGS, 'patch') })
+  @ApiOkResponse({ schema: settingsApiSchema(CHAT_SETTINGS, 'view') })
+  @ApiBadRequestResponse({ description: 'Unknown key or invalid value.' })
+  updateChat(@CurrentUser() actor: RequestUser, @Body() body: unknown) {
+    return this.admin.update(CHAT_SETTINGS, objectBody(body), actor.id);
   }
 
   // Text messages

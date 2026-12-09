@@ -55,6 +55,10 @@ export const DEMO_ROLES = [
       'seo:read',
       'price_ranges:read',
       'hero:read',
+      // Runs the shop's chat inbox.
+      'chat:read',
+      'chat:reply',
+      'chat:manage',
       'care_plans:read',
       'gifts:read',
       'barcodes:read',

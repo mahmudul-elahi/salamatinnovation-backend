@@ -699,6 +699,12 @@ const EXTENSIONS: Record<string, string> = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
+  'video/3gpp': '3gp',
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/aac': 'aac',
+  'audio/amr': 'amr',
 };
 
 /** What the app itself writes (document jobs). */
@@ -721,6 +727,8 @@ function claimedType(contentType: string): DetectedType | null {
     ? FileKind.IMAGE
     : mimeType.startsWith('video/')
       ? FileKind.VIDEO
-      : FileKind.PDF;
+      : mimeType.startsWith('audio/')
+        ? FileKind.AUDIO
+        : FileKind.PDF;
   return { kind, mimeType, ext };
 }

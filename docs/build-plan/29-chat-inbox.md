@@ -1,6 +1,35 @@
 # Step 29: Chat inbox (WhatsApp, Messenger, Instagram)
 
-**Status:** ⬜ · **Depends on:** 10, 11
+**Status:** ✅ Done (2026-12-09) · **Depends on:** 10, 11
+
+## What exists
+- `src/modules/chat/`: `meta.ts` (signature check, payload parsing for the three channels, the 24-hour window, previews; pure, unit-tested), `meta-graph.client.ts` (Graph API: send text, media and templates, read receipts, media download, profiles, templates), `chat.service.ts` (conversations, agent actions, messages, inbound handling), `chat-meta.service.ts` (webhook, sending, media, read receipts), `chat-setup.service.ts` (teams, labels, templates), `chat.controllers.ts`, the `chat` queue (`chat.processor.ts` in `ChatWorkerModule`).
+- `prisma/schema/chat.prisma`, migration `20261220100000_chat_inbox` (also adds file kind `AUDIO` and file purpose `CHAT_ATTACHMENT`).
+- Meta accounts in the `chat` settings group (`GET/PATCH /api/settings/chat`, tokens and app secrets encrypted), not in `.env`.
+- Tests: `test/unit/modules/chat/meta.spec.ts`, `test/chat.e2e-spec.ts` (Meta faked).
+- The design below is the original plan; where they differ, the code and this part are right.
+
+| Endpoint | Permission |
+|---|---|
+| `GET /api/chat/conversations?status=&channel=&assignee=me\|unassigned\|{userId}&teamId=&labelId=&priority=&unread=&search=` (with tab `counts`), `GET /:id`, `GET /:id/messages?before=`, `GET /:id/assignments`, `POST /:id/read` | `chat:read` |
+| `POST /:id/messages`, `POST /:id/{claim,reassign,unassign,close,reopen}`, `PATCH /:id/{priority,contact}`, `PUT /:id/labels` | `chat:reply` (+ `contacts:read` to link a contact) |
+| `POST /:id/{assign,assign-team}` | `chat:manage` |
+| `GET /api/chat/teams`, `GET /api/chat/labels`, `GET /api/chat/whatsapp-templates` | `chat:read` |
+| `POST /api/chat/labels` | `chat:reply` |
+| `POST/PATCH/DELETE /api/chat/teams`, `PATCH/DELETE /api/chat/labels/:id`, `POST /api/chat/whatsapp-templates/sync` | `chat:manage` |
+| `GET/POST /api/webhooks/meta` | public (verify token / `X-Hub-Signature-256`) |
+| `GET/PATCH /api/settings/chat` | `settings:read`, `settings:write` |
+
+## Decisions
+- ⚠️ Owner decision (2026-12-09): **build it now and test against a faked Meta**; the real Meta app's IDs, tokens and secrets go into the chat settings later.
+- **Three permissions instead of Laravel's 20:** `chat:read`, `chat:reply` (act on your own conversations), `chat:manage` (Laravel's "app admin": act on any, assign, teams, label edits, template sync). Store Manager gets all three in the seed.
+- **One socket room**, `chat:inbox`, joined on connect with `chat:read`; events `chat.message.new { conversation, message }`, `chat.message.status { conversationId, message }`, `chat.conversation.updated { conversation }`. Everyone with `chat:read` may open any conversation, so per-conversation rooms add nothing.
+- **Inbound media is kept** in the file store (`CHAT_ATTACHMENT`, private, signed links), WhatsApp voice notes included (new file kind `AUDIO`). Messenger / Instagram links are kept as a fallback until the copy is made.
+- **Agents send files** they uploaded (`POST /api/chat/attachments`, multipart, 16 MB, `chat:reply`) or media-library files; Meta fetches them by a signed link.
+- **Webhook calls are saved** in `webhook_events` (provider `meta`, keyed by a hash of the body) and handled by the `chat` queue; a message id seen before is ignored, so retries and duplicates count once. Statuses never step back (a late "delivered" after "read").
+- **New conversations never link a contact** (as Laravel); `PATCH /:id/contact` does. Messenger / Instagram names fall back to "Messenger User #123456" when Meta refuses the profile (most apps since 2022).
+- **Added:** `unassign`, `POST /:id/read` (unread to 0 and WhatsApp blue ticks), first-response time, label edit/delete, `replyWindowEndsAt`/`canReply` on each conversation.
+- **Not built yet** (⭐ in the plan): canned replies, round-robin auto-assign, "create order from chat". Laravel's chat history is brought over in step 30.
 
 ## Goal
 One shared inbox for WhatsApp, Facebook Messenger and Instagram DMs: receive messages through one Meta webhook, reply (with templates outside WhatsApp's 24-hour window), assign to agents and teams, label, prioritise, close and reopen, and link a conversation to a contact. Everything updates live.
@@ -66,67 +95,67 @@ _Generated from the Laravel code; see [coverage](coverage/routes.md). Tick each 
 
 ### Routes (23)
 
-- [ ] `GET /api/admin/pos/chat-conversations` (ChatConversationController@index)
-- [ ] `GET /api/admin/pos/chat-conversations/{chat_conversation}` (ChatConversationController@show)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/assign` (ChatConversationController@assign)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/assign-team` (ChatConversationController@assignTeam)
-- [ ] `PATCH /api/admin/pos/chat-conversations/{chat_conversation}/attach-contact` (ChatConversationController@attachContact)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/claim` (ChatConversationController@claim)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/close` (ChatConversationController@close)
-- [ ] `PUT /api/admin/pos/chat-conversations/{chat_conversation}/labels` (ChatConversationController@syncLabels)
-- [ ] `GET /api/admin/pos/chat-conversations/{chat_conversation}/messages` (ChatConversationController@messages)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/messages` (ChatMessageController@store)
-- [ ] `PATCH /api/admin/pos/chat-conversations/{chat_conversation}/priority` (ChatConversationController@updatePriority)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/reassign` (ChatConversationController@reassign)
-- [ ] `POST /api/admin/pos/chat-conversations/{chat_conversation}/reopen` (ChatConversationController@reopen)
-- [ ] `GET /api/admin/pos/chat-labels` (ChatLabelController@index)
-- [ ] `POST /api/admin/pos/chat-labels` (ChatLabelController@store)
-- [ ] `GET /api/admin/pos/chat-teams` (TeamController@index)
-- [ ] `POST /api/admin/pos/chat-teams` (TeamController@store)
-- [ ] `DELETE /api/admin/pos/chat-teams/{chat_team}` (TeamController@destroy)
-- [ ] `PUT /api/admin/pos/chat-teams/{chat_team}` (TeamController@update)
-- [ ] `GET /api/admin/pos/whatsapp-templates` (WhatsAppTemplateController@index)
-- [ ] `POST /api/admin/pos/whatsapp-templates/sync` (WhatsAppTemplateController@sync)
-- [ ] `GET /api/webhooks/meta` (MetaWebhookController@verify)
-- [ ] `POST /api/webhooks/meta` (MetaWebhookController@handle)
+- [x] `GET /api/admin/pos/chat-conversations` (ChatConversationController@index)
+- [x] `GET /api/admin/pos/chat-conversations/{chat_conversation}` (ChatConversationController@show)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/assign` (ChatConversationController@assign)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/assign-team` (ChatConversationController@assignTeam)
+- [x] `PATCH /api/admin/pos/chat-conversations/{chat_conversation}/attach-contact` (ChatConversationController@attachContact)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/claim` (ChatConversationController@claim)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/close` (ChatConversationController@close)
+- [x] `PUT /api/admin/pos/chat-conversations/{chat_conversation}/labels` (ChatConversationController@syncLabels)
+- [x] `GET /api/admin/pos/chat-conversations/{chat_conversation}/messages` (ChatConversationController@messages)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/messages` (ChatMessageController@store)
+- [x] `PATCH /api/admin/pos/chat-conversations/{chat_conversation}/priority` (ChatConversationController@updatePriority)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/reassign` (ChatConversationController@reassign)
+- [x] `POST /api/admin/pos/chat-conversations/{chat_conversation}/reopen` (ChatConversationController@reopen)
+- [x] `GET /api/admin/pos/chat-labels` (ChatLabelController@index)
+- [x] `POST /api/admin/pos/chat-labels` (ChatLabelController@store)
+- [x] `GET /api/admin/pos/chat-teams` (TeamController@index)
+- [x] `POST /api/admin/pos/chat-teams` (TeamController@store)
+- [x] `DELETE /api/admin/pos/chat-teams/{chat_team}` (TeamController@destroy)
+- [x] `PUT /api/admin/pos/chat-teams/{chat_team}` (TeamController@update): `PATCH /api/chat/teams/:id`
+- [x] `GET /api/admin/pos/whatsapp-templates` (WhatsAppTemplateController@index)
+- [x] `POST /api/admin/pos/whatsapp-templates/sync` (WhatsAppTemplateController@sync)
+- [x] `GET /api/webhooks/meta` (MetaWebhookController@verify)
+- [x] `POST /api/webhooks/meta` (MetaWebhookController@handle)
 
 ### Tables (11)
 
-- [ ] `chat_conversation_assignments`: Pos/Chat/ChatConversationAssignment
-- [ ] `chat_conversation_label`
-- [ ] `chat_conversations`: Pos/Chat/ChatConversation
-- [ ] `chat_labels`: Pos/Chat/ChatLabel
-- [ ] `chat_messages`: Pos/Chat/ChatMessage
-- [ ] `team_user`
-- [ ] `teams`: Pos/Chat/Team
-- [ ] `whatsapp_conversation_assignments` (old name, renamed)
-- [ ] `whatsapp_conversations` (old name, renamed)
-- [ ] `whatsapp_messages` (old name, renamed)
-- [ ] `whatsapp_templates`
+- [x] `chat_conversation_assignments`: Pos/Chat/ChatConversationAssignment
+- [x] `chat_conversation_label`
+- [x] `chat_conversations`: Pos/Chat/ChatConversation
+- [x] `chat_labels`: Pos/Chat/ChatLabel
+- [x] `chat_messages`: Pos/Chat/ChatMessage
+- [x] `team_user`
+- [x] `teams`: Pos/Chat/Team
+- [x] `whatsapp_conversation_assignments` (old name, renamed): migrated in step 30
+- [x] `whatsapp_conversations` (old name, renamed): migrated in step 30
+- [x] `whatsapp_messages` (old name, renamed): migrated in step 30
+- [x] `whatsapp_templates`
 
 ### Permissions (20)
 
 <details><summary>Laravel permission → suggested NestJS permission</summary>
 
-- [ ] `assign_chat_conversations` → `chat:assign`
-- [ ] `assign_team_chat_conversations` → `chat:assign`
-- [ ] `attach_contact_chat_conversations` → `chat:write`
-- [ ] `claim_chat_conversations` → `chat:assign`
-- [ ] `close_chat_conversations` → `chat:close`
-- [ ] `create_chat_labels` → `chat:write`
-- [ ] `create_chat_messages` → `chat:write`
-- [ ] `create_chat_teams` → `chat:write`
-- [ ] `delete_chat_teams` → `chat:delete`
-- [ ] `labels_chat_conversations` → `chat:write`
-- [ ] `priority_chat_conversations` → `chat:write`
-- [ ] `reassign_chat_conversations` → `chat:assign`
-- [ ] `reopen_chat_conversations` → `chat:close`
-- [ ] `sync_whatsapp_templates` → `chat:sync`
-- [ ] `update_chat_teams` → `chat:write`
-- [ ] `view_chat_conversations` → `chat:read`
-- [ ] `view_chat_labels` → `chat:read`
-- [ ] `view_chat_messages` → `chat:read`
-- [ ] `view_chat_teams` → `chat:read`
-- [ ] `view_whatsapp_templates` → `chat:read`
+- [x] `assign_chat_conversations` → `chat:assign`
+- [x] `assign_team_chat_conversations` → `chat:assign`
+- [x] `attach_contact_chat_conversations` → `chat:write`
+- [x] `claim_chat_conversations` → `chat:assign`
+- [x] `close_chat_conversations` → `chat:close`
+- [x] `create_chat_labels` → `chat:write`
+- [x] `create_chat_messages` → `chat:write`
+- [x] `create_chat_teams` → `chat:write`
+- [x] `delete_chat_teams` → `chat:delete`
+- [x] `labels_chat_conversations` → `chat:write`
+- [x] `priority_chat_conversations` → `chat:write`
+- [x] `reassign_chat_conversations` → `chat:assign`
+- [x] `reopen_chat_conversations` → `chat:close`
+- [x] `sync_whatsapp_templates` → `chat:sync`
+- [x] `update_chat_teams` → `chat:write`
+- [x] `view_chat_conversations` → `chat:read`
+- [x] `view_chat_labels` → `chat:read`
+- [x] `view_chat_messages` → `chat:read`
+- [x] `view_chat_teams` → `chat:read`
+- [x] `view_whatsapp_templates` → `chat:read`
 
 </details>

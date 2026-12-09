@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MailWorkerModule } from './infrastructure/mail/mail-worker.module.js';
 import { CmsWorkerModule } from './modules/cms/cms-worker.module.js';
 import { CouriersWorkerModule } from './modules/couriers/couriers-worker.module.js';
+import { ChatWorkerModule } from './modules/chat/chat-worker.module.js';
 import { FilesWorkerModule } from './modules/files/files-worker.module.js';
 import { DocumentsWorkerModule } from './modules/documents/documents-worker.module.js';
 import { OrdersWorkerModule } from './modules/orders/orders-worker.module.js';
@@ -22,6 +23,7 @@ import { PayrollWorkerModule } from './modules/payroll/payroll-worker.module.js'
     OrdersWorkerModule,
     CmsWorkerModule,
     CouriersWorkerModule,
+    ChatWorkerModule,
   ],
 })
 export class WorkersModule {}

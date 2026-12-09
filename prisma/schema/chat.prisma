@@ -1,0 +1,206 @@
+// Chat inbox (step 29): WhatsApp, Facebook Messenger and Instagram direct
+// messages, received through one Meta webhook and answered by agents.
+
+enum ChatChannel {
+  WHATSAPP
+  MESSENGER
+  INSTAGRAM
+}
+
+enum ChatConversationStatus {
+  OPEN
+  CLOSED
+}
+
+enum ChatPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ChatDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum ChatMessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  STICKER
+  TEMPLATE
+  LOCATION
+  CONTACTS
+  /// A button or list reply; its text is in body.
+  INTERACTIVE
+  REACTION
+  UNSUPPORTED
+}
+
+enum ChatMessageStatus {
+  /// Inbound, from the customer.
+  RECEIVED
+  /// Outbound, waiting for Meta.
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum ChatAssignmentAction {
+  CLAIMED
+  ASSIGNED
+  REASSIGNED
+  UNASSIGNED
+  TEAM_ASSIGNED
+  CLOSED
+  REOPENED
+}
+
+/// One customer on one channel.
+model ChatConversation {
+  id                    String                  @id @default(uuid())
+  channel               ChatChannel
+  /// WhatsApp phone number (digits only), or the Messenger / Instagram user id.
+  externalId            String                  @db.VarChar(100)
+  profileName           String?                 @db.VarChar(255)
+  profilePictureUrl     String?                 @db.VarChar(2048)
+  /// Set by an agent; an inbound message never links one by itself.
+  contactId             String?
+  contact               Contact?                @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  assignedAgentId       String?
+  assignedAgent         User?                   @relation("ChatConversationAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  assignedTeamId        String?
+  assignedTeam          ChatTeam?               @relation(fields: [assignedTeamId], references: [id], onDelete: SetNull)
+  status                ChatConversationStatus  @default(OPEN)
+  priority              ChatPriority?
+  lastMessageAt         DateTime?
+  /// Starts the 24-hour window in which free replies are allowed.
+  lastCustomerMessageAt DateTime?
+  lastMessagePreview    String?                 @db.VarChar(255)
+  unreadCount           Int                     @default(0)
+  /// The first agent reply after the conversation started.
+  firstResponseAt       DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  messages              ChatMessage[]
+  labels                ChatConversationLabel[]
+  assignments           ChatAssignmentLog[]
+
+  @@unique([channel, externalId])
+  @@index([status, lastMessageAt])
+  @@index([assignedAgentId, status])
+  @@map("chat_conversations")
+}
+
+model ChatMessage {
+  id               String            @id @default(uuid())
+  conversationId   String
+  conversation     ChatConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction        ChatDirection
+  /// Meta's message id (wamid…, mid…); one message is stored once.
+  externalId       String?           @unique @db.VarChar(255)
+  type             ChatMessageType
+  body             String?
+  /// The media, kept in the file store (inbound media is downloaded).
+  fileId           String?
+  file             File?             @relation("ChatMessageFile", fields: [fileId], references: [id], onDelete: SetNull)
+  /// WhatsApp's media id, until the media is downloaded.
+  metaMediaId      String?           @db.VarChar(255)
+  /// Messenger / Instagram give a link instead (it expires).
+  mediaUrl         String?           @db.VarChar(2048)
+  templateName     String?           @db.VarChar(512)
+  templateLanguage String?           @db.VarChar(20)
+  templateParams   Json?
+  status           ChatMessageStatus
+  errorCode        String?           @db.VarChar(50)
+  errorMessage     String?           @db.VarChar(1000)
+  senderId         String?
+  sender           User?             @relation("ChatMessageSender", fields: [senderId], references: [id], onDelete: SetNull)
+  sentAt           DateTime?
+  deliveredAt      DateTime?
+  readAt           DateTime?
+  createdAt        DateTime          @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+model ChatTeam {
+  id            String             @id @default(uuid())
+  name          String             @unique @db.VarChar(100)
+  description   String?            @db.VarChar(500)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  members       ChatTeamMember[]
+  conversations ChatConversation[]
+
+  @@map("chat_teams")
+}
+
+model ChatTeamMember {
+  teamId String
+  team   ChatTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId String
+  user   User     @relation("ChatTeamMembers", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@map("chat_team_members")
+}
+
+model ChatLabel {
+  id            String                  @id @default(uuid())
+  name          String                  @unique @db.VarChar(100)
+  /// #rrggbb
+  color         String?                 @db.VarChar(7)
+  createdAt     DateTime                @default(now())
+  conversations ChatConversationLabel[]
+
+  @@map("chat_labels")
+}
+
+model ChatConversationLabel {
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  labelId        String
+  label          ChatLabel        @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, labelId])
+  @@map("chat_conversation_labels")
+}
+
+/// Who took, gave, closed or reopened a conversation, and when.
+model ChatAssignmentLog {
+  id             String               @id @default(uuid())
+  conversationId String
+  conversation   ChatConversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  action         ChatAssignmentAction
+  agentId        String?
+  agent          User?                @relation("ChatAssignmentAgent", fields: [agentId], references: [id], onDelete: SetNull)
+  teamId         String?
+  performedById  String?
+  performedBy    User?                @relation("ChatAssignmentBy", fields: [performedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime             @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("chat_assignment_logs")
+}
+
+/// WhatsApp message templates, copied from Meta by a sync.
+model WhatsAppTemplate {
+  id         String   @id @default(uuid())
+  externalId String?  @db.VarChar(100)
+  name       String   @db.VarChar(512)
+  language   String   @db.VarChar(20)
+  category   String?  @db.VarChar(50)
+  /// APPROVED, PENDING, REJECTED… as Meta says.
+  status     String   @db.VarChar(30)
+  components Json
+  syncedAt   DateTime
+
+  @@unique([name, language])
+  @@map("whatsapp_templates")
+}

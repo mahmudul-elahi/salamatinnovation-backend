@@ -44,8 +44,8 @@ type AppSocket = Socket<
  * connection says why in `connect_error` (`err.data.code`).
  *
  * Each socket joins its person's room, its session's room, and the rooms of
- * the branches the person works in. The server sends; clients send nothing
- * yet (chat, step 29, adds rooms joined on request, with permission checks).
+ * the branches the person works in, and the chat inbox's room with
+ * chat:read. The server sends; clients send nothing.
  * RealtimeService does the sending, from any process.
  */
 @WebSocketGateway({ path: REALTIME_PATH })
@@ -82,6 +82,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       ...(hasAllBranchAccess(user)
         ? [Rooms.allBranches]
         : user.branches.map((b) => Rooms.branch(b.id))),
+      // Chat events go to everyone who may see the inbox (step 29).
+      ...(user.permissions.includes('chat:read') ? [Rooms.chatInbox] : []),
     ]);
   }
 

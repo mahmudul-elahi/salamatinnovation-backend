@@ -53,6 +53,11 @@ export class RealtimeService implements OnModuleDestroy {
     this.send([Rooms.branch(branchId), Rooms.allBranches], event, data);
   }
 
+  /** To everyone who may see the chat inbox. */
+  toChatInbox(event: RealtimeEventName, data: unknown): void {
+    this.send([Rooms.chatInbox], event, data);
+  }
+
   /** Ends the sockets of these login sessions (signed out, revoked). */
   disconnectSessions(sessionIds: string[]): void {
     if (sessionIds.length === 0) return;

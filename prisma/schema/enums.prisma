@@ -193,6 +193,8 @@ enum FilePurpose {
   HR_ATTACHMENT
   /// A job applicant's CV or photo; private.
   JOB_APPLICATION
+  /// Media sent or received in the chat inbox; private.
+  CHAT_ATTACHMENT
 }
 
 /// What kind of content a file holds (media library filter).
@@ -202,6 +204,8 @@ enum FileKind {
   VIDEO
   DOCUMENT
   SPREADSHEET
+  /// Voice notes and other sound (chat).
+  AUDIO
 }
 
 enum FileStatus {

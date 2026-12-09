@@ -115,6 +115,8 @@ model File {
   vlogThumbnail      Vlog?            @relation("VlogThumbnail")
   customerPhoto      CustomerAccount? @relation("CustomerPhoto")
 
+  chatMessages ChatMessage[] @relation("ChatMessageFile")
+
   @@index([folderId])
   @@index([purpose, status, createdAt])
   @@index([status, createdAt])

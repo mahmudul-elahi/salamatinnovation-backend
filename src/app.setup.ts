@@ -1,3 +1,4 @@
+import { raw } from 'express';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -34,6 +35,8 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.use(helmet());
 
+  // Meta signs the exact bytes it sends: the chat webhook reads the raw body.
+  app.use('/api/webhooks/meta', raw({ type: () => true, limit: '5mb' }));
   // Hero campaign content is up to 1 MB of JSON (the default limit is 100 KB).
   app.useBodyParser('json', { limit: '2mb' });
 

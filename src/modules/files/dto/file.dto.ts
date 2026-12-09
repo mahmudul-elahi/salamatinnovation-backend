@@ -224,6 +224,7 @@ export class FileKindStatsDto implements Record<FileKind, KindStatsDto> {
   @ApiProperty({ type: KindStatsDto }) VIDEO!: KindStatsDto;
   @ApiProperty({ type: KindStatsDto }) DOCUMENT!: KindStatsDto;
   @ApiProperty({ type: KindStatsDto }) SPREADSHEET!: KindStatsDto;
+  @ApiProperty({ type: KindStatsDto }) AUDIO!: KindStatsDto;
 }
 
 export class FileStatsDto {

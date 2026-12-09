@@ -63,6 +63,7 @@ import { ReportsModule } from './modules/reports/reports.module.js';
 import { AfterSalesModule } from './modules/after-sales/after-sales.module.js';
 import { SalesModule } from './modules/sales/sales.module.js';
 import { CouriersModule } from './modules/couriers/couriers.module.js';
+import { ChatModule } from './modules/chat/chat.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { DeliveryModule } from './modules/delivery/delivery.module.js';
 import { TelesalesModule } from './modules/telesales/telesales.module.js';
@@ -202,6 +203,7 @@ const redisConnection = (config: ConfigService<Env, true>) => ({
     AfterSalesModule,
     OrdersModule,
     CouriersModule,
+    ChatModule,
     TelesalesModule,
     DeliveryModule,
     CmsModule,

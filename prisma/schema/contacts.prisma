@@ -77,7 +77,8 @@ model Contact {
   loyaltyEntries LoyaltyEntry[]
   sellRequests   SellRequest[]
 
-  telesales Telesale[]
+  telesales         Telesale[]
+  chatConversations ChatConversation[]
 
   @@index([name])
   @@index([isCustomer, deletedAt])
