@@ -189,3 +189,21 @@ model PriceRange {
   @@index([isActive, sortOrder])
   @@map("price_ranges")
 }
+
+/// One online store's site-wide SEO (step 32); a store without a row uses
+/// the defaults in storefront/seo/seo-defaults.ts.
+model SeoConfig {
+  storefrontId String   @id
+  storefront   Branch   @relation(fields: [storefrontId], references: [id], onDelete: Cascade)
+  /// siteName, canonicalDomain, titleTemplate, defaultMetaDescription, googleVerificationCode
+  site         Json
+  /// ogImageFileId, ogTitleTemplate, twitterHandle
+  social       Json
+  robotsTxt    String
+  /// { products|categories|brands: { include, pathTemplate, priority, changeFrequency } }
+  sitemapRules Json
+  updatedById  String?
+  updatedAt    DateTime @updatedAt
+
+  @@map("seo_configs")
+}

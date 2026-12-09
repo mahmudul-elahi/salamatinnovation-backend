@@ -151,4 +151,4 @@ The paths and answers are new, not copies: `tekzo_website` has to be changed to 
 
 ## Step 32: SEO (1)
 
-- [ ] `GET /api/v1/seos/{pageSlug}`
+- [x] `GET /api/v1/seos/{pageSlug}` → GET /api/storefront/seo?store=&page=

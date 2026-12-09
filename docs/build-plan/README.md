@@ -61,7 +61,7 @@ Each step file ends with a **Laravel parity checklist** generated from the same 
 | 29 | [Chat inbox (WhatsApp, Messenger, Instagram)](29-chat-inbox.md) | ⬜ | 10, 11 |
 | 30 | [Data migration, frontend switch, go-live](30-migration-go-live.md) | ⬜ | all (31–33 included) |
 | 31 | [Integrations hub and developer API](31-integrations-developer-api.md) | ⬜ | 03, 07, 10 |
-| 32 | [SEO for both storefronts, sitemap, robots.txt, price ranges](32-seo-storefronts.md) | ⬜ | 04, 12, 13, 27 |
+| 32 | [SEO for both storefronts, sitemap, robots.txt, price ranges](32-seo-storefronts.md) | ✅ Done (completed 2026-12-09) | 04, 12, 13, 27 |
 | 33 | [Hero campaign studio (storefront home hero)](33-hero-campaign-studio.md) | ⬜ | 08, 12, 26, 27 |
 
 HR steps 22–24 depend only on step 05, so a second developer can build them in parallel with steps 11–21. Step 27 (CMS) can also run in parallel once step 12 is done. Steps 31–33 come from the frontend, not from Laravel; they are numbered after step 30 only to keep existing links stable, and must be finished before go-live (step 30) because the frontend already has their screens.

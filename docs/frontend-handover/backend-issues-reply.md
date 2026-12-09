@@ -185,10 +185,24 @@ You can unlock the variant rows and attributes on the edit form.
 Fixed keys `IMAGE`, `PDF`, `VIDEO`, `DOCUMENT`, `SPREADSHEET`, each `{ count, bytes }`. Every kind is always
 present, with zeros when empty.
 
-### MEDIA-2 · direct (signed) upload — **open**
-- Not possible on staging: its file storage is reachable only from the server itself, so a browser `PUT` cannot
-  reach it.
-- Keep the 20 MB limit for now. We will tell you when storage is public, with its CORS settings.
+### MEDIA-2 · direct (signed) upload — **fixed**
+Storage is now reachable on the API's own domain, and the whole flow was tested from outside: upload, confirm,
+download, delete.
+1. `POST /files/uploads` with `{ name, contentType, size }` (the exact byte count). The answer has `file` and
+   `upload: { url, headers, expiresAt }`.
+2. `PUT` the raw bytes to `upload.url` with **exactly** `upload.headers` (`Content-Type`, `Content-Length`), within
+   30 minutes. Send no `Authorization` header: the URL is signed.
+3. `POST /files/{id}/confirm`. The file is then `READY`.
+
+Details:
+- `upload.url` is on `https://206.162.244.25.nip.io/salamat-pos-erp/…`.
+- CORS allows `PUT`, `GET` and `HEAD` from the origins the API allows, and exposes `ETag`.
+- Up to 500 MB (videos, PDFs).
+- Show progress with `XMLHttpRequest.upload.onprogress`; `fetch` cannot report upload progress.
+- A `PUT` with another type or size is refused by storage (403). Confirm checks the bytes themselves.
+- Unconfirmed uploads are deleted after a day.
+
+You can lift the 20 MB limit and switch large files and videos to this flow.
 
 ---
 
@@ -218,8 +232,44 @@ it is used, and we will build it. Until then, labels print with the fixed layout
 
 ## SEO
 
-### SEO-1 · static pages — planned
-Agreed: CMS pages carry `metaTitle` and `metaDescription`.
+### SEO-1 · static pages, and the rest of the SEO screen — **fixed (new)**
+Static pages are CMS pages: edit their `metaTitle`, `metaDescription` and `tags` with `PATCH /cms/pages/{id}`.
+
+The SEO screen's other tabs now have an API. `:storefront` is the store's slug (`salamat`, `tekzo`).
+
+| Tab | Endpoint (`seo:read` / `seo:write`) |
+|---|---|
+| Site settings, social tags, sitemap and robots | `GET` / `PUT /seo/storefronts/:storefront/config`. Send only what changes, at any depth: `{ site: { titleTemplate } }` |
+| Page metadata | `GET /seo/storefronts/:storefront/meta?entityType=PRODUCT\|CATEGORY\|BRAND\|PAGE&search=&page=&limit=` (read-only; see below) |
+| Sitemap preview | `GET /seo/storefronts/:storefront/sitemap-preview`: counts, file count, the first 100 URLs, warnings |
+
+**Settings** (a store that never saved gets defaults, with `updatedAt: null`):
+- `site`: `siteName`, `canonicalDomain`, `titleTemplate`, `defaultMetaDescription`, `googleVerificationCode`.
+- `social`: `ogImageFileId` (an image from the media library, returned with `ogImageUrl`), `ogTitleTemplate`,
+  `twitterHandle` (saved with a leading `@`).
+- `robotsTxt`.
+- `sitemapRules.{products,categories,brands}`: `include`, `pathTemplate`, `priority`, `changeFrequency`.
+
+**Validation** (a **400** otherwise):
+- Templates must contain `%s`.
+- `canonicalDomain` is https with no path and no trailing slash.
+- `pathTemplate` starts with `/` and contains `{slug}`.
+- `priority` is 0–1, one decimal.
+
+**The meta list:**
+- Each row has `name`, `slug`, `path` (from the store's rules), `isActive` (shown on the store), `seo` (what the
+  store shows) and `hasOwn` (the store has values of its own).
+- Edit a product's, category's or brand's meta with `PUT /seo/{entityType}/{entityId}?storefrontId=`. Leave
+  `storefrontId` out for the shared values.
+
+**For the website** (no sign-in):
+- `GET /storefront/seo?store=&page=`: site settings and share defaults, plus a CMS page's meta when `page` is a
+  page slug (`page: null` when there is none). It replaces the old `seos/{pageSlug}`.
+- `GET /storefront/robots.txt?store=`: text. Serve it at `/robots.txt`. A `Sitemap:` line is added when the store
+  has a `canonicalDomain`.
+- `GET /storefront/sitemap.xml?store=`: XML. Serve it at `/sitemap.xml`. It is a **404 until `canonicalDomain` is
+  set**, because its links are absolute. Past 50,000 URLs it becomes an index of `/sitemap-N.xml`; serve those from
+  `?part=N`.
 
 ### SEO-2 · price ranges — **fixed (new)**
 Shared by every online store.
@@ -327,5 +377,4 @@ first punch of the day. Your assumption was right.
 | Id | What |
 |---|---|
 | AUTH-4 | A versioning promise for `/api` |
-| MEDIA-2 | Public file storage with CORS, for direct uploads |
 | LBL-2 | Waiting on your answer: is the screen serial generation (exists) or a label-layout designer (new)? |

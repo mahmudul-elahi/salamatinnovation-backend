@@ -52,7 +52,7 @@ const PER_SHOWCASE = 2;
 const ref = { select: { id: true, name: true, slug: true } } as const;
 
 /** What customers see. */
-const SHOWN = {
+export const SHOWN = {
   isOnline: true,
   posOnly: false,
   deletedAt: null,

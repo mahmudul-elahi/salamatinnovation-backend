@@ -1,6 +1,32 @@
 # Step 32: SEO for both storefronts, sitemap, robots.txt, price ranges
 
-**Status:** ⬜ · **Depends on:** 04, 12, 13, 27 · **Source:** frontend (Laravel had only per-product SEO, step 13)
+**Status:** ✅ Done (2026-12-09) · **Depends on:** 04, 12, 13, 27 · **Source:** frontend (Laravel had only per-product SEO, step 13)
+
+## What exists
+- `src/modules/storefront/seo/`: `site-seo.service.ts` (settings, meta list, sitemap), `sitemap.ts` (defaults, merging, robots.txt and sitemap XML; pure, unit-tested), `site-seo.controllers.ts`.
+- `src/modules/storefront/price-ranges/` (CRUD and the public list; counts come from `Catalogue.priceCounts`).
+- `prisma/schema/product-content.prisma` (`SeoConfig`, `PriceRange`), migrations `20261217100000_price_ranges` and `20261218100000_seo_configs`.
+- The design below is the original plan; where they differ, the code and this part are right.
+
+| Endpoint | Permission |
+|---|---|
+| `GET/PUT /api/seo/storefronts/:storefront/config` | `seo:read`, `seo:write` |
+| `GET /api/seo/storefronts/:storefront/meta?entityType=PRODUCT\|CATEGORY\|BRAND\|PAGE` | `seo:read` |
+| `GET /api/seo/storefronts/:storefront/sitemap-preview` | `seo:read` |
+| `/api/price-ranges` CRUD, with `productCount` | `price_ranges:read`, `price_ranges:write` |
+| Public: `GET /api/storefront/seo?store=&page=`, `/api/storefront/robots.txt?store=`, `/api/storefront/sitemap.xml?store=&part=`, `/api/storefront/price-ranges` | none |
+
+## Decisions
+Different from the plan:
+- **Admin routes are under `/seo/storefronts/:storefront/…`**, not `/seo/:storefront/…`: the step-13 route `GET /seo/:entityType/:entityId` would take `/seo/tekzo/config`.
+- **Public routes are under `/storefront`**, like the rest of the website's API, not `/public`. The website serves `/robots.txt` and `/sitemap.xml` from them.
+- **No `PAGE` rows in `SeoMeta`.** Step 27 gave each CMS page its own per-store `metaTitle`, `metaDescription` and `tags`; the meta list reads them from there, and pages are edited with `PATCH /cms/pages/{id}`. Adding `PAGE` would have kept the same values twice.
+- **No `slug` or `isActive` on `SeoMeta`.** A record's slug and visibility are its own (product, category, brand), so the meta list reads them from the record.
+- **Editing meta stays on step 13's routes** (`PUT/DELETE /seo/:entityType/:entityId?storefrontId=`, shared row plus a store's own); the meta list only reads.
+- **Settings are stored as JSON per section** and read over the defaults, so a store that never saved has working values, and a setting added later has a value for stores saved before.
+- **The sitemap needs `canonicalDomain`** (its links are absolute): without it, `sitemap.xml` is a 404 and the preview says why. robots.txt gets a `Sitemap:` line when it has none and the domain is set.
+- **Sitemap cache:** built per store, kept 10 minutes, and dropped when a product, category or brand changes or the store's sitemap rules change.
+- **Price ranges count both ends** (`minPrice ≤ price ≤ maxPrice`), as the storefront's price filter does, so a chip's count is what clicking it shows. Ranges may touch but not overlap; the server refuses an overlap, naming the range.
 
 ## Goal
 Everything the storefronts need to be found: per-storefront site settings and share defaults, meta tags for every page, product, category and brand, a generated `sitemap.xml` and an editable `robots.txt`, plus the price-range filter chips.
@@ -76,5 +102,5 @@ Rules: templates must contain `%s`; `canonicalDomain` is an https URL without a 
 - E2e: the sitemap lists only active storefront records with the right path and `lastmod`; a hidden product disappears from it; robots.txt is served as text; an overlapping price range is refused; meta for the same slug on the two storefronts does not clash.
 
 ## Done when
-- [ ] Every SEO tab and the price-range page of the frontend work on this API for both storefronts.
-- [ ] Step 13's product SEO uses `SeoMeta`.
+- [x] Every SEO tab and the price-range page of the frontend have an API for both storefronts (the frontend's switch is its own step).
+- [x] Step 13's product SEO uses `SeoMeta` (it did already).

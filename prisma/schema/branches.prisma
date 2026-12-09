@@ -56,6 +56,7 @@ model Branch {
   stockReservations StockReservation[]
 
   pages       Page[]
+  seoConfig   SeoConfig?
   sliders     Slider[]
   faqs        Faq[]
   newsPosts   NewsPost[]
