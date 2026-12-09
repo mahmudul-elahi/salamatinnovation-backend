@@ -392,6 +392,17 @@ export const PERMISSIONS = [
       'Edit meta tags and long descriptions, shared or per online store',
   },
   {
+    name: 'price_ranges:read',
+    module: 'catalog',
+    description: 'View the price filter ranges of the online stores',
+  },
+  {
+    name: 'price_ranges:write',
+    module: 'catalog',
+    description:
+      'Add, edit and delete the price filter ranges of the online stores',
+  },
+  {
     name: 'care_plans:read',
     module: 'catalog',
     description: 'View care plans',

@@ -119,6 +119,22 @@ export class Catalogue {
   }
 
   /** Cards by product id, for reels. */
+  /**
+   * How many products each price range holds, counted as GET products with
+   * minPrice and maxPrice filters them: by the price they sell at now, both
+   * ends included.
+   */
+  async priceCounts(
+    ranges: readonly { min: number; max: number | null }[],
+  ): Promise<number[]> {
+    const prices = (await this.products()).map((p) => Number(p.price));
+    return ranges.map(
+      ({ min, max }) =>
+        prices.filter((price) => price >= min && (max === null || price <= max))
+          .length,
+    );
+  }
+
   async cards(ids: readonly string[]): Promise<Map<string, ProductCardDto>> {
     const wanted = new Set(ids);
     return new Map(

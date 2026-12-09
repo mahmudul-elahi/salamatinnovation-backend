@@ -163,8 +163,19 @@ searchable lists, at most 50.
 ### PRD-1 · `ProductDto.brand` — **fixed**
 Always present, may be `null`: `RefDto | null`.
 
-### PRD-2 · add or remove variants after create — **open**
-Not built yet. Keep the lock on the edit form.
+### PRD-2 · add or remove variants after create — **answer: it exists**
+Not on `PUT /products/{id}/variants` (that one edits existing rows only), but on `PATCH /products/{id}`:
+- Send `variants` with the **whole** list. Each row is identified by its `attributeValueIds`.
+- A row whose values match an existing variant keeps that variant: its id, SKU, history, and any price you leave
+  out.
+- A row with a new combination adds a variant.
+- A variant left out is deleted. That is refused with **409** while it has history (stock, serials, sales);
+  deactivate it instead (`isActive: false`).
+- Send `attributeIds` in the same request to change the product's attributes. Every variant row then needs one
+  value per attribute.
+- Changing a price needs `prices:write` as well as `products:write`.
+
+You can unlock the variant rows and attributes on the edit form.
 
 ---
 
@@ -197,8 +208,11 @@ present, with zeros when empty.
 ### LBL-1 · over 100 labels — planned
 Use `POST /documents` when you wire the documents module.
 
-### LBL-2 · label designer — **open**
-No API yet.
+### LBL-2 · label designer — **question back to you**
+In the old system, `pos/barcodes/create-barcode` *made* serial numbers (automatically or typed in), and that is
+what our migration plan maps it to: `POST /serials/generate`, which you already use. If your screen designs the
+*label layout* instead (size, which fields, barcode type), that is new. Tell us which fields a design has and where
+it is used, and we will build it. Until then, labels print with the fixed layout of `POST /serials/labels/pdf`.
 
 ---
 
@@ -207,8 +221,39 @@ No API yet.
 ### SEO-1 · static pages — planned
 Agreed: CMS pages carry `metaTitle` and `metaDescription`.
 
-### SEO-2 · price ranges — **open**
-No endpoint yet. Keep the notice.
+### SEO-2 · price ranges — **fixed (new)**
+Shared by every online store.
+
+**Admin:** `GET|POST /price-ranges`, `GET|PATCH|DELETE /price-ranges/{id}`. Reading needs `price_ranges:read`;
+the rest needs `price_ranges:write`.
+
+| Field | |
+|---|---|
+| `label` | up to 100 characters, e.g. `Under 20,000` |
+| `minPrice` | money string, included |
+| `maxPrice` | money string, included; `null` = "and above" |
+| `isActive` | default `true` |
+| `sortOrder` | default `0`; the list is in `sortOrder`, then `minPrice` |
+| `productCount` | read-only: products the storefront shows for the range now |
+
+Rules:
+- Ranges may **touch** (0–500 and 500–1000) but not **overlap**.
+- An overlap, or a `maxPrice` not above `minPrice`, is a **400** naming the range it clashes with. The screen's own
+  overlap warning can stay, but the server is the judge.
+- Gaps between ranges are allowed. Warn about them on the screen if you like.
+- `productCount` uses each product's current selling price, both ends included, exactly as
+  `GET /storefront/products?minPrice=&maxPrice=` filters. A product priced exactly 500 counts in both 0–500 and
+  500–1000, and shows under both chips.
+
+**Storefront (no sign-in):** `GET /storefront/price-ranges` returns the active ranges, in order, as
+`{ id, label, minPrice, maxPrice, productCount }`.
+- Filter with `GET /storefront/products?minPrice=&maxPrice=`; leave `maxPrice` out when it is `null`.
+- Saving a range refreshes the website's shop page.
+
+**Roles:** super admins have the new permissions already. Grant `price_ranges:read` / `price_ranges:write` to other
+roles in Roles.
+
+You can remove the notice from the Price Ranges screen.
 
 ---
 
@@ -282,7 +327,5 @@ first punch of the day. Your assumption was right.
 | Id | What |
 |---|---|
 | AUTH-4 | A versioning promise for `/api` |
-| PRD-2 | Add or remove variants and attributes after a product is created |
 | MEDIA-2 | Public file storage with CORS, for direct uploads |
-| LBL-2 | An API for label designs |
-| SEO-2 | Price-range bands |
+| LBL-2 | Waiting on your answer: is the screen serial generation (exists) or a label-layout designer (new)? |

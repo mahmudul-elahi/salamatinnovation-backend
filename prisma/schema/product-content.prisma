@@ -173,3 +173,19 @@ model GiftRuleItem {
   @@index([variantId])
   @@map("gift_rule_items")
 }
+
+/// Price filter chips on the storefronts (shared by every store). Ranges may
+/// touch (0–500, 500–1000) but not overlap; maxPrice null means "and above".
+model PriceRange {
+  id        String   @id @default(uuid())
+  label     String   @db.VarChar(100)
+  minPrice  Decimal  @db.Decimal(15, 4)
+  maxPrice  Decimal? @db.Decimal(15, 4)
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@map("price_ranges")
+}

@@ -24,6 +24,11 @@ import {
   CustomerPromotionsController,
   StorefrontPromotionsController,
 } from './promotions.controllers.js';
+import {
+  PriceRangesController,
+  StorefrontPriceRangesController,
+} from './price-ranges/price-ranges.controllers.js';
+import { PriceRangesService } from './price-ranges/price-ranges.service.js';
 import { Shop } from './shop.service.js';
 import { SiteContent } from './site-content.service.js';
 import { SocialVerifier } from './social-verifier.service.js';
@@ -64,6 +69,8 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
     CatalogueController,
     SiteContentController,
     CustomerReviewsController,
+    PriceRangesController,
+    StorefrontPriceRangesController,
   ],
   providers: [
     CustomerAccounts,
@@ -74,6 +81,7 @@ import { CUSTOMER_CODE_EMAIL } from './storefront.mail.js';
     Shop,
     Catalogue,
     SiteContent,
+    PriceRangesService,
   ],
 })
 export class StorefrontModule {}

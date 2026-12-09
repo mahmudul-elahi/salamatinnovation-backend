@@ -55,6 +55,8 @@ export const REFRESH_RULES: Partial<Record<string, Rule>> = {
   [AuditEntity.GiftRule]: { type: 'gift-product' },
   [AuditEntity.Setting]: { type: 'settings' },
   [AuditEntity.PolicyText]: { type: 'policies' },
+  // The price filter chips sit on the shop page.
+  [AuditEntity.PriceRange]: { type: 'shop' },
   [AuditEntity.NewsPost]: {
     type: 'news',
     slug: async (db, id) =>

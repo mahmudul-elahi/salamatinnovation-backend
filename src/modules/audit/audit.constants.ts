@@ -39,6 +39,7 @@ export const AuditEntity = {
   SpecGroup: 'SpecGroup',
   /** Meta tags of a record; label "PRODUCT Galaxy S24" or "tekzo: …". */
   SeoMeta: 'SeoMeta',
+  PriceRange: 'PriceRange',
   /** A care plan; label = its name. */
   CarePlan: 'CarePlan',
   /** The gifts of a product; label = the product name. */
