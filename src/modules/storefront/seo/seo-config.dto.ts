@@ -1,3 +1,4 @@
+import { enumCountsProperty } from '../../../common/openapi/enum-counts.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -356,7 +357,10 @@ export class SitemapUrlDto {
 
 export class SitemapPreviewDto {
   @ApiProperty({
-    description: 'URLs per source, after the include switches',
+    ...enumCountsProperty(
+      SITEMAP_SOURCES,
+      'URLs per source, after the include switches',
+    ),
     example: { products: 120, categories: 14, brands: 9 },
   })
   counts!: Record<SitemapSource, number>;
