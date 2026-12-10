@@ -318,6 +318,7 @@ async function main(): Promise<void> {
     });
 
     for (const extra of await historyChecks(legacy, prisma)) add(extra);
+    for (const extra of await storeChecks(legacy, prisma)) add(extra);
   } finally {
     await legacy.close();
     await prisma.$disconnect();
@@ -389,6 +390,18 @@ async function historyChecks(
         return { c: a._count, t: new Decimal(String(a._sum.grandTotal ?? 0)) };
       },
     ],
+    [
+      'Online orders',
+      'orders',
+      async () => {
+        const a = await prisma.order.aggregate({
+          _count: true,
+          _sum: { grandTotal: true },
+          where: { deletedAt: null },
+        });
+        return { c: a._count, t: new Decimal(String(a._sum.grandTotal ?? 0)) };
+      },
+    ],
   ];
   for (const [name, table, kind, where] of [
     ['Expenses', 'expenses', 'EXPENSE', ''],
@@ -432,6 +445,82 @@ async function historyChecks(
       ok: n(l?.c) === h.c && t.eq(h.t),
     });
   }
+  return out;
+}
+
+/** The online store; none until the store step has run. */
+async function storeChecks(
+  legacy: LegacyDb,
+  prisma: PrismaClient,
+): Promise<Check[]> {
+  if ((await prisma.order.count()) === 0) return [];
+  const one = async (sql: string) =>
+    n(Object.values((await legacy.rows(sql))[0] ?? {})[0]);
+  const out: Check[] = [];
+  const count = async (name: string, sql: string, here: Promise<number>) => {
+    const l = await one(sql);
+    const h = await here;
+    out.push({ name, laravel: String(l), here: String(h), ok: l === h });
+  };
+  await count(
+    'Order lines (live orders, product known)',
+    `SELECT COUNT(*) FROM order_lists l JOIN orders o ON o.id = l.order_id
+     WHERE l.deleted_at IS NULL AND o.deleted_at IS NULL
+       AND (l.pre_owned_id IS NOT NULL OR EXISTS (SELECT 1 FROM products p WHERE p.id = l.product_id AND (p.deleted_at IS NULL OR EXISTS (SELECT 1 FROM product_serials s WHERE s.product_id = p.id))))`,
+    prisma.orderItem.count({ where: { order: { deletedAt: null } } }),
+  );
+  await count(
+    'Successful online payments',
+    'SELECT COUNT(*) FROM order_payment_histories WHERE status = 1',
+    prisma.orderPayment.count({ where: { status: 'SUCCESSFUL' } }),
+  );
+  await count(
+    'Pre-owned devices',
+    'SELECT COUNT(*) FROM pre_owneds WHERE deleted_at IS NULL',
+    prisma.preOwned.count(),
+  );
+  await count(
+    'Coupons',
+    'SELECT COUNT(*) FROM new_coupons WHERE deleted_at IS NULL',
+    prisma.coupon.count(),
+  );
+  await count('Offers', 'SELECT COUNT(*) FROM offers', prisma.offer.count());
+  await count(
+    'Elite tiers',
+    'SELECT COUNT(*) FROM elites WHERE deleted_at IS NULL',
+    prisma.eliteTier.count(),
+  );
+  await count(
+    'EMI tenures',
+    'SELECT COUNT(*) FROM emi_tenures',
+    prisma.emiTenure.count(),
+  );
+  await count(
+    'Reviews',
+    'SELECT COUNT(*) FROM reviews WHERE deleted_at IS NULL',
+    prisma.review.count(),
+  );
+  await count(
+    'Sell requests',
+    'SELECT COUNT(*) FROM sell_device_requests WHERE deleted_at IS NULL',
+    prisma.sellRequest.count(),
+  );
+  await count(
+    'Loyalty points (all customers)',
+    'SELECT COALESCE(SUM(total_points), 0) FROM contacts WHERE deleted_at IS NULL',
+    prisma.contact
+      .aggregate({ _sum: { loyaltyPoints: true } })
+      .then((a) => a._sum.loyaltyPoints ?? 0),
+  );
+  const [entries] = await prisma.$queryRaw<{ bad: bigint }[]>`
+    SELECT COUNT(*) bad FROM contacts c
+    WHERE c."loyaltyPoints" <> COALESCE((SELECT SUM(points) FROM loyalty_entries e WHERE e."contactId" = c.id), 0)`;
+  out.push({
+    name: "Loyalty entries add up to each customer's points",
+    laravel: '0 differ',
+    here: `${Number(entries?.bad ?? 0)} differ`,
+    ok: Number(entries?.bad ?? 0) === 0,
+  });
   return out;
 }
 
