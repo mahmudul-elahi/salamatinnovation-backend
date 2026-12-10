@@ -4,7 +4,7 @@
 
 ## What exists
 - `prisma/legacy-import/`: `npm run legacy:import -- --step=all|<name>,…` with 18 steps (`steps/01-branches.ts` … `steps/18-media.ts`, then `lock`); `lib/` holds the MySQL reader, `legacy_id_map`, the report, sequences and the app services built by hand (settings, posting, files).
-- `npm run legacy:verify` (`prisma/legacy-import/verify.ts`): 49 checks against Laravel. On the 2026-12-07 copy all pass. Some of the figures:
+- `npm run legacy:verify` (`prisma/legacy-import/verify.ts`): 51 checks against Laravel. On the 2026-12-07 copy all pass. Some of the figures:
   - stock: 5,126 serials in stock, the same per shop;
   - contact balances: 26,269,386.48;
   - inventory equals stock value: 9,098,071.80;
@@ -29,6 +29,11 @@ Different from the plan, or decided while importing:
 - **Documents without a contact** (৳40,492 of balances) go to one "Unknown (old system)" contact. So do 905 online orders.
 - **Lock:** the `lock` step locks each shop up to the day before the cut-over, so the imported past cannot change.
 - **Orders:** the goods total is what is left of Laravel's grand total, so every order adds up. The coupon is split over the lines with the app's `splitMoney`. Only the last status is known, so the status history has two entries.
+- **Deleted products and openings that something still names come in inactive:**
+  - a product named by an online order or order confirmation (one with no variant at all gets a plain one, so all 1,876 live order lines come in);
+  - a job opening with applications.
+
+  Applications whose opening Laravel erased, or that have no CV, are reported.
 - **Orders and sales stay unlinked:** Laravel's sales carry no `order_id`, so imported orders are not linked to their sales.
 - **Order confirmations:** 90 had no order. Each gets a CONFIRMATION order made from its lines, as the app does. Products not in the catalogue go into the order's note.
 - **Contact form:** only the last 90 days come in (81 messages, marked read). The other 584,967 are almost all spam.

@@ -27,11 +27,13 @@ const DISPLAY_FLAGS: Record<string, ProductDisplayFlag> = {
   '8': ProductDisplayFlag.FEATURED,
 };
 
-/** A Laravel row anything was ever bought, sold or serialised against. */
+/** A Laravel row anything was ever bought, sold, ordered or serialised against. */
 const USED = (column: string) => `
   SELECT DISTINCT ${column} AS id FROM product_serials WHERE ${column} IS NOT NULL
   UNION SELECT DISTINCT ${column} FROM sale_items WHERE ${column} IS NOT NULL
-  UNION SELECT DISTINCT ${column} FROM purchase_items WHERE ${column} IS NOT NULL`;
+  UNION SELECT DISTINCT ${column} FROM purchase_items WHERE ${column} IS NOT NULL
+  UNION SELECT DISTINCT ${column} FROM order_lists WHERE ${column} IS NOT NULL AND deleted_at IS NULL
+  UNION SELECT DISTINCT ${column} FROM order_confirmation_items WHERE ${column} IS NOT NULL`;
 
 /** Money as a string, or null for nothing/zero. */
 const money = (v: unknown): string | null =>
@@ -539,11 +541,36 @@ async function products(
       if (kept.length === 0 && !p.deleted_at) {
         kept = all.filter((v) => !v.deleted_at);
       }
+      // A deleted product only an order names (by product, not variant)
+      // keeps one variant for the order's line.
+      if (kept.length === 0 && usedProducts.has(p.id)) {
+        kept = (
+          all.some((v) => !v.deleted_at)
+            ? all.filter((v) => !v.deleted_at)
+            : all
+        ).slice(0, 1);
+      }
       const dropped =
         all.filter((v) => !v.deleted_at).length -
         kept.filter((v) => !v.deleted_at).length;
       if (dropped > 0)
         report.count('variants skipped (switched off, no history)', dropped);
+      // Laravel let an order name a product that never had a variant: it
+      // gets one plain, inactive variant for the order's lines.
+      if (kept.length === 0 && usedProducts.has(p.id)) {
+        kept = [
+          {
+            id: -p.id,
+            product_id: p.id,
+            sku: `LEGACY-P${p.id}`,
+            is_prebook: 0,
+            status: '0',
+            created_at: null,
+            deleted_at: null,
+          },
+        ];
+        report.count('variants made for products ordered without one');
+      }
       if (kept.length === 0) {
         report.problem('Product without variants: not imported', name);
         continue;
@@ -581,7 +608,7 @@ async function products(
         const signature = variantSignature(valueIds);
         const same = bySignature.get(signature);
         if (same) {
-          pairs.push([v.id, same]);
+          if (v.id > 0) pairs.push([v.id, same]);
           report.count('variants merged (old copy with the same values)');
           if (active(v)) {
             report.problem(
@@ -593,7 +620,7 @@ async function products(
         }
         const id = randomUUID();
         bySignature.set(signature, id);
-        pairs.push([v.id, id]);
+        if (v.id > 0) pairs.push([v.id, id]);
         let sku = text(v.sku, 100) ?? `LEGACY-V${v.id}`;
         if (skus.has(sku)) {
           const base = sku.slice(0, 95);

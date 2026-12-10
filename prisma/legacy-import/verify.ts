@@ -463,10 +463,10 @@ async function storeChecks(
     out.push({ name, laravel: String(l), here: String(h), ok: l === h });
   };
   await count(
-    'Order lines (live orders, product known)',
+    'Order lines (live orders)',
     `SELECT COUNT(*) FROM order_lists l JOIN orders o ON o.id = l.order_id
      WHERE l.deleted_at IS NULL AND o.deleted_at IS NULL
-       AND (l.pre_owned_id IS NOT NULL OR EXISTS (SELECT 1 FROM products p WHERE p.id = l.product_id AND (p.deleted_at IS NULL OR EXISTS (SELECT 1 FROM product_serials s WHERE s.product_id = p.id))))`,
+       AND (l.pre_owned_id IS NOT NULL OR EXISTS (SELECT 1 FROM products p WHERE p.id = l.product_id))`,
     prisma.orderItem.count({
       where: { order: { deletedAt: null, source: 'STOREFRONT' } },
     }),
@@ -544,8 +544,8 @@ async function storeChecks(
         prisma.blogPost.count(),
       ],
       [
-        'Careers',
-        'SELECT COUNT(*) FROM careers WHERE deleted_at IS NULL',
+        'Careers (and closed ones with applications)',
+        'SELECT COUNT(*) FROM careers c WHERE c.deleted_at IS NULL OR EXISTS (SELECT 1 FROM career_applies a WHERE a.career_id = c.id AND a.deleted_at IS NULL)',
         prisma.career.count(),
       ],
       ['Telesales', 'SELECT COUNT(*) FROM telesales', prisma.telesale.count()],

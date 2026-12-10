@@ -753,7 +753,9 @@ async function applicants(ctx: ImportContext, { files }: Services) {
     const cvLink = links(a.cv)[0];
     if (!careerId || !cvLink) {
       report.problem(
-        'Job application without its opening or its CV: not imported',
+        careerId
+          ? 'Job application without a CV: not imported (a CV is required)'
+          : 'Job application for an opening Laravel erased: not imported',
         `#${a.id} ${text(a.name) ?? ''}`,
       );
       return;
@@ -841,14 +843,39 @@ async function bills(ctx: ImportContext, { files }: Services) {
     await ids.set('attachments', a.id, row.id);
     report.count('bills on money entries');
   }
-  const [expense] = await legacy.rows<{ n: number }>(
-    `SELECT COUNT(*) n FROM media WHERE model_type = 'App\\\\Models\\\\Pos\\\\Expense\\\\Expense'`,
-  );
-  if (expense?.n) {
-    report.problem(
-      'Expense images in the media table (older screen): not imported',
-      `${expense.n} rows`,
+  // The older expense screen kept its bills in the media table.
+  for (const m of await legacy.rows<Row>(
+    `SELECT * FROM media WHERE model_type = 'App\\\\Models\\\\Pos\\\\Expense\\\\Expense' ORDER BY id`,
+  )) {
+    const key = `media-${m.id}`;
+    if (done.has(key)) continue;
+    const moneyEntryId = await ids.get('expenses', m.model_id);
+    if (!moneyEntryId) continue;
+    const link = `${STORED}/${m.id}/${encodeURIComponent(m.file_name)}`;
+    const fileId = await get(
+      link,
+      `expense bill media #${m.id}`,
+      async (buffer) =>
+        (
+          await files.store({
+            buffer,
+            originalName: m.file_name,
+            purpose: FilePurpose.MONEY_ATTACHMENT,
+            uploadedById: null,
+          })
+        ).id,
     );
+    if (!fileId) continue;
+    await remember(prisma, fileId, link);
+    const row = await prisma.moneyEntryAttachment.create({
+      data: {
+        moneyEntryId,
+        fileId,
+        createdAt: date(m.created_at) ?? undefined,
+      },
+    });
+    await ids.set('attachments', key, row.id);
+    report.count('bills on money entries');
   }
 }
 

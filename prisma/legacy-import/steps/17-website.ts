@@ -383,7 +383,10 @@ async function outlets({ prisma, legacy, ids, report }: ImportContext) {
 async function careers({ prisma, legacy, ids, report }: ImportContext) {
   const done = await ids.of('careers');
   for (const c of await legacy.rows<Row>(
-    'SELECT * FROM careers WHERE deleted_at IS NULL ORDER BY id',
+    // Deleted openings that have applications come too, closed.
+    `SELECT * FROM careers c WHERE c.deleted_at IS NULL OR EXISTS (
+       SELECT 1 FROM career_applies a WHERE a.career_id = c.id AND a.deleted_at IS NULL)
+     ORDER BY id`,
   )) {
     if (done.has(String(c.id))) continue;
     const row = await prisma.career.create({
@@ -398,7 +401,7 @@ async function careers({ prisma, legacy, ids, report }: ImportContext) {
         benefits: text(c.benefits),
         keywords: text(c.keywords, 255),
         deadline: date(c.deadline),
-        isActive: String(c.status) === '1',
+        isActive: !c.deleted_at && String(c.status) === '1',
         createdAt: date(c.created_at) ?? undefined,
       },
     });
