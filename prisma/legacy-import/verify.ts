@@ -397,7 +397,7 @@ async function historyChecks(
         const a = await prisma.order.aggregate({
           _count: true,
           _sum: { grandTotal: true },
-          where: { deletedAt: null },
+          where: { deletedAt: null, source: 'STOREFRONT' },
         });
         return { c: a._count, t: new Decimal(String(a._sum.grandTotal ?? 0)) };
       },
@@ -467,12 +467,16 @@ async function storeChecks(
     `SELECT COUNT(*) FROM order_lists l JOIN orders o ON o.id = l.order_id
      WHERE l.deleted_at IS NULL AND o.deleted_at IS NULL
        AND (l.pre_owned_id IS NOT NULL OR EXISTS (SELECT 1 FROM products p WHERE p.id = l.product_id AND (p.deleted_at IS NULL OR EXISTS (SELECT 1 FROM product_serials s WHERE s.product_id = p.id))))`,
-    prisma.orderItem.count({ where: { order: { deletedAt: null } } }),
+    prisma.orderItem.count({
+      where: { order: { deletedAt: null, source: 'STOREFRONT' } },
+    }),
   );
   await count(
     'Successful online payments',
     'SELECT COUNT(*) FROM order_payment_histories WHERE status = 1',
-    prisma.orderPayment.count({ where: { status: 'SUCCESSFUL' } }),
+    prisma.orderPayment.count({
+      where: { status: 'SUCCESSFUL', order: { source: 'STOREFRONT' } },
+    }),
   );
   await count(
     'Pre-owned devices',
@@ -512,6 +516,53 @@ async function storeChecks(
       .aggregate({ _sum: { loyaltyPoints: true } })
       .then((a) => a._sum.loyaltyPoints ?? 0),
   );
+  if ((await prisma.shipment.count()) > 0) {
+    for (const [name, sql, here] of [
+      [
+        'Pages',
+        'SELECT COUNT(*) FROM pages WHERE deleted_at IS NULL',
+        prisma.page.count(),
+      ],
+      [
+        'Sliders',
+        'SELECT COUNT(*) FROM sliders WHERE deleted_at IS NULL',
+        prisma.slider.count(),
+      ],
+      [
+        'FAQs (both languages in one)',
+        'SELECT COUNT(DISTINCT COALESCE(group_id, -id)) FROM faqs',
+        prisma.faq.count(),
+      ],
+      [
+        'News posts',
+        'SELECT COUNT(*) FROM news WHERE deleted_at IS NULL',
+        prisma.newsPost.count(),
+      ],
+      [
+        'Blog posts',
+        'SELECT COUNT(*) FROM blog_posts WHERE deleted_at IS NULL',
+        prisma.blogPost.count(),
+      ],
+      [
+        'Careers',
+        'SELECT COUNT(*) FROM careers WHERE deleted_at IS NULL',
+        prisma.career.count(),
+      ],
+      ['Telesales', 'SELECT COUNT(*) FROM telesales', prisma.telesale.count()],
+      [
+        'Order confirmations',
+        'SELECT COUNT(*) FROM order_confirmations',
+        prisma.orderConfirmation.count(),
+      ],
+      [
+        'Courier parcels',
+        "SELECT COUNT(*) FROM courier_orders WHERE consignment_id IS NOT NULL AND consignment_id <> ''",
+        prisma.shipment.count(),
+      ],
+    ] as const) {
+      await count(name, sql, here);
+    }
+  }
   const [entries] = await prisma.$queryRaw<{ bad: bigint }[]>`
     SELECT COUNT(*) bad FROM contacts c
     WHERE c."loyaltyPoints" <> COALESCE((SELECT SUM(points) FROM loyalty_entries e WHERE e."contactId" = c.id), 0)`;

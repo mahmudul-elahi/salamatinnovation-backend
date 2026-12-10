@@ -26,6 +26,8 @@ import { hrStep } from './steps/13-hr.js';
 import { chatStep } from './steps/14-chat.js';
 import { afterSalesStep } from './steps/15-after-sales.js';
 import { storeStep } from './steps/16-store.js';
+import { websiteStep } from './steps/17-website.js';
+import { mediaStep } from './steps/18-media.js';
 
 /** In order: each step needs the ones before it. */
 export const STEPS: ImportStep[] = [
@@ -44,6 +46,8 @@ export const STEPS: ImportStep[] = [
   chatStep,
   afterSalesStep,
   storeStep,
+  websiteStep,
+  mediaStep,
   lockStep,
 ];
 

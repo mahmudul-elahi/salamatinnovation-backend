@@ -13,6 +13,7 @@ import {
   type Prisma,
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
+import { splitMoney } from '../../../src/modules/accounting/ledger/allocation.js';
 import { normalizePhone } from '../../../src/common/validation/phone.js';
 import { formatDocumentNumber } from '../../../src/modules/document-sequences/document-types.js';
 import { normalizeSerial } from '../../../src/modules/inventory/ledger/serials.js';
@@ -627,6 +628,15 @@ async function orders(ctx: ImportContext) {
     const grandTotal = money(Decimal.max(0, amount(o.grand_total)));
     const shippingCharge = money(Decimal.max(0, amount(o.shipping_charge)));
     const couponDiscount = money(Decimal.max(0, amount(o.discount_amount)));
+    // The coupon over the lines, as the app splits it, so approving the
+    // order keeps the discount.
+    if (couponDiscount.gt(0) && items.length) {
+      const shares = splitMoney(
+        couponDiscount,
+        items.map((i) => new Decimal(String(i.lineTotal))),
+      );
+      items.forEach((i, k) => (i.couponDiscount = shares[k]!.toFixed(2)));
+    }
     const careTotal = items.reduce(
       (s, i) => s.plus(String(i.careCharge ?? 0)),
       new Decimal(0),
