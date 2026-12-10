@@ -13,8 +13,9 @@ export class LegacyDb {
       timezone: 'Z',
       // Decimals as strings: money never passes through a float.
       decimalNumbers: false,
+      // Ids and counts (BIGINT) as numbers; a string only past 2^53.
       supportBigNumbers: true,
-      bigNumberStrings: true,
+      bigNumberStrings: false,
       connectionLimit: 4,
     });
     pool.on('connection', (conn) => {

@@ -16,6 +16,8 @@ import { usersRolesStep } from './steps/02-users-roles.js';
 import { employeesStep } from './steps/03-employees.js';
 import { settingsStep } from './steps/04-settings.js';
 import { contactsStep } from './steps/06-contacts.js';
+import { catalogStep } from './steps/07-catalog.js';
+import { productContentStep } from './steps/08-product-content.js';
 
 /** In order: each step needs the ones before it. */
 export const STEPS: ImportStep[] = [
@@ -24,6 +26,8 @@ export const STEPS: ImportStep[] = [
   employeesStep,
   settingsStep,
   contactsStep,
+  catalogStep,
+  productContentStep,
 ];
 
 async function main(): Promise<void> {
