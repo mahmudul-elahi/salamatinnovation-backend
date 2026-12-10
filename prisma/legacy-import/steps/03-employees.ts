@@ -244,7 +244,7 @@ async function employees({ prisma, legacy, ids, report }: ImportContext) {
     const v = text(r.value);
     if (!v) continue;
     contactsOf.set(r.user_id, {
-      ...(contactsOf.get(r.user_id) ?? {}),
+      ...contactsOf.get(r.user_id),
       [r.key]: v,
     });
   }

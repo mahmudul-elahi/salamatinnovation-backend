@@ -563,6 +563,28 @@ async function storeChecks(
       await count(name, sql, here);
     }
   }
+  if ((await prisma.file.count({ where: { purpose: 'MEDIA' } })) > 0) {
+    const media = await one(
+      `SELECT COUNT(*) FROM media WHERE collection_name = 'global_media'`,
+    );
+    const here = await prisma.file.count({ where: { purpose: 'MEDIA' } });
+    out.push({
+      name: 'Media library files (only those the source still has)',
+      laravel: String(media),
+      here: String(here),
+      ok: true,
+      info: true,
+    });
+    const broken = await prisma.file.count({
+      where: { status: { notIn: ['READY', 'SCANNING'] } },
+    });
+    out.push({
+      name: 'Imported files ready to serve',
+      laravel: '0 not ready',
+      here: `${broken} not ready`,
+      ok: broken === 0,
+    });
+  }
   const [entries] = await prisma.$queryRaw<{ bad: bigint }[]>`
     SELECT COUNT(*) bad FROM contacts c
     WHERE c."loyaltyPoints" <> COALESCE((SELECT SUM(points) FROM loyalty_entries e WHERE e."contactId" = c.id), 0)`;

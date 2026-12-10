@@ -105,6 +105,8 @@ async function attendance({ prisma, legacy, ids, report }: ImportContext) {
   }
   const days: Prisma.AttendanceDayCreateManyInput[] = [];
   const sessions: Prisma.AttendanceSessionCreateManyInput[] = [];
+  // Laravel attendance_details → sessions, for the selfies (media step).
+  const sessionPairs: [number, string][] = [];
   const breaks: Prisma.AttendanceBreakCreateManyInput[] = [];
   const pairs: [number, string][] = [];
   for (const a of await legacy.rows<Record<string, any>>(
@@ -140,7 +142,10 @@ async function attendance({ prisma, legacy, ids, report }: ImportContext) {
     for (const s of sessionsOf.get(a.id) ?? []) {
       const inAt = date(s.in_time);
       if (!inAt) continue;
+      const sessionId = randomUUID();
+      sessionPairs.push([s.id, sessionId]);
       sessions.push({
+        id: sessionId,
         dayId: id,
         inAt,
         outAt: date(s.out_time),
@@ -175,6 +180,7 @@ async function attendance({ prisma, legacy, ids, report }: ImportContext) {
   }
   await prisma.attendanceBreak.createMany({ data: breaks });
   await ids.setMany('attendances', pairs);
+  await ids.setMany('attendance_details', sessionPairs);
   report.count('attendance days', days.length);
   report.count('attendance punches', sessions.length);
   report.count('attendance breaks', breaks.length);

@@ -57,8 +57,11 @@ function source(link: string): string | null {
   if (/^https?:\/\//i.test(link)) {
     return link.startsWith(STORED) ? SOURCE + link.slice(STORED.length) : link;
   }
+  const path = link.replace(/^\/+/, '');
+  // "sell-device-requests/…", "attendance/…": a path in the same bucket.
+  if (path.includes('/')) return `${SOURCE}/${path}`;
   // Bare names like "1__6821ed2e4a43d__.jpg" were on the old server's disk.
-  return STORAGE ? `${STORAGE}/${link.replace(/^\/+/, '')}` : null;
+  return STORAGE ? `${STORAGE}/${path}` : null;
 }
 
 async function download(url: string): Promise<Buffer> {
@@ -132,6 +135,7 @@ export const mediaStep: ImportStep = {
     await photos(ctx, services);
     await applicants(ctx, services);
     await bills(ctx, services);
+    await selfies(ctx, services);
   },
 };
 
@@ -846,4 +850,56 @@ async function bills(ctx: ImportContext, { files }: Services) {
       `${expense.n} rows`,
     );
   }
+}
+
+/** Punch-in and punch-out selfies, as the punch screen stores them. */
+async function selfies(ctx: ImportContext, { files }: Services) {
+  const { prisma, legacy, ids, report } = ctx;
+  const sessions = await ids.of('attendance_details');
+  const get = fetcher(ctx);
+  const jobs: {
+    sessionId: string;
+    field: 'inSelfieFileId' | 'outSelfieFileId';
+    link: string;
+  }[] = [];
+  for (const d of await legacy.rows<Row>(
+    `SELECT id, in_selfie, out_selfie FROM attendance_details
+     WHERE (in_selfie IS NOT NULL AND in_selfie <> '') OR (out_selfie IS NOT NULL AND out_selfie <> '')
+     ORDER BY id`,
+  )) {
+    const sessionId = sessions.get(String(d.id));
+    if (!sessionId) continue;
+    const inLink = links(d.in_selfie)[0];
+    const outLink = links(d.out_selfie)[0];
+    if (inLink) jobs.push({ sessionId, field: 'inSelfieFileId', link: inLink });
+    if (outLink)
+      jobs.push({ sessionId, field: 'outSelfieFileId', link: outLink });
+  }
+  await inParallel(jobs, async ({ sessionId, field, link }) => {
+    const row = await prisma.attendanceSession.findUnique({
+      where: { id: sessionId },
+      select: { [field]: true },
+    });
+    if (!row || (row as Record<string, unknown>)[field]) return;
+    const fileId = await get(
+      link,
+      `selfie ${link}`,
+      async (buffer) =>
+        (
+          await files.store({
+            buffer,
+            originalName: link.split('/').pop() ?? 'selfie.jpg',
+            purpose: FilePurpose.ATTENDANCE_SELFIE,
+            uploadedById: null,
+          })
+        ).id,
+    );
+    if (!fileId) return;
+    await remember(prisma, fileId, link);
+    await prisma.attendanceSession.update({
+      where: { id: sessionId },
+      data: { [field]: fileId },
+    });
+    report.count('attendance selfies');
+  });
 }

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
   DiscountType,
-  DocPaymentStatus,
   DocumentType,
   PurchaseKind,
   ReturnCondition,

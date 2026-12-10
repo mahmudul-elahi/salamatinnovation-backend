@@ -1,6 +1,58 @@
 # Step 30: Data migration, frontend switch, go-live
 
-**Status:** ⬜ · **Depends on:** all steps. Write each importer as soon as its step is done, not at the end.
+**Status:** 🟡 Import and verify done (2026-12-10); frontend switch and go-live to do · **Depends on:** all steps.
+
+## What exists
+- `prisma/legacy-import/`: `npm run legacy:import -- --step=all|<name>,…` with 18 steps (`steps/01-branches.ts` … `steps/18-media.ts`, then `lock`); `lib/` holds the MySQL reader, `legacy_id_map`, the report, sequences and the app services built by hand (settings, posting, files).
+- `npm run legacy:verify` (`prisma/legacy-import/verify.ts`): 49 checks against Laravel. On the 2026-12-07 copy all pass. Some of the figures:
+  - stock: 5,126 serials in stock, the same per shop;
+  - contact balances: 26,269,386.48;
+  - inventory equals stock value: 9,098,071.80;
+  - sales: 3,612 · 105,410,988.48;
+  - purchases: 1,715 · 115,579,776.80;
+  - expenses: 1,828 · 16,385,407.10;
+  - online orders: 1,737 · 15,988,592.77.
+- A full run takes about 1.5 minutes without media. Media copies about 1.1 GB.
+- See the README section "Moving from Laravel".
+
+## Decisions
+Different from the plan, or decided while importing:
+- **History posts nothing.** Sales, purchases, returns and orders keep Laravel's header totals. Laravel's own lines and totals disagree on some documents; this affects 108 orders, and those are counted in the report. The ledger starts from one opening journal per shop instead:
+  - stock value;
+  - each contact's balance, using Laravel's six-source formula, with advances;
+  - payment-method balances.
+- **Payment-method balances come from a count.** Laravel never kept what each method held, so the owners fill in `LEGACY_MONEY_FILE`.
+- **Directors:** expenses, deposits and withdrawals are posted on their own dates against opening balances, so director balances equal Laravel's. Investments that Laravel made for an expense (`expense_id`, 50 rows) are kept: their expense posts only the payment method.
+- **Every Laravel expense is marked "due" but was paid:** imported as paid.
+- **Stock follows the serials, not the `stocks` table.** A serial is in stock when its latest `tenant_product_serials` row is a purchase or sale return. The `stocks` table is an outdated cache (shown by verify, never used).
+- **Variants:** Laravel's status-0 rows are old copies left by its edit screen. Only active or used variants come in, so active variants match Laravel exactly (5,211).
+- **Documents without a contact** (৳40,492 of balances) go to one "Unknown (old system)" contact. So do 905 online orders.
+- **Lock:** the `lock` step locks each shop up to the day before the cut-over, so the imported past cannot change.
+- **Orders:** the goods total is what is left of Laravel's grand total, so every order adds up. The coupon is split over the lines with the app's `splitMoney`. Only the last status is known, so the status history has two entries.
+- **Orders and sales stay unlinked:** Laravel's sales carry no `order_id`, so imported orders are not linked to their sales.
+- **Order confirmations:** 90 had no order. Each gets a CONFIRMATION order made from its lines, as the app does. Products not in the catalogue go into the order's note.
+- **Contact form:** only the last 90 days come in (81 messages, marked read). The other 584,967 are almost all spam.
+- **Chat:** all conversations come in (896), not 90 days; the volume is small.
+- **Archive only (not imported):**
+  - stock transfers and stock-outs;
+  - the old `coupons` table (replaced by `new_coupons` in Laravel);
+  - coupon use logs (an order carries its coupon);
+  - `product_colors` galleries and bare-name images from the 2024 screens (files of the old server, `LEGACY_STORAGE_URL` if found);
+  - SEO share images.
+- **Damage records** were all drafts in Laravel, so they come in as draft adjustments and stock is unaffected. The 3 warranty claims are rejected test rows, imported as they are.
+- **Delivery charges:** Laravel's `shippings` are 120 for every district, the settings' default, so there is nothing to import.
+- **Media:** images are stored the way each screen uploads them:
+  - public images as WebP, in the size that screen uses;
+  - staff and customer photos as squares;
+  - CVs, bills and punch selfies as files.
+
+  The Laravel link stays on the file for the 301. Paths without a host (`sell-device-requests/…`, `attendance/…`) are read from the same bucket.
+- **Media test run:** the bucket copy used so far is partial. It holds 5,199 of the 7,329 library files and few selfies, CVs and sell request photos; the rest answer 404, and the report lists each one. The real run must read the production bucket (`LEGACY_MEDIA_BASE_URL`). Then `legacy:verify` shows the library count, and checks that every file is ready.
+
+Still needed from the owners:
+- the counted money balances;
+- read access to the production media bucket (the test copy is partial);
+- the cut-over date.
 
 ## Goal
 Move the real data from Laravel's MySQL into PostgreSQL, prove the numbers match, switch the frontend and every outside integration, and run production safely.

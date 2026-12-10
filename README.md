@@ -51,6 +51,8 @@ Branches: `GUL-01` Gulshan, `DHN-01` Dhanmondi, `CTG-01` Chattogram.
 | `npm run db:deploy` | Apply pending migrations (CI / production) |
 | `npm run db:seed` | Idempotent seed |
 | `npm run db:studio` | Prisma Studio |
+| `npm run legacy:import -- --step=all` | Copy Laravel's data into an empty, seeded database (see Moving from Laravel) |
+| `npm run legacy:verify` | Compare the imported data with Laravel; exits 1 on any difference |
 
 ## Project layout
 
@@ -778,6 +780,16 @@ Every create, change, delete and restore in the app is recorded: roles, branches
 - `GET /api/audit-logs` (permission `audit_logs:read`, super admin only by default) lists entries newest first, filtered by `entityType`, `entityId`, `action`, `actorId`, `from` and `to`, and `search` (text in the record name, in who acted: name or email, or in the IP address).
 - Sensitive values are stored in entries of their own that need their permission as well: salaries (`salaries:read`), NID/TIN (`employees:read_sensitive`), employee documents (`employee_documents:read`).
 - Entries cannot be changed or deleted through the API, and they outlive the records they describe.
+
+## Moving from Laravel
+
+`prisma/legacy-import/` copies the Laravel database into a freshly migrated and seeded one, step by step, in this order: `branches`, `users`, `employees`, `settings`, `contacts`, `catalog`, `product-content`, `stock`, `opening`, `history`, `money`, `hr`, `chat`, `after-sales`, `store`, `website`, `media`, `lock`. Run `npm run legacy:import` without arguments to list them. Every Laravel id is kept in `legacy_id_map`, so a step can run again and skips what it already brought. The run ends with a list of what it could not bring, row by row.
+
+- **Opening position:** stock comes in as OPENING movements. One opening journal per shop holds the stock value, each contact's balance and advances, and the payment method balances, which come from the owners' count in `LEGACY_MONEY_FILE`. The first run writes that file to fill in.
+- **History:** sales, purchases, returns and online orders keep Laravel's totals and post nothing. Expenses and director deposits and withdrawals are posted on their own dates against opening balances.
+- **Lock:** the last step, `lock`, locks every shop up to the day before the cut-over (`LEGACY_CUTOVER_DATE`, default today), so nothing can be posted into the imported past.
+- **Media:** files are read from `LEGACY_MEDIA_BASE_URL` and stored like uploads, keeping the old link on the file.
+- **Check:** `npm run legacy:verify` compares counts and money with Laravel (stock per shop, contact and director balances, trial balance, document totals, orders, content). Run it after every import; it must pass before go-live.
 
 ## Deployment
 
