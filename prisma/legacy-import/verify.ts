@@ -246,9 +246,8 @@ async function main(): Promise<void> {
       { branchId: string; directorId: string; bal: string }[]
     >`
       SELECT l."branchId", a."directorId", SUM(l.credit - l.debit)::text bal
-      FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId"
-      JOIN accounts a ON a.id = l."accountId"
-      WHERE e."sourceType" = ${OPENING_ENTRY} AND a."directorId" IS NOT NULL
+      FROM journal_lines l JOIN accounts a ON a.id = l."accountId"
+      WHERE a."directorId" IS NOT NULL
       GROUP BY 1, 2`) {
       const k = `${r.branchId}|${r.directorId}`;
       const w = dirWant.get(k) ?? new Decimal(0);
@@ -362,6 +361,34 @@ async function historyChecks(
       },
     ],
   ];
+  for (const [name, table, kind, where] of [
+    ['Expenses', 'expenses', 'EXPENSE', ''],
+    [
+      'Director deposits',
+      'investments',
+      'DIRECTOR_DEPOSIT',
+      'WHERE deleted_at IS NULL',
+    ],
+    ['Director withdrawals', 'incomes', 'DIRECTOR_WITHDRAWAL', ''],
+  ] as const) {
+    const [l] = await legacy.rows<{ c: number; t: string | null }>(
+      `SELECT COUNT(*) c, SUM(amount) t FROM ${table} ${where}`,
+    );
+    const h = await prisma.moneyEntry.aggregate({
+      _count: true,
+      _sum: { amount: true },
+      where: { kind, deletedAt: null },
+    });
+    if (h._count === 0) continue;
+    const t = new Decimal(l?.t ?? 0);
+    const ht = new Decimal(String(h._sum.amount ?? 0));
+    out.push({
+      name: `${name} (count · total)`,
+      laravel: `${n(l?.c)} · ${money(t)}`,
+      here: `${h._count} · ${money(ht)}`,
+      ok: n(l?.c) === h._count && t.eq(ht),
+    });
+  }
   for (const [name, table, here] of pairs) {
     const [l] = await legacy.rows<{ c: number; t: string | null }>(
       `SELECT COUNT(*) c, SUM(grand_total) t FROM ${table} WHERE deleted_at IS NULL`,

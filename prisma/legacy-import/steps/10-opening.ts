@@ -1,10 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { DayClosingStatus, SystemAccount } from '@prisma/client';
 import { Decimal } from 'decimal.js';
-import {
-  directorAccountId,
-  paymentMethodAccountId,
-} from '../../../src/modules/accounting/ledger/chart.js';
+import { paymentMethodAccountId } from '../../../src/modules/accounting/ledger/chart.js';
 import {
   credit,
   debit,
@@ -61,37 +58,38 @@ export function cutoverDate(): Date {
  * contact's balance as Laravel's ledger report works it out (sales and
  * purchase returns, exchange purchases and debits; less sale returns,
  * purchases and credits), split into its advance (Laravel advance_credits)
- * and the rest owed either way, and each director's balance (deposits less
- * withdrawals, as Laravel's director screen). Laravel never kept what each
+ * and the rest owed either way. (Director balances come with the money
+ * step, from their deposits and withdrawals.) Laravel never kept what each
  * payment method held, so cash, bank and wallet balances come from a file
  * the owners fill in from their count (LEGACY_MONEY_FILE): the first run
- * writes it, a run with it filled in posts it. The day before the
- * cut-over is then locked in every shop, so imported history can't be
- * changed or posted to; returns and payments against it are new events.
+ * writes it, a run with it filled in posts it.
  */
 export const openingStep: ImportStep = {
   name: 'opening',
-  description: 'opening journal per shop and the lock before the cut-over',
+  description: 'opening journal per shop (stock, contacts, counted money)',
   async run(ctx) {
     const date = cutoverDate();
     const { settings } = appServices(ctx.prisma);
     const posting = new PostingService(new DocumentSequenceService(settings));
     const branches = await ctx.ids.of('tenants');
     const contacts = await contactBalances(ctx);
-    const directors = await directorBalances(ctx);
     for (const [tenant, branchId] of branches) {
-      await openBranch(
-        ctx,
-        posting,
-        date,
-        Number(tenant),
-        branchId,
-        contacts,
-        directors,
-      );
+      await openBranch(ctx, posting, date, Number(tenant), branchId, contacts);
     }
     await money(ctx, posting, date);
-    await lock(ctx, date);
+  },
+};
+
+/**
+ * Last: locks the day before the cut-over in every shop, so imported
+ * history can't be changed or posted to; returns and payments against it
+ * are new events.
+ */
+export const lockStep: ImportStep = {
+  name: 'lock',
+  description: 'lock every shop up to the day before the cut-over',
+  async run(ctx) {
+    await lock(ctx, cutoverDate());
   },
 };
 
@@ -159,36 +157,6 @@ async function contactBalances({
   return out;
 }
 
-/** branch → director user → deposits less withdrawals. */
-async function directorBalances({ legacy, ids, report }: ImportContext) {
-  const users = await ids.of('users');
-  const branches = await ids.of('tenants');
-  const out = new Map<string, Map<string, Decimal>>();
-  for (const r of await legacy.rows<{
-    tenant_id: number;
-    user_id: number;
-    total: string;
-  }>(`
-    SELECT tenant_id, user_id, SUM(total) total FROM (
-      SELECT tenant_id, user_id, amount total FROM investments WHERE deleted_at IS NULL
-      UNION ALL SELECT tenant_id, user_id, -amount FROM incomes
-    ) x GROUP BY tenant_id, user_id`)) {
-    const branchId = branches.get(String(r.tenant_id));
-    const userId = users.get(String(r.user_id));
-    if (!branchId || !userId) {
-      report.problem(
-        'Director balance of a shop or user not imported: left out',
-        `${r.total}`,
-      );
-      continue;
-    }
-    const perBranch = out.get(branchId) ?? new Map<string, Decimal>();
-    perBranch.set(userId, (perBranch.get(userId) ?? ZERO).plus(dec(r.total)));
-    out.set(branchId, perBranch);
-  }
-  return out;
-}
-
 async function openBranch(
   { prisma, report }: ImportContext,
   posting: PostingService,
@@ -196,7 +164,6 @@ async function openBranch(
   tenant: number,
   branchId: string,
   contacts: Balances,
-  directors: Map<string, Map<string, Decimal>>,
 ) {
   if (
     await prisma.journalEntry.count({
@@ -260,13 +227,6 @@ async function openBranch(
         ),
       );
     }
-  }
-  for (const [directorId, balance] of directors.get(branchId) ?? []) {
-    if (balance.isZero()) continue;
-    const account = { accountId: await directorAccountId(prisma, directorId) };
-    lines.push(
-      balance.gt(0) ? credit(account, balance) : debit(account, balance.neg()),
-    );
   }
   if (lines.length === 0) return;
   const debits = lines.reduce((s, l) => s.plus(l.debit), ZERO);
