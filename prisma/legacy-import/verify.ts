@@ -72,6 +72,24 @@ async function main(): Promise<void> {
       liveContacts.filter((c) => contactMap.has(String(c.id))).length,
     );
 
+    same(
+      'Attendance days',
+      await one('SELECT COUNT(*) FROM attendances'),
+      await prisma.attendanceDay.count(),
+    );
+    same(
+      'Attendance punches',
+      await one(
+        'SELECT COUNT(*) FROM attendance_details WHERE in_time IS NOT NULL',
+      ),
+      await prisma.attendanceSession.count(),
+    );
+    same(
+      'Leave requests',
+      await one('SELECT COUNT(*) FROM leave_requests'),
+      await prisma.leaveRequest.count(),
+    );
+
     // Catalog.
     same(
       'Products (live)',
