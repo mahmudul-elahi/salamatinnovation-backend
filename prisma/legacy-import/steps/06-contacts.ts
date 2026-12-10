@@ -106,6 +106,7 @@ export const contactsStep: ImportStep = {
   description: 'contacts, addresses, supplier shops, storefront accounts',
   async run(ctx) {
     await contacts(ctx);
+    await unknownContact(ctx);
     await addresses(ctx);
     await supplierBranches(ctx);
     await accounts(ctx);
@@ -113,6 +114,28 @@ export const contactsStep: ImportStep = {
     await oldTables(ctx);
   },
 };
+
+/**
+ * Laravel saved a few sales and purchases with no contact; the app needs
+ * one on a sale. They (and their balances) go to this contact, mapped from
+ * Laravel's missing contact ("null").
+ */
+async function unknownContact({ prisma, ids, report }: ImportContext) {
+  if (await ids.get('contacts', 'null')) return;
+  const row = await prisma.contact.create({
+    data: {
+      name: 'Unknown (old system)',
+      phone: 'LEGACY-UNKNOWN',
+      isCustomer: true,
+      isSupplier: true,
+      origin: ContactOrigin.MIGRATION,
+      type: ContactType.OFFLINE_CUSTOMER,
+      note: 'Documents the old system saved without a contact.',
+    },
+  });
+  await ids.set('contacts', 'null', row.id);
+  report.count('contacts (unknown, for documents without one)');
+}
 
 async function contacts({ prisma, legacy, ids, report }: ImportContext) {
   const referenced = new Set<number>();
