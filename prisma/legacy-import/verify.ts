@@ -90,6 +90,17 @@ async function main(): Promise<void> {
       await prisma.leaveRequest.count(),
     );
 
+    same(
+      'Chat conversations',
+      await one('SELECT COUNT(*) FROM chat_conversations'),
+      await prisma.chatConversation.count(),
+    );
+    same(
+      'Chat messages',
+      await one('SELECT COUNT(*) FROM chat_messages'),
+      await prisma.chatMessage.count(),
+    );
+
     // Catalog.
     same(
       'Products (live)',

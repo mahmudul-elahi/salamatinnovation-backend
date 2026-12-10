@@ -23,6 +23,7 @@ import { lockStep, openingStep } from './steps/10-opening.js';
 import { historyStep } from './steps/11-history.js';
 import { moneyStep } from './steps/12-money.js';
 import { hrStep } from './steps/13-hr.js';
+import { chatStep } from './steps/14-chat.js';
 
 /** In order: each step needs the ones before it. */
 export const STEPS: ImportStep[] = [
@@ -38,6 +39,7 @@ export const STEPS: ImportStep[] = [
   historyStep,
   moneyStep,
   hrStep,
+  chatStep,
   lockStep,
 ];
 
