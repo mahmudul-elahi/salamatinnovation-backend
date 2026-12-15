@@ -75,6 +75,7 @@ import {
   PurchasesService,
   statusFor,
 } from '../../purchases/services/purchases.service.js';
+import { trackingUrl } from '../../couriers/shipments.service.js';
 import { CouponsService } from '../../promotions/services/coupons.service.js';
 import { LoyaltyService } from '../../promotions/services/loyalty.service.js';
 import { BackordersService, SALE_SOURCE } from '../backorders.service.js';
@@ -88,6 +89,7 @@ import type {
   SaleQuoteDto,
   SaleTransactionListDto,
   SaleTransactionQueryDto,
+  UpdateSaleDeliveryDto,
   UpdateSaleDto,
 } from '../dto/sale.dto.js';
 import { saleLines } from '../sale-math.js';
@@ -225,6 +227,20 @@ export class SalesService implements OnModuleInit {
           ...headInclude,
           exchanges: { where: { deletedAt: null }, select: { id: true } },
           items: { select: { kind: true, quantity: true } },
+          shipments: {
+            orderBy: { bookedAt: 'desc' },
+            take: 1,
+            select: {
+              id: true,
+              provider: true,
+              consignmentId: true,
+              trackingCode: true,
+              trackingLink: true,
+              state: true,
+              status: true,
+              bookedAt: true,
+            },
+          },
         },
         orderBy: [{ date: order }, { numberValue: order }],
         skip: query.skip,
@@ -255,6 +271,7 @@ export class SalesService implements OnModuleInit {
             a.payment.status === PaymentStatus.POSTED,
         );
         const methods = paid.flatMap((a) => a.payment.paymentMethod ?? []);
+        const parcel = row.shipments[0];
         return {
           ...toDto(row),
           paymentMethods: [...new Map(methods.map((m) => [m.id, m])).values()],
@@ -264,6 +281,18 @@ export class SalesService implements OnModuleInit {
               paymentMethod: a.payment.paymentMethod,
             })),
           ),
+          shipment: parcel
+            ? {
+                id: parcel.id,
+                provider: parcel.provider,
+                consignmentId: parcel.consignmentId,
+                trackingCode: parcel.trackingCode,
+                trackingUrl: trackingUrl(parcel),
+                state: parcel.state,
+                status: parcel.status,
+                bookedAt: parcel.bookedAt,
+              }
+            : null,
         };
       }),
       totals._count,
@@ -851,6 +880,28 @@ export class SalesService implements OnModuleInit {
       });
       await this.record(tx, AuditAction.UPDATED, current, saved);
     });
+    return this.findById(user, scope, id);
+  }
+
+  /** Recipient and address only; the lines, totals and books stay. */
+  async changeDelivery(
+    user: AuthenticatedUser,
+    scope: BranchScope,
+    id: string,
+    dto: UpdateSaleDeliveryDto,
+  ): Promise<SaleDetailDto> {
+    const current = await this.load(scope, id);
+    const data: Prisma.SaleUpdateInput = {
+      recipientName: dto.recipientName,
+      recipientPhone: dto.recipientPhone,
+      address: dto.address,
+    };
+    if (Object.values(data).some((value) => value !== undefined)) {
+      await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.sale.update({ where: { id }, data, include });
+        await this.record(tx, AuditAction.UPDATED, current, saved);
+      });
+    }
     return this.findById(user, scope, id);
   }
 

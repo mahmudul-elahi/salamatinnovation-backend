@@ -9,6 +9,11 @@ import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { PricingService } from '../catalog/pricing/pricing.service.js';
 import { VariantUsageRegistry } from '../catalog/variant-usage.registry.js';
+import {
+  PosSerialLookupItemDto,
+  PosVariantLookupItemDto,
+  SaleReturnLookupItemDto,
+} from './dto/sale-lookups.dto.js';
 import type { LookupItem, LookupRequest } from '../lookups/lookup-kind.js';
 import { LookupRegistry } from '../lookups/lookup.registry.js';
 import { SaleDrafts } from './services/sale-drafts.service.js';
@@ -39,6 +44,7 @@ export class SalesLookups implements OnModuleInit {
     this.registry.register(
       {
         kind: 'pos-variants',
+        item: PosVariantLookupItemDto,
         description:
           "Variants to sell, with the selected branch's stock and the price",
         permission: 'sales:write',
@@ -47,6 +53,7 @@ export class SalesLookups implements OnModuleInit {
       },
       {
         kind: 'pos-serials',
+        item: PosSerialLookupItemDto,
         description:
           'Units in stock at the selected branch, with the price (scan or type a serial)',
         permission: 'sales:write',
@@ -55,6 +62,7 @@ export class SalesLookups implements OnModuleInit {
       },
       {
         kind: 'sale-return-items',
+        item: SaleReturnLookupItemDto,
         description:
           'Sale lines of the selected branch that can come back (scan a serial, or type a sale number)',
         permission: 'sale_returns:write',

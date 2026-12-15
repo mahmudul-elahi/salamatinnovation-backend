@@ -446,7 +446,10 @@ function startOfDay(day: Date, timeZone: string): Date {
 export const shipmentLabel = (row: Shipment) =>
   `${COURIER_NAMES[row.provider]} ${row.consignmentId}`;
 
-function trackingUrl(row: Shipment): string | null {
+/** The courier's tracking page for a parcel. */
+export function trackingUrl(
+  row: Pick<Shipment, 'provider' | 'consignmentId' | 'trackingLink'>,
+): string | null {
   const id = encodeURIComponent(row.consignmentId);
   if (row.provider === CourierProvider.PATHAO) {
     return `https://merchant.pathao.com/tracking?consignment_id=${id}`;

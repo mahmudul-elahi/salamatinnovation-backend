@@ -46,6 +46,49 @@ describe('publishRuntimeCatalogs', () => {
     );
   });
 
+  it('maps the kinds that declare an item schema in LookupItemsByKind', () => {
+    const base = doc();
+    base.components!.schemas!.PosSerialLookupItemDto = { type: 'object' };
+    const out = publishRuntimeCatalogs(
+      base,
+      {
+        lookupKinds: [
+          { kind: 'areas' },
+          { kind: 'pos-serials', item: 'PosSerialLookupItemDto' },
+          { kind: 'ghost', item: 'NotInTheDocument' },
+        ],
+        documentKinds: [],
+      },
+      'api',
+    );
+    expect(out.components!.schemas!.LookupItemsByKind).toMatchObject({
+      type: 'object',
+      properties: {
+        'pos-serials': {
+          $ref: '#/components/schemas/PosSerialLookupItemDto',
+        },
+      },
+    });
+    expect(
+      Object.keys(
+        (
+          out.components!.schemas!.LookupItemsByKind as {
+            properties: object;
+          }
+        ).properties,
+      ),
+    ).toEqual(['pos-serials']);
+  });
+
+  it('adds no LookupItemsByKind when no kind declares an item', () => {
+    const out = publishRuntimeCatalogs(
+      doc(),
+      { lookupKinds: [{ kind: 'areas' }], documentKinds: [] },
+      'api',
+    );
+    expect(out.components!.schemas!.LookupItemsByKind).toBeUndefined();
+  });
+
   it('publishes each document kind and its params schema', () => {
     const out = publishRuntimeCatalogs(
       doc(),

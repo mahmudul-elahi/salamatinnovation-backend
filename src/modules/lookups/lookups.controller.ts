@@ -53,6 +53,7 @@ export class LookupsController {
         description: kind.description,
         permission: kind.permission ?? null,
         filters: kind.filters ?? {},
+        itemSchema: kind.item?.name ?? null,
       })),
     };
   }

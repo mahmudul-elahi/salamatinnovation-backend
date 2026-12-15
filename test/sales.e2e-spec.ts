@@ -424,6 +424,48 @@ describe('Sales (e2e)', () => {
       );
       expect(listed.items).toHaveLength(1);
       expect(listed.items[0].paymentMethods).toHaveLength(2);
+      expect(listed.items[0].shipment).toBeNull();
+
+      // DATA-SAL-1: the latest parcel shows on the row.
+      const parcel = await prisma.shipment.create({
+        data: {
+          provider: 'STEADFAST',
+          consignmentId: `${TAG}-C1`,
+          trackingCode: `${TAG}-T1`,
+          saleId: sale.id,
+          branchId: ids.a,
+          recipientName: 'E2E',
+          recipientPhone: '+8801700000000',
+          address: 'Dhaka',
+          amount: 0,
+          status: 'in_review',
+        },
+      });
+      const shipped = data(
+        await get('sales', { branchId: ids.a, search: S(1) }),
+      );
+      expect(shipped.items[0].shipment).toMatchObject({
+        id: parcel.id,
+        provider: 'STEADFAST',
+        trackingCode: `${TAG}-T1`,
+        state: 'BOOKED',
+        status: 'in_review',
+      });
+      await prisma.shipment.delete({ where: { id: parcel.id } });
+
+      // DATA-PAY-1: payment rows name the documents they settled, and
+      // search finds them by the document number.
+      const payments = data(await get('payments', { search: sale.number }));
+      expect(payments.items).toHaveLength(3);
+      for (const payment of payments.items) {
+        expect(payment.allocations).toEqual([
+          expect.objectContaining({
+            documentType: 'SALE',
+            documentId: sale.id,
+            documentNumber: sale.number,
+          }),
+        ]);
+      }
       expect(listed.totals).toMatchObject({
         invoices: 1,
         quantity: 4,
@@ -575,6 +617,32 @@ describe('Sales (e2e)', () => {
       expect(JSON.stringify(variants)).toContain('"stock":50');
       const serials = await find('pos-serials', S(1));
       expect(JSON.stringify(serials)).toContain(S(1));
+      // DATA-SAL-3/4: the item fields are a named schema per kind.
+      expect(serials.items[0]).toMatchObject({
+        serial: S(1),
+        variantId: ids.phone,
+        sku: expect.any(String),
+        productName: expect.any(String),
+        tracking: 'SERIAL',
+        mrp: expect.any(String),
+      });
+      const kinds = data(await get('lookups')).items as {
+        kind: string;
+        itemSchema: string | null;
+        permission: string | null;
+      }[];
+      const kind = (name: string) => kinds.find((k) => k.kind === name);
+      expect(kind('pos-serials')).toMatchObject({
+        itemSchema: 'PosSerialLookupItemDto',
+        permission: 'sales:write',
+      });
+      expect(kind('sale-return-items')?.itemSchema).toBe(
+        'SaleReturnLookupItemDto',
+      );
+      expect(kind('sellers')).toMatchObject({
+        itemSchema: 'EmployeeLookupItemDto',
+        permission: null,
+      });
     });
   });
 
@@ -619,6 +687,25 @@ describe('Sales (e2e)', () => {
         .send({ sellerId: ids.director });
       expect(seller.status).toBe(200);
       expect(data(seller).seller.id).toBe(ids.director);
+
+      // DATA-SAL-2: the delivery details alone.
+      const deliver = (body: object) =>
+        http().patch(`/api/sales/${sale.id}`).set(as('admin')).send(body);
+      const named = await deliver({
+        recipientName: 'Karim',
+        recipientPhone: '01711111111',
+        address: 'House 1, Gulshan',
+      });
+      expect(named.status, JSON.stringify(named.body)).toBe(200);
+      const moved = await deliver({ address: 'House 2, Banani' });
+      expect(data(moved)).toMatchObject({
+        recipientName: 'Karim',
+        address: 'House 2, Banani',
+        grandTotal: data(named).grandTotal,
+      });
+      expect(data(moved).items).toHaveLength(data(named).items.length);
+      expect(data(await deliver({ address: null })).address).toBeNull();
+      expect((await deliver({ items: [] })).status).toBe(400);
       await undo(sale);
       expect(await books()).toEqual(before);
     });

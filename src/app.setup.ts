@@ -89,6 +89,8 @@ export function configureApp(app: NestExpressApplication): void {
  * after the app is initialised, so the lookup and document kinds are known.
  */
 export function createOpenApiDocument(app: NestExpressApplication) {
+  const lookups = app.get(LookupRegistry, { strict: false });
+  const documents = app.get(DocumentKindRegistry, { strict: false });
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
@@ -99,13 +101,18 @@ export function createOpenApiDocument(app: NestExpressApplication) {
       .setVersion('1.0')
       .addBearerAuth()
       .build(),
+    {
+      extraModels: [
+        ...new Set(lookups.all().flatMap((k) => (k.item ? [k.item] : []))),
+      ],
+    },
   );
-  const lookups = app.get(LookupRegistry, { strict: false });
-  const documents = app.get(DocumentKindRegistry, { strict: false });
   publishRuntimeCatalogs(
     document,
     {
-      lookupKinds: lookups.all().map((k) => ({ kind: k.kind })),
+      lookupKinds: lookups
+        .all()
+        .map((k) => ({ kind: k.kind, item: k.item?.name })),
       documentKinds: documents.all().map((k) => ({
         kind: k.kind,
         params: z.toJSONSchema(k.params, {

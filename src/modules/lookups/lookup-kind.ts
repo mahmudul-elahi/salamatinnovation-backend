@@ -36,5 +36,10 @@ export interface LookupKind {
   permission?: Permission;
   /** Query parameters it reads besides search, limit and ids. */
   filters?: Record<string, string>;
+  /**
+   * The DTO of each item, when the kind returns more than id and label.
+   * Published in the spec under its class name, in LookupItemsByKind.
+   */
+  item?: new () => object;
   find(request: LookupRequest): Promise<LookupItem[]>;
 }

@@ -1,9 +1,16 @@
-import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PickType,
+} from '@nestjs/swagger';
+import {
+  CourierProvider,
   DiscountType,
   DocPaymentStatus,
   PaymentStatus,
   SaleItemKind,
+  ShipmentState,
 } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -251,6 +258,13 @@ export class UpdateSaleDto extends OmitType(CreateSaleDto, [
 
 export class PaySaleDto extends PayPurchaseDto {}
 
+/** The delivery details alone: a field left out is kept, null clears it. */
+export class UpdateSaleDeliveryDto extends PickType(CreateSaleDto, [
+  'recipientName',
+  'recipientPhone',
+  'address',
+] as const) {}
+
 export class ChangeSellerDto {
   @ApiProperty({ type: String, nullable: true })
   @IsOptional()
@@ -392,6 +406,24 @@ export class SaleDto extends SaleAmountsDto {
   @ApiProperty() updatedAt!: Date;
 }
 
+export class SaleShipmentDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: CourierProvider, enumName: 'CourierProvider' })
+  provider!: CourierProvider;
+  @ApiProperty() consignmentId!: string;
+  @ApiProperty({ type: String, nullable: true }) trackingCode!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The courier's tracking page",
+  })
+  trackingUrl!: string | null;
+  @ApiProperty({ enum: ShipmentState, enumName: 'ShipmentState' })
+  state!: ShipmentState;
+  @ApiProperty({ description: "The courier's words" }) status!: string;
+  @ApiProperty() bookedAt!: Date;
+}
+
 export class SaleRowDto extends SaleDto {
   @ApiProperty({
     type: [PaymentMethodRefDto],
@@ -405,6 +437,13 @@ export class SaleRowDto extends SaleDto {
       'Of paymentMethods, the one that took the largest share; null while nothing is paid',
   })
   primaryPaymentMethod!: PaymentMethodRefDto | null;
+  @ApiProperty({
+    type: SaleShipmentDto,
+    nullable: true,
+    description:
+      'The latest parcel booked for it (POST /sales/{id}/shipments), cancelled or returned ones included; null when none was booked',
+  })
+  shipment!: SaleShipmentDto | null;
 }
 
 export class SaleLineDto extends OmitType(SaleQuoteLineDto, [

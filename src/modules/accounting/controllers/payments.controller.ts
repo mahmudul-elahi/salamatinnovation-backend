@@ -63,7 +63,7 @@ export class PaymentsController {
   @ApiOperation({
     summary: 'List payments and advances',
     description:
-      'Laravel payments and payment-history: the selected branch (else every branch you work in), newest first. Search matches the number, the note and the contact.',
+      'Laravel payments and payment-history: the selected branch (else every branch you work in), newest first. Search matches the number, the note, the contact and the number of a document it settled. Each row lists its allocations.',
   })
   @ApiOkResponse({ type: PaymentListDto })
   @ApiForbiddenResponse({ description: 'A branch you do not work in.' })

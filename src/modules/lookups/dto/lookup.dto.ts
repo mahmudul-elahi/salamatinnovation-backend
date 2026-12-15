@@ -71,7 +71,8 @@ export class LookupItemDto {
 export class LookupListDto {
   @ApiProperty({
     type: [LookupItemDto],
-    description: 'Items carry more fields per kind (see GET /lookups)',
+    description:
+      "Items carry more fields per kind: LookupItemsByKind names each kind's item schema",
   })
   items!: LookupItemDto[];
 }
@@ -91,6 +92,22 @@ export class LookupKindDto {
     description: 'Extra query parameters it reads',
   })
   filters!: Record<string, string>;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'PosSerialLookupItemDto',
+    description:
+      'The schema in the spec of each item (also in LookupItemsByKind); null: id and label only',
+  })
+  itemSchema!: string | null;
+}
+
+/** `GET /lookups/employees` and `/lookups/sellers`. The id is the user's. */
+export class EmployeeLookupItemDto extends LookupItemDto {
+  @ApiProperty({ example: 'EMP-0012' }) employeeCode!: string;
+  @ApiProperty({ example: 'Sales Executive' }) designation!: string;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty({ type: String, nullable: true }) photoThumbUrl!: string | null;
 }
 
 export class LookupKindListDto {

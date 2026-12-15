@@ -15,7 +15,6 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   LargeLimit,
   MAX_LARGE_LIMIT,
-  MAX_LIMIT,
   PaginationDto,
 } from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';

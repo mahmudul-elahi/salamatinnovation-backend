@@ -69,11 +69,11 @@ const listInclude = {
   paymentMethod: { select: paymentMethodRefSelect },
   createdBy: { select: userRefSelect },
   voidedBy: { select: userRefSelect },
+  allocations: { orderBy: { sortOrder: 'asc' } },
 } satisfies Prisma.PaymentInclude;
 
 const detailInclude = {
   ...listInclude,
-  allocations: { orderBy: { sortOrder: 'asc' } },
   journalEntry: { select: { id: true, number: true } },
   voidEntry: { select: { id: true, number: true } },
 } satisfies Prisma.PaymentInclude;
@@ -177,6 +177,7 @@ export class PaymentsService {
           { contact: { name: contains(search) } },
           { contact: { businessName: contains(search) } },
           { contact: { phone: { contains: search } } },
+          { allocations: { some: { documentNumber: contains(search) } } },
         ],
       }),
     };
@@ -656,6 +657,12 @@ function toDto(row: ListRow | PaymentRow): Plain<PaymentDto> {
     advanceUsed: moneyText(row.advanceUsed)!,
     settled: moneyText(settledOf(row))!,
     advanceCreated: moneyText(row.advanceCreated)!,
+    allocations: row.allocations.map((a) => ({
+      documentType: a.documentType,
+      documentId: a.documentId,
+      documentNumber: a.documentNumber,
+      amount: moneyText(a.amount)!,
+    })),
     note: row.note,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
@@ -668,12 +675,6 @@ function toDto(row: ListRow | PaymentRow): Plain<PaymentDto> {
 function toDetail(row: PaymentRow): PaymentDetailDto {
   return {
     ...toDto(row),
-    allocations: row.allocations.map((a) => ({
-      documentType: a.documentType,
-      documentId: a.documentId,
-      documentNumber: a.documentNumber,
-      amount: moneyText(a.amount)!,
-    })),
     journalEntry: row.journalEntry,
     voidEntry: row.voidEntry,
   };

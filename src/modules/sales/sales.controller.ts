@@ -43,6 +43,7 @@ import {
   SaleQuoteDto,
   SaleTransactionListDto,
   SaleTransactionQueryDto,
+  UpdateSaleDeliveryDto,
   UpdateSaleDto,
 } from './dto/sale.dto.js';
 import { SalesService } from './services/sales.service.js';
@@ -185,6 +186,25 @@ export class SalesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     return this.sales.remove(user, scope, id);
+  }
+
+  @Patch(':id')
+  @RequirePermissions('sales:write')
+  @ApiOperation({
+    summary: 'Change the delivery details only',
+    description:
+      'recipientName, recipientPhone and address. A field left out is kept; null clears it. Lines, totals, payments and the books stay as they are.',
+  })
+  @ApiOkResponse({ type: SaleDetailDto })
+  @ApiBadRequestResponse(BAD_INPUT)
+  @ApiNotFoundResponse(NOT_FOUND)
+  changeDelivery(
+    @CurrentUser() user: RequestUser,
+    @CurrentBranch() scope: BranchScope,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSaleDeliveryDto,
+  ) {
+    return this.sales.changeDelivery(user, scope, id, dto);
   }
 
   @Patch(':id/seller')

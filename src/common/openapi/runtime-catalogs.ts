@@ -5,6 +5,8 @@ export interface CatalogEntry {
   kind: string;
   /** JSON Schema of what the kind takes; published as a named schema. */
   params?: Record<string, unknown>;
+  /** Name of a schema already in the document: what each item looks like. */
+  item?: string;
 }
 
 export interface RuntimeCatalogs {
@@ -15,7 +17,8 @@ export interface RuntimeCatalogs {
 /**
  * Publishes the kinds that modules register on start-up, which the
  * decorators cannot know:
- * - `LookupKindName`: the `kind` of `GET /lookups/{kind}`.
+ * - `LookupKindName`: the `kind` of `GET /lookups/{kind}`, and
+ *   `LookupItemsByKind`: the item schema of the kinds that declare one.
  * - `DocumentKindName`: the `kind` of `POST /documents`, and one
  *   `…DocumentParams` schema per kind, gathered in `DocumentParamsByKind`.
  *
@@ -42,6 +45,20 @@ export function publishRuntimeCatalogs(
       if ('name' in param && param.name === 'kind') {
         param.schema = { $ref: '#/components/schemas/LookupKindName' };
       }
+    }
+    const items: Record<string, { $ref: string }> = {};
+    for (const { kind, item } of catalogs.lookupKinds) {
+      if (item && schemas[item]) {
+        items[kind] = { $ref: `#/components/schemas/${item}` };
+      }
+    }
+    if (Object.keys(items).length > 0) {
+      schemas.LookupItemsByKind = {
+        type: 'object',
+        description:
+          'What each item of GET /lookups/{kind} looks like, for the kinds that return more than id and label. Every other kind returns LookupItemDto.',
+        properties: items,
+      };
     }
   }
 

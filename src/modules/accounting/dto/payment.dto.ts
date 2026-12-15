@@ -241,6 +241,13 @@ export class PaymentDto {
   @ApiProperty({ example: '0.00', description: 'Kept as an advance' })
   advanceCreated!: string;
 
+  @ApiProperty({
+    type: [AllocationDto],
+    description:
+      'The documents this payment settled, in order. Empty when it all went to an advance ("On account").',
+  })
+  allocations!: AllocationDto[];
+
   @ApiProperty({ type: String, nullable: true })
   note!: string | null;
 
@@ -261,9 +268,6 @@ export class PaymentDto {
 }
 
 export class PaymentDetailDto extends PaymentDto {
-  @ApiProperty({ type: [AllocationDto] })
-  allocations!: AllocationDto[];
-
   @ApiProperty({ type: EntryRefDto })
   journalEntry!: EntryRefDto;
 

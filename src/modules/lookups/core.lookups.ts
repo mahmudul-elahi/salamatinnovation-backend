@@ -13,6 +13,7 @@ import {
 } from '../employees/employee-row.js';
 import { PHOTO_THUMB_SIZE } from '../employees/photo.constants.js';
 import { FilesService, fileLinkSelect } from '../files/files.service.js';
+import { EmployeeLookupItemDto } from './dto/lookup.dto.js';
 import type { LookupItem, LookupKind, LookupRequest } from './lookup-kind.js';
 import { LookupRegistry } from './lookup.registry.js';
 
@@ -60,6 +61,7 @@ export class CoreLookups implements OnModuleInit {
       ),
       {
         kind: 'employees',
+        item: EmployeeLookupItemDto,
         description:
           'Active employees of one branch, e.g. the seller of a sale: the branch in branchId, else the selected one (X-Branch-Id), else all your branches',
         filters: { branchId: 'Branch ID' },
@@ -71,6 +73,7 @@ export class CoreLookups implements OnModuleInit {
       },
       {
         kind: 'sellers',
+        item: EmployeeLookupItemDto,
         description:
           'Employees of your branches, deactivated ones too unless activeOnly=true: report filters for past sales',
         filters: { activeOnly: 'true: active employees only' },
