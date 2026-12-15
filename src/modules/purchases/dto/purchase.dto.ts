@@ -343,6 +343,12 @@ export class PurchaseQueryDto extends PeriodQueryDto {
   brandId?: string;
 }
 
+/** No supplier, and always paid in full: those filters would not apply. */
+export class UnrecordedPurchaseQueryDto extends OmitType(PurchaseQueryDto, [
+  'supplierId',
+  'paymentStatus',
+] as const) {}
+
 export class PurchaseTransactionQueryDto extends PeriodQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -508,8 +514,18 @@ export class PurchaseListDto implements PaginatedResult<PurchaseDto> {
   totals!: PurchaseTotalsDto;
 }
 
-export class PurchaseReturnListDto implements PaginatedResult<PurchaseReturnDto> {
-  @ApiProperty({ type: [PurchaseReturnDto] }) items!: PurchaseReturnDto[];
+export class PurchaseReturnRowDto extends PurchaseReturnDto {
+  @ApiProperty({
+    type: PaymentMethodRefDto,
+    nullable: true,
+    description:
+      'The method of its refunds (the largest share when several); null while nothing is refunded',
+  })
+  paymentMethod!: PaymentMethodRefDto | null;
+}
+
+export class PurchaseReturnListDto implements PaginatedResult<PurchaseReturnRowDto> {
+  @ApiProperty({ type: [PurchaseReturnRowDto] }) items!: PurchaseReturnRowDto[];
   @ApiProperty({ type: PaginationMetaDto }) meta!: PaginationMetaDto;
   @ApiProperty({ type: PurchaseTotalsDto, description: 'Over every page' })
   totals!: PurchaseTotalsDto;

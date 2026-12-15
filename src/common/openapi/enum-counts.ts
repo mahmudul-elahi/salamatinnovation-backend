@@ -14,6 +14,9 @@ export function enumCountsProperty(
     type: 'object',
     properties: Object.fromEntries(keys.map((k) => [k, { type: 'integer' }])),
     required: keys,
+    // The nested `required` list would otherwise make the property itself
+    // optional in its parent.
+    selfRequired: true,
     description,
   } as ApiPropertyOptions;
 }

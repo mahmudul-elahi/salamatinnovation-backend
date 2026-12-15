@@ -55,6 +55,22 @@ export class InventoryLookups implements OnModuleInit {
         },
       },
       {
+        kind: 'sold-serials',
+        description:
+          'Sold serial units, for warranty requests and claims (needs only warranties:read): the branch in branchId, else the selected one, else all your branches',
+        permission: 'warranties:read',
+        filters: {
+          branchId: 'Branch ID',
+          variantId: 'Units of this variant',
+          productId: 'Units of this product',
+        },
+        find: (request) =>
+          this.units(request, {
+            branch: optionalBranch(request),
+            status: SerialStatus.SOLD,
+          }),
+      },
+      {
         kind: 'transfer-serials',
         description:
           'Units in stock at the sending branch (fromBranchId, else the selected one), to put on a transfer',

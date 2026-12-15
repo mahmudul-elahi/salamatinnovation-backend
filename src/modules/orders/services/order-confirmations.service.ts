@@ -539,6 +539,9 @@ export class OrderConfirmations {
       shippingCharge: order.shippingCharge,
       grandTotal: order.grandTotal,
       advanceMedia: row.advanceMedia,
+      advancePaymentMethod:
+        row.order.payments.find((p) => p.tranId === advanceId(row.order))
+          ?.paymentMethod ?? null,
       advanceAmount: moneyText(row.advanceAmount)!,
       dueAmount: order.dueAmount,
       cod: moneyText(row.cod)!,

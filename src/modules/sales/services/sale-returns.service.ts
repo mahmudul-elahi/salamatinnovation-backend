@@ -27,6 +27,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import {
   branchRefSelect,
   contactRefSelect,
+  mainMethod,
   paymentMethodRefSelect,
   userRefSelect,
 } from '../../accounting/dto/common.dto.js';
@@ -150,6 +151,16 @@ const isFaulty = (line: { condition: ReturnCondition }) =>
  * Locks: the customer, the return, number series, due sales, then stock;
  * the journal comes last.
  */
+const refundsInclude = {
+  settlements: {
+    where: { status: PaymentStatus.POSTED, paymentMethodId: { not: null } },
+    select: {
+      amount: true,
+      paymentMethod: { select: paymentMethodRefSelect },
+    },
+  },
+} as const;
+
 @Injectable()
 export class SaleReturnsService {
   constructor(
@@ -209,7 +220,11 @@ export class SaleReturnsService {
     const [rows, totals, units] = await Promise.all([
       this.prisma.saleReturn.findMany({
         where,
-        include: { ...headInclude, items: { select: { quantity: true } } },
+        include: {
+          ...headInclude,
+          items: { select: { quantity: true } },
+          ...refundsInclude,
+        },
         orderBy: [{ date: order }, { numberValue: order }],
         skip: query.skip,
         take: query.limit,
@@ -228,7 +243,10 @@ export class SaleReturnsService {
     const settled = decimal(totals._sum.settledAmount ?? 0);
     return {
       ...createPaginatedResult(
-        rows.map(toDto),
+        rows.map((row) => ({
+          ...toDto(row),
+          paymentMethod: mainMethod(row.settlements),
+        })),
         totals._count,
         query.page,
         query.limit,

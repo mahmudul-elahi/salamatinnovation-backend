@@ -17,6 +17,11 @@ import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttl
 import { ACTIVE_IDS_CACHE_KEY } from '../src/modules/branches/branches.service.js';
 import { FilesService } from '../src/modules/files/files.service.js';
 
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 // Requires the services from docker-compose.yml and a seeded database
 // (`npm run db:seed`). Works in two branches of its own.
 
@@ -652,6 +657,55 @@ describe('Finance: expenses, income, directors, cash transfers (e2e)', () => {
       expect(data(renamed).title).toBe('Chairman');
       expect((await del(`directors/${id}`)).status).toBe(204);
       expect((await get(`directors/${id}`)).status).toBe(404);
+    });
+
+    it('take a deposit without a method into the branch cash', async () => {
+      const created = await deposit({
+        paymentMethodId: undefined,
+        amount: '10',
+      });
+      // A shared (all-branch) cash method in the database makes two.
+      if (created.status === 400) {
+        expect(created.body.message).toMatch(
+          /more than one cash payment method/,
+        );
+        return;
+      }
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(data(created).paymentMethod.id).toBe(ids.cashA);
+      expect((await del(`deposits/${data(created).id}`)).status).toBe(204);
+    });
+
+    it('are created without a role only when a "Director" role exists', async () => {
+      const role = await prisma.role.findFirst({
+        where: { name: { equals: 'Director', mode: 'insensitive' } },
+      });
+      const res = await post('directors', {
+        name: `${tag} Roleless`,
+        title: 'Investor',
+        email: `${tag}-roleless@example.com`,
+        branchIds: [ids.b],
+      });
+      expect(res.status).toBe(role ? 201 : 400);
+      if (role)
+        expect((await del(`directors/${data(res).id}`)).status).toBe(204);
+    });
+
+    it('get and lose a photo', async () => {
+      const set = await http()
+        .put(`/api/directors/${ids.director}/photo`)
+        .set(as('admin'))
+        .attach('file', PNG, { filename: 'me.png', contentType: 'image/png' });
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(data(set).photoUrl).toEqual(expect.any(String));
+      const removed = await http()
+        .delete(`/api/directors/${ids.director}/photo`)
+        .set(as('admin'));
+      expect(removed.status).toBe(200);
+      expect(data(removed)).toMatchObject({
+        photoUrl: null,
+        photoThumbUrl: null,
+      });
     });
   });
 

@@ -57,6 +57,7 @@ import {
   UpdateReviewDto,
 } from './dto/reviews.dto.js';
 import { ReviewsService } from './reviews.service.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 /** The rest of the content routes: see contentController(). */
 @ApiBearerAuth()
@@ -100,6 +101,7 @@ export class ContentExtrasController {
   }
 
   @Post('outlets/:id/gallery')
+  @IdempotentRoute()
   @RequirePermissions('outlets:write')
   @ApiTags('Website: content')
   @ApiOperation({ summary: 'Add an image to an outlet, at most 20' })
@@ -164,6 +166,7 @@ export class ReviewsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('reviews:write')
   @ApiOperation({
     summary: 'Type in a review a customer gave in the shop',
@@ -185,6 +188,39 @@ export class ReviewsController {
   })
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateReviewDto) {
     return this.reviews.update(id, dto);
+  }
+
+  @Post(':id/images')
+  @IdempotentRoute()
+  @RequirePermissions('reviews:write')
+  @PublicImageUpload('A photo for a review typed in by staff')
+  @ApiOperation({
+    summary: 'Add a photo to a staff-entered review, at most 4',
+    description: "A customer's own review keeps the photos they sent (409).",
+  })
+  @ApiCreatedResponse({ type: ReviewDto })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({
+    description: "Already 4 photos, or a customer's own review.",
+  })
+  addImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(publicImagePipe) file: FileToUpload,
+  ) {
+    return this.reviews.addStaffImage(id, file.buffer);
+  }
+
+  @Delete(':id/images/:imageId')
+  @RequirePermissions('reviews:write')
+  @ApiOperation({ summary: 'Remove a photo from a staff-entered review' })
+  @ApiOkResponse({ type: ReviewDto })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({ description: "A customer's own review." })
+  removeImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('imageId', ParseUUIDPipe) imageId: string,
+  ) {
+    return this.reviews.removeStaffImage(id, imageId);
   }
 
   @Delete(':id')

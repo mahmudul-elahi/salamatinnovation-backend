@@ -55,6 +55,7 @@ import { ProductVerificationsService } from './services/product-verifications.se
 import { WarrantyClaimsService } from './services/warranty-claims.service.js';
 import { WarrantyPoliciesService } from './services/warranty-policies.service.js';
 import { WarrantyRequestsService } from './services/warranty-requests.service.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 const NOT_FOUND = { description: 'Not found.' };
 
@@ -82,6 +83,7 @@ export class WarrantyPoliciesController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('warranties:write')
   @ApiOperation({ summary: 'Add a warranty policy' })
   @ApiCreatedResponse({ type: WarrantyPolicyDto })
@@ -142,6 +144,7 @@ export class WarrantyRequestsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('warranties:write')
   @ApiOperation({ summary: 'Enter a warranty request for a customer' })
   @ApiCreatedResponse({ type: WarrantyRequestDto })
@@ -175,6 +178,7 @@ export class WarrantyRequestsController {
   }
 
   @Post(':id/attachments')
+  @IdempotentRoute()
   @RequirePermissions('warranties:write')
   @BillUpload()
   @ApiOperation({ summary: 'Attach a photo or PDF (at most 5)' })
@@ -233,6 +237,7 @@ export class WarrantyClaimsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('warranties:write')
   @ApiOperation({
     summary: 'Make a warranty claim',
@@ -289,6 +294,7 @@ export class ProductVerificationsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('product_verifications:write')
   @ApiOperation({ summary: 'Enter a request for a customer' })
   @ApiCreatedResponse({ type: ProductVerificationDto })

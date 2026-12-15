@@ -4,7 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditAction, type Contact, Prisma } from '@prisma/client';
+import {
+  AuditAction,
+  type Contact,
+  PartnerStatus,
+  PartnerType,
+  Prisma,
+} from '@prisma/client';
 import { toOrderBy } from '../../common/pagination/order-by.js';
 import {
   createPaginatedResult,
@@ -16,6 +22,7 @@ import { normalizePhone } from '../../common/validation/phone.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditEntity } from '../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../audit/audit.service.js';
+import type { CustomerType } from '../catalog/pricing/selling-price.js';
 import { GeoService } from '../geo/geo.service.js';
 import {
   CONTACT_SORT_FIELDS,
@@ -71,8 +78,11 @@ export class ContactsService {
       }),
       this.prisma.contact.count({ where }),
     ]);
+    const priceTypes = await this.priceTypes(rows.map((row) => row.phone));
     return createPaginatedResult(
-      await Promise.all(rows.map((row) => this.toDto(row))),
+      await Promise.all(
+        rows.map((row) => this.toDto(row, priceTypes.get(row.phone))),
+      ),
       total,
       query.page,
       query.limit,
@@ -120,7 +130,8 @@ export class ContactsService {
     dto: CreateContactDto,
   ): Promise<ContactRow> {
     const start = ORIGIN_START[dto.origin];
-    const { origin, creditLimit, dateOfBirth, ...fields } = dto;
+    const { origin, creditLimit, dateOfBirth, ...fields } =
+      await this.placeIds(dto);
     // First: "already on file" is more useful than "fill in the business name".
     await this.assertFree(dto.phone, dto.email ?? null);
     const data = await this.prepare({
@@ -154,7 +165,10 @@ export class ContactsService {
 
   async update(id: string, dto: UpdateContactDto): Promise<ContactRow> {
     const before = await this.live(id);
-    const { creditLimit, dateOfBirth, ...fields } = dto;
+    const { creditLimit, dateOfBirth, ...fields } = await this.placeIds(
+      dto,
+      before.districtId,
+    );
     const data = await this.prepare({
       ...pick(before),
       ...stripUndefined(fields),
@@ -278,13 +292,44 @@ export class ContactsService {
     });
   }
 
-  async toDto(row: ContactRow): Promise<Plain<ContactDto>> {
-    const [photoUrl, photoThumbUrl, logoUrl, addressLine] = await Promise.all([
-      this.files.link(row.photo),
-      this.files.link(row.photo, 128),
-      this.files.link(row.logo),
-      this.geo.addressLine({ ...row, street: row.address }),
-    ]);
+  /**
+   * The price each phone buys at: DEALER or B2B when an active partner of
+   * that type has it as primary phone, else RETAIL (missing from the map).
+   * The same rule as `SaleDraftsService.customerType`.
+   */
+  async priceTypes(phones: string[]): Promise<Map<string, CustomerType>> {
+    if (phones.length === 0) return new Map();
+    const partners = await this.prisma.partner.findMany({
+      where: {
+        primaryPhone: { in: [...new Set(phones)] },
+        status: PartnerStatus.ACTIVE,
+        type: { in: [PartnerType.DEALER, PartnerType.B2B] },
+      },
+      select: { primaryPhone: true, type: true },
+    });
+    return new Map(
+      partners.map((p) => [
+        p.primaryPhone,
+        p.type === PartnerType.DEALER ? 'DEALER' : 'B2B',
+      ]),
+    );
+  }
+
+  /** `priceType` when already known: lists work it out for all rows at once. */
+  async toDto(
+    row: ContactRow,
+    priceType?: CustomerType,
+  ): Promise<Plain<ContactDto>> {
+    const priceList = row.documents[0];
+    const [photoUrl, photoThumbUrl, logoUrl, addressLine, types, priceUrl] =
+      await Promise.all([
+        this.files.link(row.photo),
+        this.files.link(row.photo, 128),
+        this.files.link(row.logo),
+        this.geo.addressLine({ ...row, street: row.address }),
+        priceType ? null : this.priceTypes([row.phone]),
+        this.files.link(priceList?.file),
+      ]);
     return {
       id: row.id,
       name: row.name,
@@ -331,6 +376,10 @@ export class ContactsService {
       photoThumbUrl,
       logoUrl,
       creditLimit: money(row.creditLimit),
+      priceType: priceType ?? types?.get(row.phone) ?? 'RETAIL',
+      priceDocument: priceList
+        ? { id: priceList.id, name: priceList.name, url: priceUrl! }
+        : null,
       branches: row.branches.map((b) => b.branch),
       createdBy: row.createdBy,
       deletedAt: row.deletedAt,
@@ -363,6 +412,35 @@ export class ContactsService {
    * supplier has a business name and an address (Laravel SupplierRequest;
    * the country defaults to Bangladesh).
    */
+  /**
+   * Turns `districtName` / `areaName` into ids where the id is left out, and
+   * drops the names. On an update the stored district narrows an area name.
+   */
+  private async placeIds<
+    T extends {
+      districtId?: number | null;
+      areaId?: number | null;
+      districtName?: string;
+      areaName?: string;
+    },
+  >(
+    dto: T,
+    storedDistrictId?: number | null,
+  ): Promise<Omit<T, 'districtName' | 'areaName'>> {
+    const { districtName, areaName, ...rest } = dto;
+    const ids = await this.geo.idsByName({
+      districtName: rest.districtId === undefined ? districtName : undefined,
+      areaName: rest.areaId === undefined ? areaName : undefined,
+      districtId:
+        rest.districtId !== undefined ? rest.districtId : storedDistrictId,
+    });
+    return {
+      ...rest,
+      ...(ids.districtId !== undefined && { districtId: ids.districtId }),
+      ...(ids.areaId !== undefined && { areaId: ids.areaId }),
+    };
+  }
+
   private async prepare(data: ContactData): Promise<ContactData> {
     const place = await this.geo.check({
       countryId: data.countryId ?? null,
@@ -459,7 +537,7 @@ export class ContactsService {
 export function contactWhere(
   query: Omit<
     ContactQueryDto,
-    'page' | 'limit' | 'skip' | 'sortBy' | 'sortOrder'
+    'page' | 'limit' | 'skip' | 'sortBy' | 'sortOrder' | 'maxLimit'
   >,
 ): Prisma.ContactWhereInput {
   const search = query.search?.trim();
@@ -520,6 +598,7 @@ function pick(row: ContactRow): ContactData {
     logo: _logo,
     branches: _branches,
     createdBy: _createdBy,
+    documents: _documents,
     ...fields
   } = row;
   return fields as ContactData;

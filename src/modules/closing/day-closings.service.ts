@@ -41,10 +41,13 @@ import { documentTotals } from '../dashboard/document-totals.js';
 import { usableIn } from '../payment-methods/payment-methods.service.js';
 import { type CashNotes, notesProblem, notesTotal } from './cash-notes.js';
 import type {
+  CountDto,
   DayClosingQueryDto,
   DayClosingSummaryDto,
   DayDto,
+  DayTendersDto,
   SubmitDayDto,
+  TenderCountsDto,
 } from './dto/day-closing.dto.js';
 
 type Db = Prisma.TransactionClient;
@@ -219,6 +222,7 @@ export class DayClosingsService {
           difference: count && moneyText(count.minus(method.closing)),
         };
       }),
+      tenders: tendersOf(listed, counted),
       cashNotes: (row?.cashNotes as CashNotes | null | undefined) ?? null,
       flows: flows.map((flow) => ({
         type: flow.type,
@@ -237,10 +241,14 @@ export class DayClosingsService {
     date: Date,
     dto: SubmitDayDto,
   ): Promise<DayDto> {
+    const sent = [
+      ...(dto.counts ?? []),
+      ...(await this.tenderCounts(branchId, date, dto.tenders)),
+    ];
     const counts = new Map(
-      dto.counts.map((c) => [c.paymentMethodId, new Decimal(c.counted)]),
+      sent.map((c) => [c.paymentMethodId, new Decimal(c.counted)]),
     );
-    if (counts.size !== dto.counts.length) {
+    if (counts.size !== sent.length) {
       throw new BadRequestException('counts: a payment method is sent twice.');
     }
     const methods = await this.prisma.paymentMethod.findMany({
@@ -314,6 +322,39 @@ export class DayClosingsService {
       await this.record(tx, before, saved);
     });
     return this.day(branchId, date);
+  }
+
+  /**
+   * Tender amounts as counts: each goes to the branch's only method of that
+   * type that day (those `day()` lists).
+   */
+  private async tenderCounts(
+    branchId: string,
+    date: Date,
+    tenders: TenderCountsDto | undefined,
+  ): Promise<CountDto[]> {
+    const wanted = TENDERS.filter(([key]) => tenders?.[key] !== undefined);
+    if (!tenders || wanted.length === 0) return [];
+    const balances = await balancesOn(this.prisma, branchId, date);
+    return Promise.all(
+      wanted.map(async ([key, type]) => {
+        let methods: { id: string }[] = balances.filter((b) => b.type === type);
+        if (methods.length === 0) {
+          // Nothing moved through it yet: any usable method of that type.
+          methods = await this.prisma.paymentMethod.findMany({
+            where: { type, isActive: true, ...usableIn(branchId) },
+            select: { id: true, name: true },
+            take: 2,
+          });
+        }
+        if (methods.length !== 1) {
+          throw new BadRequestException(
+            `tenders.${key}: the branch has ${methods.length === 0 ? 'no' : 'more than one'} ${type} payment method; send counts per method instead.`,
+          );
+        }
+        return { paymentMethodId: methods[0]!.id, counted: tenders[key]! };
+      }),
+    );
   }
 
   async lock(
@@ -461,3 +502,41 @@ const snapshot = (row: Row): AuditSnapshot => ({
     )
     .sort(),
 });
+
+/** The tenders a closing screen counts, and the method type of each. */
+const TENDERS = [
+  ['cash', PaymentMethodType.CASH],
+  ['bkash', PaymentMethodType.MOBILE_WALLET],
+  ['pos', PaymentMethodType.CARD],
+] as const;
+
+/** The listed methods added up per tender. */
+function tendersOf(
+  listed: { id: string; type: string; closing: string }[],
+  counted: Map<string, { counted: Prisma.Decimal | null }>,
+): DayTendersDto {
+  const entries = TENDERS.map(([key, type]) => {
+    const methods = listed.filter((m) => m.type === type);
+    let expected = new Decimal(0);
+    let count: Decimal | null = null;
+    let countedExpected = new Decimal(0);
+    for (const method of methods) {
+      expected = expected.plus(method.closing);
+      const value = counted.get(method.id)?.counted;
+      if (value !== null && value !== undefined) {
+        count = (count ?? new Decimal(0)).plus(value.toString());
+        countedExpected = countedExpected.plus(method.closing);
+      }
+    }
+    return [
+      key,
+      {
+        methodCount: methods.length,
+        expected: moneyText(expected)!,
+        counted: moneyText(count),
+        difference: count && moneyText(count.minus(countedExpected)),
+      },
+    ] as const;
+  });
+  return Object.fromEntries(entries) as unknown as DayTendersDto;
+}

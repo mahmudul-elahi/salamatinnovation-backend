@@ -382,6 +382,39 @@ export class ContactsController {
     return this.detail(await this.details.removeImage(id, 'logo'));
   }
 
+  @Put(':id/price-document')
+  @RequirePermissions('contacts:write')
+  @OneFile(MAX_PARTY_DOCUMENT_BYTES)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(fileBody(DOCUMENT_TEXT))
+  @ApiOperation({
+    summary: "Set a contact's price document",
+    description:
+      'Adds the file as a PRICE_LIST document named after the file and deletes the price document it replaces. The contact shows it as priceDocument.',
+  })
+  @ApiOkResponse({ type: ContactDetailDto })
+  @ApiBadRequestResponse({ description: 'A file type that is not accepted.' })
+  @ApiPayloadTooLargeResponse({ description: 'Larger than 20 MB.' })
+  async setPriceDocument(
+    @CurrentUser() actor: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(filePipe(MAX_PARTY_DOCUMENT_BYTES)) file: FileToUpload,
+  ) {
+    return this.detail(await this.details.setPriceDocument(actor.id, id, file));
+  }
+
+  @Delete(':id/price-document')
+  @RequirePermissions('contacts:write')
+  @ApiOperation({
+    summary: "Remove a contact's price document",
+    description:
+      'Deletes the newest PRICE_LIST document; an older one, if any, becomes the price document.',
+  })
+  @ApiOkResponse({ type: ContactDetailDto })
+  async removePriceDocument(@Param('id', ParseUUIDPipe) id: string) {
+    return this.detail(await this.details.removePriceDocument(id));
+  }
+
   // ------------------------------------------------------------- documents
 
   @Get(':id/documents')

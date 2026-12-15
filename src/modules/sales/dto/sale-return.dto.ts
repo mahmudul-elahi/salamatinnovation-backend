@@ -23,6 +23,7 @@ import { IsOptionalNotNull } from '../../../common/validation/optional-not-null.
 import {
   ContactRefDto,
   EntryRefDto,
+  PaymentMethodRefDto,
   PeriodQueryDto,
 } from '../../accounting/dto/common.dto.js';
 import { trimToNull } from '../../catalog/dto/catalog-fields.js';
@@ -175,8 +176,18 @@ export class SaleReturnDetailDto extends SaleReturnDto {
   journalEntry!: EntryRefDto | null;
 }
 
-export class SaleReturnListDto implements PaginatedResult<SaleReturnDto> {
-  @ApiProperty({ type: [SaleReturnDto] }) items!: SaleReturnDto[];
+export class SaleReturnRowDto extends SaleReturnDto {
+  @ApiProperty({
+    type: PaymentMethodRefDto,
+    nullable: true,
+    description:
+      'The method of its refunds (the largest share when several); null while nothing is refunded',
+  })
+  paymentMethod!: PaymentMethodRefDto | null;
+}
+
+export class SaleReturnListDto implements PaginatedResult<SaleReturnRowDto> {
+  @ApiProperty({ type: [SaleReturnRowDto] }) items!: SaleReturnRowDto[];
   @ApiProperty({ type: PaginationMetaDto }) meta!: PaginationMetaDto;
   @ApiProperty({ type: PurchaseTotalsDto, description: 'Over every page' })
   totals!: PurchaseTotalsDto;

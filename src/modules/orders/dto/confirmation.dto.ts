@@ -31,6 +31,7 @@ import {
   ContactRefDto,
   EntryRefDto,
   IsDay,
+  PaymentMethodRefDto,
   UserRefDto,
 } from '../../accounting/dto/common.dto.js';
 import { toNote } from '../../finance/dto/money-entry.dto.js';
@@ -250,7 +251,7 @@ export class SaveConfirmationDto extends DeliveryInfoDto {
     type: String,
     nullable: true,
     description:
-      'Where the advance is booked when the order is approved; may be chosen then',
+      'Where the advance is booked when the order is approved; may be chosen then. On update, left out keeps the stored one and null clears it.',
   })
   @IsOptional()
   @IsUUID()
@@ -349,6 +350,13 @@ export class ConfirmationDto {
   @ApiProperty() grandTotal!: string;
   @ApiProperty({ type: ConfirmationOptionRefDto, nullable: true })
   advanceMedia!: ConfirmationOptionRefDto | null;
+  @ApiProperty({
+    type: PaymentMethodRefDto,
+    nullable: true,
+    description:
+      'Where the advance is booked. On update, leave advancePaymentMethodId out to keep it; null clears it.',
+  })
+  advancePaymentMethod!: PaymentMethodRefDto | null;
   @ApiProperty() advanceAmount!: string;
   @ApiProperty() dueAmount!: string;
   @ApiProperty() cod!: string;

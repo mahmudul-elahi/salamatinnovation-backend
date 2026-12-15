@@ -682,6 +682,20 @@ describe('Dashboard, profit and closing (e2e)', () => {
       counted: '4700.00',
       difference: '-40.00',
     });
+    // The same count by tender: cash goes to the branch's one cash method.
+    const byTender = await put(today, {
+      tenders: { cash: '4700' },
+      cashNotes: { '1000': 4, '500': 1, '200': 1 },
+      note: 'Forty short',
+    });
+    expect(byTender.status, JSON.stringify(byTender.body)).toBe(200);
+    expect(data(byTender).tenders.cash).toMatchObject({
+      methodCount: 1,
+      expected: '4740.00',
+      counted: '4700.00',
+      difference: '-40.00',
+    });
+    expect((await put(today, { tenders: { pos: '0' } })).status).toBe(400);
 
     // The shortage is written off, so the day has to be counted again.
     const { id: categoryId } = await created('expense-categories', {

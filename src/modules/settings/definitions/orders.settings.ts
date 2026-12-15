@@ -20,7 +20,7 @@ export const ORDERS_SETTINGS = defineSettingsGroup({
     storefrontUrl: z
       .url({ protocol: /^https?$/ })
       .max(190)
-      .transform((value) => value.replace(/\/+$/, ''))
+      .overwrite((value) => value.replace(/\/+$/, ''))
       .default('http://localhost:3001')
       .describe('Where customers return to after paying, and email links go'),
     websiteRefreshSecret: optionalText(200)

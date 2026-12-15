@@ -76,6 +76,54 @@ export class GeoService {
     return districtId === input.districtId ? input : { ...input, districtId };
   }
 
+  /**
+   * District and area ids for names as a screen shows them (case, spaces and
+   * a "District"/"Zila" suffix ignored). The area is looked for in the
+   * district when one is known. 400 when a name matches nothing, or an area
+   * name matches several districts' areas and no district is given.
+   */
+  async idsByName(input: {
+    districtId?: number | null;
+    districtName?: string | null;
+    areaName?: string | null;
+  }): Promise<{ districtId?: number; areaId?: number }> {
+    const geo = await this.load();
+    const out: { districtId?: number; areaId?: number } = {};
+    let districtId = input.districtId ?? undefined;
+    if (input.districtName?.trim()) {
+      const wanted = placeKey(input.districtName);
+      const district = [...geo.districts.values()].find(
+        (d) => placeKey(d.name) === wanted,
+      );
+      if (!district) {
+        throw new BadRequestException(
+          `No district named "${input.districtName.trim()}".`,
+        );
+      }
+      districtId = out.districtId = district.id;
+    }
+    if (input.areaName?.trim()) {
+      const wanted = placeKey(input.areaName);
+      const areas = [...geo.areas.values()].filter(
+        (a) =>
+          placeKey(a.name) === wanted &&
+          (districtId === undefined || a.districtId === districtId),
+      );
+      if (areas.length === 0) {
+        throw new BadRequestException(
+          `No area named "${input.areaName.trim()}"${districtId === undefined ? '' : ' in that district'}.`,
+        );
+      }
+      if (areas.length > 1) {
+        throw new BadRequestException(
+          `Several districts have an area named "${input.areaName.trim()}"; send the district too.`,
+        );
+      }
+      out.areaId = areas[0]!.id;
+    }
+    return out;
+  }
+
   async names(place: PlaceInput): Promise<PlaceNames> {
     const geo = await this.load();
     const country =
@@ -152,4 +200,13 @@ export class GeoService {
     };
     return this.cache;
   }
+}
+
+/** A place name compared loosely: case, extra spaces and a district suffix. */
+function placeKey(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/ (district|zila|zilla)$/, '');
 }

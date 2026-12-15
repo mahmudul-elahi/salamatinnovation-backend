@@ -20,6 +20,8 @@ async function exportOpenApi() {
     logger: ['error', 'warn'],
   });
   app.setGlobalPrefix(API_PREFIX);
+  // Runs onModuleInit, where modules register their lookup and document kinds.
+  await app.init();
   const document = createOpenApiDocument(app);
   const out = resolve(process.argv[2] ?? 'openapi.json');
   await writeFile(out, `${JSON.stringify(document, null, 2)}\n`);

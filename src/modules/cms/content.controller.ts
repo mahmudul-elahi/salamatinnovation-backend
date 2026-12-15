@@ -38,6 +38,7 @@ import {
 } from '../../infrastructure/images/image-upload.decorator.js';
 import type { ContentDef } from './content.js';
 import { ContentService } from './content.service.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 const rename = (type: Type<object>, name: string) =>
   Object.defineProperty(type, 'name', { value: name });
@@ -84,6 +85,7 @@ export function contentController(def: ContentDef): Type<object> {
     }
 
     @Post()
+    @IdempotentRoute()
     @can('write')
     @ApiOperation({ summary: `Add: ${noun}` })
     @ApiCreatedResponse({ type: def.dto })

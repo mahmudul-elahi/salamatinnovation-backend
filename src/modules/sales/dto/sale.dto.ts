@@ -398,6 +398,13 @@ export class SaleRowDto extends SaleDto {
     description: 'How it was paid so far',
   })
   paymentMethods!: PaymentMethodRefDto[];
+  @ApiProperty({
+    type: PaymentMethodRefDto,
+    nullable: true,
+    description:
+      'Of paymentMethods, the one that took the largest share; null while nothing is paid',
+  })
+  primaryPaymentMethod!: PaymentMethodRefDto | null;
 }
 
 export class SaleLineDto extends OmitType(SaleQuoteLineDto, [

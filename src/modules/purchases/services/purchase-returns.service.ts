@@ -23,6 +23,7 @@ import type { Plain } from '../../../common/types/plain.js';
 import { moneyText } from '../../../common/validation/money.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import {
+  mainMethod,
   paymentMethodRefSelect,
   userRefSelect,
 } from '../../accounting/dto/common.dto.js';
@@ -142,6 +143,16 @@ interface Draft {
  * Locks: the supplier in the return's and the purchases' branches, the
  * return, the purchase lines, then stock; the journal comes last.
  */
+const refundsInclude = {
+  settlements: {
+    where: { status: PaymentStatus.POSTED, paymentMethodId: { not: null } },
+    select: {
+      amount: true,
+      paymentMethod: { select: paymentMethodRefSelect },
+    },
+  },
+} as const;
+
 @Injectable()
 export class PurchaseReturnsService {
   constructor(
@@ -195,7 +206,11 @@ export class PurchaseReturnsService {
     const [rows, totals, units] = await Promise.all([
       this.prisma.purchaseReturn.findMany({
         where,
-        include: { ...documentInclude, items: { select: { quantity: true } } },
+        include: {
+          ...documentInclude,
+          items: { select: { quantity: true } },
+          ...refundsInclude,
+        },
         orderBy: [{ date: order }, { numberValue: order }],
         skip: query.skip,
         take: query.limit,
@@ -214,7 +229,10 @@ export class PurchaseReturnsService {
     const settled = decimal(totals._sum.settledAmount ?? 0);
     return {
       ...createPaginatedResult(
-        rows.map(toDto),
+        rows.map((row) => ({
+          ...toDto(row),
+          paymentMethod: mainMethod(row.settlements),
+        })),
         totals._count,
         query.page,
         query.limit,

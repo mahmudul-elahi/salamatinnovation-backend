@@ -1,6 +1,7 @@
 import type { ApiResponseOptions } from '@nestjs/swagger';
 import { z } from 'zod';
 import { SECRET_MASK } from './settings.service.js';
+import { NAMED_SCHEMA } from '../../common/openapi/normalize-openapi.js';
 import type { SettingsGroup } from './definitions/settings-group.js';
 
 type Json = Record<string, unknown>;
@@ -80,5 +81,10 @@ export function settingsApiSchema(
       .join('. ');
   }
   if (mode === 'patch') delete schema.required;
+  // Published as a named schema (see hoistNamedSchemas).
+  const name = `${pascal(group.name)}Settings`;
+  schema[NAMED_SCHEMA] = mode === 'view' ? `${name}Dto` : `Update${name}Dto`;
   return schema as SchemaObject;
 }
+
+const pascal = (name: string) => name[0]!.toUpperCase() + name.slice(1);

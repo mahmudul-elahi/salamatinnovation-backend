@@ -426,6 +426,21 @@ export class ChatTeamDto {
   @ApiProperty() createdAt!: Date;
 }
 
+export class ChatAgentDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ type: String, nullable: true }) title!: string | null;
+  @ApiProperty({ description: 'Holds chat:manage too' })
+  isManager!: boolean;
+  @ApiProperty({ description: 'Open conversations assigned to them' })
+  openConversations!: number;
+}
+
+export class ChatAgentListDto {
+  @ApiProperty({ type: [ChatAgentDto], description: 'By name' })
+  items!: ChatAgentDto[];
+}
+
 export class ChatTeamListDto {
   @ApiProperty({ type: [ChatTeamDto] }) items!: ChatTeamDto[];
 }

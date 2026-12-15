@@ -2,7 +2,12 @@ import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaymentMethodType } from '@prisma/client';
 import { IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  LargeLimit,
+  MAX_LARGE_LIMIT,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
 
 export { BranchRefDto, UserRefDto } from '../../inventory/dto/common.dto.js';
 export {
@@ -67,6 +72,15 @@ export class EntryRefDto {
 
 /** A period and a branch, with pages. */
 export class PeriodQueryDto extends PaginationDto {
+  @LargeLimit(
+    `At most ${MAX_LIMIT}, or ${MAX_LARGE_LIMIT} when from and to are the same day`,
+  )
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return this.from && this.from === this.to ? MAX_LARGE_LIMIT : MAX_LIMIT;
+  }
+
   @ApiPropertyOptional({
     example: '2026-12-01',
     description: 'From this day (YYYY-MM-DD)',
@@ -90,4 +104,28 @@ export class PeriodQueryDto extends PaginationDto {
   @IsOptional()
   @IsUUID()
   branchId?: string;
+}
+
+/**
+ * The method that moved the largest share of the money (the first one on a
+ * tie), or null when none did.
+ */
+export function mainMethod<M extends { id: string }>(
+  moves: { amount: { toString(): string }; paymentMethod: M | null }[],
+): M | null {
+  const totals = new Map<string, { method: M; amount: number }>();
+  for (const move of moves) {
+    if (!move.paymentMethod) continue;
+    const entry = totals.get(move.paymentMethod.id) ?? {
+      method: move.paymentMethod,
+      amount: 0,
+    };
+    entry.amount += Number(move.amount.toString());
+    totals.set(move.paymentMethod.id, entry);
+  }
+  let best: { method: M; amount: number } | null = null;
+  for (const entry of totals.values()) {
+    if (!best || entry.amount > best.amount) best = entry;
+  }
+  return best?.method ?? null;
 }

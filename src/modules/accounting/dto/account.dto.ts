@@ -364,6 +364,12 @@ export class JournalEntryDto {
   @ApiProperty({ type: EntryRefDto, nullable: true })
   reversedBy!: EntryRefDto | null;
 
+  @ApiProperty({
+    description:
+      'POST /journal/{id}/reverse would take it: a manual entry (type MANUAL) not reversed yet. Others are undone where they were made (a payment is voided). A closed day can still refuse it.',
+  })
+  canReverse!: boolean;
+
   @ApiProperty({ type: UserRefDto, nullable: true })
   createdBy!: UserRefDto | null;
 

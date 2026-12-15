@@ -270,11 +270,6 @@ export class BankRecordsService {
         `bankMethodId: ${bank.name} is not a bank account.`,
       );
     }
-    if (!otherMethodId && type === BankRecordType.TRANSFER) {
-      throw new BadRequestException(
-        'otherMethodId: say which account the money goes to.',
-      );
-    }
     const other = otherMethodId
       ? await this.finance.method(otherMethodId, branchId, 'otherMethodId')
       : await this.finance.cashMethod(branchId, 'otherMethodId');

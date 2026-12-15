@@ -15,3 +15,12 @@ export const RequirePermissions = (...permissions: Permission[]) =>
     SetMetadata(PERMISSIONS_KEY, permissions),
     ApiExtension('x-permissions', permissions),
   );
+
+/**
+ * Documents a route whose permission depends on its input (for example the
+ * direction of a payment), checked in the service. Published as
+ * `x-permissions-any`: the caller needs at least one of them, and which one
+ * the operation's description says. Not enforced here.
+ */
+export const PermissionsByInput = (...permissions: Permission[]) =>
+  ApiExtension('x-permissions-any', permissions);

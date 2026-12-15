@@ -529,7 +529,7 @@ export class RefDto {
   name!: string;
 }
 
-export class PriceRangeDto {
+export class PriceSpanDto {
   @ApiProperty({ example: '3299.00' })
   min!: string;
 
@@ -597,11 +597,11 @@ export class ProductDto {
   variantCount!: number;
 
   @ApiProperty({
-    type: PriceRangeDto,
+    type: PriceSpanDto,
     nullable: true,
     description: 'Lowest and highest selling price of its active variants',
   })
-  sellingPrice!: PriceRangeDto | null;
+  sellingPrice!: PriceSpanDto | null;
 
   @ApiProperty({ type: Date, nullable: true })
   deletedAt!: Date | null;

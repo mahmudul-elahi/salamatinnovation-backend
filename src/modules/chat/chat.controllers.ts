@@ -62,6 +62,7 @@ import {
   ChatMessageListDto,
   ChatMessageQueryDto,
   ChatTeamDto,
+  ChatAgentListDto,
   ChatTeamListDto,
   CreateChatLabelDto,
   CreateChatTeamDto,
@@ -74,6 +75,7 @@ import {
   UpdateChatTeamDto,
   WhatsAppTemplateListDto,
 } from './chat.dto.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 const ID = { name: 'id', description: 'Conversation ID' };
 const NO_CONVERSATION = { description: 'No conversation with this ID.' };
@@ -131,6 +133,7 @@ export class ChatConversationsController {
   }
 
   @Post(':id/messages')
+  @IdempotentRoute()
   @RequirePermissions('chat:reply')
   @ApiParam(ID)
   @ApiOperation({
@@ -366,6 +369,7 @@ export class ChatSetupController {
   ) {}
 
   @Post('attachments')
+  @IdempotentRoute()
   @RequirePermissions('chat:reply')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -401,6 +405,18 @@ export class ChatSetupController {
     return this.chat.attach(file.buffer, file.originalname, user);
   }
 
+  @Get('agents')
+  @RequirePermissions('chat:read')
+  @ApiOperation({
+    summary: 'People a conversation can be given to',
+    description:
+      'Active users who may reply in chat (chat:reply or chat:manage), with their open conversations. For the assign and reassign pickers and team members.',
+  })
+  @ApiOkResponse({ type: ChatAgentListDto })
+  async agents(): Promise<ChatAgentListDto> {
+    return { items: await this.setup.agents() };
+  }
+
   @Get('teams')
   @RequirePermissions('chat:read')
   @ApiOperation({ summary: 'Chat teams with their members' })
@@ -410,6 +426,7 @@ export class ChatSetupController {
   }
 
   @Post('teams')
+  @IdempotentRoute()
   @RequirePermissions('chat:manage')
   @ApiOperation({ summary: 'Add a chat team' })
   @ApiCreatedResponse({ type: ChatTeamDto })
@@ -460,6 +477,7 @@ export class ChatSetupController {
   }
 
   @Post('labels')
+  @IdempotentRoute()
   @RequirePermissions('chat:reply')
   @ApiOperation({ summary: 'Add a chat label' })
   @ApiCreatedResponse({ type: ChatLabelDto })

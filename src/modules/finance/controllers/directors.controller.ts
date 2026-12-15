@@ -8,19 +8,27 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  MaxFileSizeValidator,
+  ParseFilePipe,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiTags,
   PickType,
 } from '@nestjs/swagger';
@@ -28,6 +36,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator.j
 import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { CurrentBranch } from '../../branches/decorators/current-branch.decorator.js';
 import {
@@ -42,6 +51,7 @@ import {
   DirectorTotalsDto,
   UpdateDirectorDto,
 } from '../dto/director.dto.js';
+import { MAX_PARTY_IMAGE_BYTES } from '../../contacts/party-files.service.js';
 import { DirectorsService } from '../services/directors.service.js';
 
 export class DirectorFigureQueryDto extends PickType(DirectorListQueryDto, [
@@ -105,6 +115,65 @@ export class DirectorsController {
     @Body() dto: CreateDirectorDto,
   ) {
     return this.directors.create(actor, scope, dto);
+  }
+
+  @Put(':id/photo')
+  @RequirePermissions('directors:write')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_PARTY_IMAGE_BYTES, files: 1 },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description:
+            'JPEG, PNG or WebP, at most 10 MB. Stored as a 512px square and a 128px copy.',
+        },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: "Set a director's photo",
+    description: 'Replaces the previous one.',
+  })
+  @ApiOkResponse({ type: DirectorDto })
+  @ApiBadRequestResponse({ description: 'Not an image we accept.' })
+  @ApiNotFoundResponse(NOT_FOUND)
+  @ApiPayloadTooLargeResponse({ description: 'Larger than 10 MB.' })
+  setPhoto(
+    @CurrentUser() actor: RequestUser,
+    @CurrentBranch() scope: BranchScope,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(
+      new ParseFilePipe({
+        fileIsRequired: true,
+        validators: [
+          new MaxFileSizeValidator({ maxSize: MAX_PARTY_IMAGE_BYTES }),
+        ],
+      }),
+    )
+    file: FileToUpload,
+  ) {
+    return this.directors.setPhoto(actor, scope, id, file);
+  }
+
+  @Delete(':id/photo')
+  @RequirePermissions('directors:write')
+  @ApiOperation({ summary: "Remove a director's photo" })
+  @ApiOkResponse({ type: DirectorDto })
+  @ApiNotFoundResponse(NOT_FOUND)
+  removePhoto(
+    @CurrentBranch() scope: BranchScope,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.directors.removePhoto(scope, id);
   }
 
   @Patch(':id')

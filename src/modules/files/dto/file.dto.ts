@@ -18,7 +18,12 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  LargeLimit,
+  MAX_LARGE_LIMIT,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 import type { PaginatedResult } from '../../../common/pagination/paginated-result.interface.js';
 
@@ -114,6 +119,13 @@ export class BulkDeleteFilesDto {
 export const FILE_SORT_FIELDS = ['createdAt', 'originalName', 'size'] as const;
 
 export class FileListQueryDto extends PaginationDto {
+  @LargeLimit(`At most ${MAX_LIMIT}, or ${MAX_LARGE_LIMIT} with folderId`)
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return this.folderId ? MAX_LARGE_LIMIT : MAX_LIMIT;
+  }
+
   @ApiPropertyOptional({ enum: FILE_SORT_FIELDS, default: 'createdAt' })
   @IsOptional()
   @IsIn(FILE_SORT_FIELDS)

@@ -639,4 +639,88 @@ describe('Contacts and partners (e2e)', () => {
       ).toBe(403);
     });
   });
+
+  describe('frontend asks', () => {
+    it('takes the district and area by name', async () => {
+      const created = await customer({
+        districtName: 'Dhaka District',
+        areaName: '  mirpur 1 ',
+      });
+      expect(created).toMatchObject({
+        district: expect.objectContaining({ id: DHAKA }),
+        area: expect.objectContaining({ id: MIRPUR_1 }),
+      });
+      const bad = await http().post('/api/contacts').set(auth()).send({
+        origin: 'POS',
+        name: 'E2E',
+        phone: mobile().local,
+        districtName: 'Nowhere',
+      });
+      expect(bad.status).toBe(400);
+    });
+
+    it('shows the price type of a dealer with the same phone', async () => {
+      const p = partnerPhone();
+      const res = await http().post('/api/partners').set(auth()).send({
+        type: 'DEALER',
+        name: 'E2E Owner',
+        businessName: 'E2E Dealer Shop',
+        primaryPhone: p.local,
+      });
+      expect(res.status).toBe(201);
+      phones.push(p.e164);
+      const created = await customer({ phone: p.local });
+      const one = await http().get(`/api/contacts/${created.id}`).set(auth());
+      expect(data(one).priceType).toBe('DEALER');
+      const list = await http()
+        .get('/api/contacts')
+        .query({ search: p.e164 })
+        .set(auth());
+      expect(data(list).items[0].priceType).toBe('DEALER');
+      expect((await customer()).priceType).toBe('RETAIL');
+    });
+
+    it('sets, replaces and removes the price document', async () => {
+      const created = await customer();
+      const put = (name: string) =>
+        http()
+          .put(`/api/contacts/${created.id}/price-document`)
+          .set(auth())
+          .attach('file', PDF, {
+            filename: name,
+            contentType: 'application/pdf',
+          });
+      const first = await put('old.pdf');
+      expect(first.status, JSON.stringify(first.body)).toBe(200);
+      expect(data(first).priceDocument).toMatchObject({
+        name: 'old.pdf',
+        url: expect.any(String),
+      });
+      const second = await put('new.pdf');
+      expect(data(second).priceDocument.name).toBe('new.pdf');
+      expect(
+        await prisma.contactDocument.count({
+          where: { contactId: created.id, kind: 'PRICE_LIST' },
+        }),
+      ).toBe(1);
+      const removed = await http()
+        .delete(`/api/contacts/${created.id}/price-document`)
+        .set(auth());
+      expect(removed.status).toBe(200);
+      expect(data(removed).priceDocument).toBeNull();
+    });
+
+    it('lists up to 1000 contacts but no more', async () => {
+      const ok = await http()
+        .get('/api/contacts')
+        .query({ limit: 1000 })
+        .set(auth());
+      expect(ok.status).toBe(200);
+      const over = await http()
+        .get('/api/contacts')
+        .query({ limit: 1001 })
+        .set(auth());
+      expect(over.status).toBe(400);
+    });
+  });
 });

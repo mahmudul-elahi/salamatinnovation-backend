@@ -9,6 +9,7 @@ import type { Plain } from '../../common/types/plain.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditEntity } from '../audit/audit.constants.js';
 import { AuditService } from '../audit/audit.service.js';
+import { cleanFileName } from '../files/file-types.js';
 import { fileLinkSelect } from '../files/files.service.js';
 import { GeoService } from '../geo/geo.service.js';
 import type {
@@ -150,6 +151,38 @@ export class ContactDetailsService {
       }),
     );
     return this.toDocumentDto(row);
+  }
+
+  /**
+   * Sets the price document: adds the file as a PRICE_LIST document named
+   * after it, and deletes the one it replaces. Returns the contact.
+   */
+  async setPriceDocument(
+    actorId: string,
+    id: string,
+    file: FileToUpload | undefined,
+  ): Promise<ContactRow> {
+    const before = await this.contacts.live(id);
+    const name = cleanFileName(file?.originalname ?? '', 'pdf', {
+      latin1: true,
+    }).slice(-150);
+    await this.addDocument(
+      actorId,
+      id,
+      { name, kind: ContactDocumentKind.PRICE_LIST },
+      file,
+    );
+    const replaced = before.documents[0];
+    if (replaced) await this.removeDocument(id, replaced.id);
+    return this.contacts.get(id);
+  }
+
+  /** Deletes the price document (the newest price list). Returns the contact. */
+  async removePriceDocument(id: string): Promise<ContactRow> {
+    const contact = await this.contacts.live(id);
+    const current = contact.documents[0];
+    if (current) await this.removeDocument(id, current.id);
+    return this.contacts.get(id);
   }
 
   async removeDocument(id: string, documentId: string): Promise<void> {

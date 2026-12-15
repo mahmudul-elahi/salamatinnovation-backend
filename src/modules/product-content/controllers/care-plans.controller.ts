@@ -33,6 +33,7 @@ import {
   UpdateCarePlanDto,
 } from '../dto/care-plan.dto.js';
 import { CarePlansService } from '../services/care-plans.service.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 
 const ID_PARAM = { name: 'id', description: 'Care plan ID' };
 const PRODUCT_ID = { name: 'productId', description: 'Product ID' };
@@ -65,6 +66,7 @@ export class CarePlansController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('care_plans:write')
   @ApiOperation({ summary: 'Add a care plan' })
   @ApiCreatedResponse({ type: CarePlanDto })

@@ -48,14 +48,20 @@ export class FileFoldersController {
   @ApiOperation({
     summary: 'Media library folders',
     description:
-      'Every folder (build the tree from parentId), or those directly in one. Locked folders are listed, with canOpen false for people without files:locked.',
+      'Every folder (build the tree from parentId), or those directly in one. Locked folders are listed, with canOpen false for people without files:locked. asRoleId previews canOpen for a role (needs files:locked).',
   })
   @ApiOkResponse({ type: FolderListDto })
   async list(
     @CurrentUser() user: RequestUser,
     @Query() query: FolderListQueryDto,
   ): Promise<FolderListDto> {
-    return { items: await this.library.listFolders(user, query.parentId) };
+    return {
+      items: await this.library.listFolders(
+        user,
+        query.parentId,
+        query.asRoleId,
+      ),
+    };
   }
 
   @Post()

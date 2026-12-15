@@ -199,7 +199,12 @@ export class OrdersService {
         query.page,
         query.limit,
       ),
-      counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
+      counts: Object.fromEntries(
+        Object.values(OrderStatus).map((status) => [
+          status,
+          counts.find((c) => c.status === status)?._count ?? 0,
+        ]),
+      ) as Record<OrderStatus, number>,
     };
   }
 

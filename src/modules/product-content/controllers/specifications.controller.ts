@@ -43,6 +43,7 @@ import {
 import { SpecScraperService } from '../scraping/spec-scraper.service.js';
 import { ProductSpecsService } from '../services/product-specs.service.js';
 import { SpecGroupsService } from '../services/spec-groups.service.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 
 const GROUP_ID = { name: 'id', description: 'Specification group ID' };
 const PRODUCT_ID = { name: 'productId', description: 'Product ID' };
@@ -87,6 +88,7 @@ export class SpecGroupsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('specifications:write')
   @ApiOperation({
     summary: 'Add a group with its items',

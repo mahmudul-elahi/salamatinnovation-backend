@@ -390,6 +390,8 @@ export class PartnerMetricsDto {
   byStatus!: Record<PartnerStatus, number>;
   @ApiProperty(enumCountsProperty(PartnerTier, 'Partners per tier'))
   byTier!: Record<PartnerTier, number>;
+  @ApiProperty(enumCountsProperty(PartnerType, 'Partners per type'))
+  byType!: Record<PartnerType, number>;
   @ApiProperty({ description: 'Added since the 1st of this month' })
   newThisMonth!: number;
 }

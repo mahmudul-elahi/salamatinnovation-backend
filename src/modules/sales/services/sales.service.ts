@@ -27,6 +27,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import {
   branchRefSelect,
   contactRefSelect,
+  mainMethod,
   paymentMethodRefSelect,
   userRefSelect,
 } from '../../accounting/dto/common.dto.js';
@@ -247,17 +248,22 @@ export class SalesService implements OnModuleInit {
     const received = decimal(owed._sum.paidAmount ?? 0);
     const result = createPaginatedResult(
       rows.map((row) => {
-        const methods = allocations
-          .filter(
-            (a) =>
-              (a.documentId === row.id ||
-                a.documentId === row.exchanges[0]?.id) &&
-              a.payment.status === PaymentStatus.POSTED,
-          )
-          .flatMap((a) => a.payment.paymentMethod ?? []);
+        const paid = allocations.filter(
+          (a) =>
+            (a.documentId === row.id ||
+              a.documentId === row.exchanges[0]?.id) &&
+            a.payment.status === PaymentStatus.POSTED,
+        );
+        const methods = paid.flatMap((a) => a.payment.paymentMethod ?? []);
         return {
           ...toDto(row),
           paymentMethods: [...new Map(methods.map((m) => [m.id, m])).values()],
+          primaryPaymentMethod: mainMethod(
+            paid.map((a) => ({
+              amount: a.amount,
+              paymentMethod: a.payment.paymentMethod,
+            })),
+          ),
         };
       }),
       totals._count,

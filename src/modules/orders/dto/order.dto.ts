@@ -4,6 +4,7 @@ import {
   OmitType,
   PartialType,
 } from '@nestjs/swagger';
+import { enumCountsProperty } from '../../../common/openapi/enum-counts.js';
 import {
   DocPaymentStatus,
   OrderPaymentMethod,
@@ -474,13 +475,13 @@ export class OrderDetailDto extends OrderDto {
 export class OrderListDto implements PaginatedResult<OrderDto> {
   @ApiProperty({ type: [OrderDto] }) items!: OrderDto[];
   @ApiProperty({ type: PaginationMetaDto }) meta!: PaginationMetaDto;
-  @ApiProperty({
-    description: 'Orders in each status, with the other filters applied',
-    example: { PENDING: 4, CONFIRMED: 2 },
-    type: 'object',
-    additionalProperties: { type: 'number' },
-  })
-  counts!: Partial<Record<OrderStatus, number>>;
+  @ApiProperty(
+    enumCountsProperty(
+      OrderStatus,
+      'Orders in each status, with the other filters applied',
+    ),
+  )
+  counts!: Record<OrderStatus, number>;
 }
 
 export class CartLineDto extends OmitType(OrderItemDto, [

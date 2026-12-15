@@ -67,6 +67,7 @@ import {
 import { EmiBanksService } from './services/emi-banks.service.js';
 import { LoyaltyService } from './services/loyalty.service.js';
 import { OffersService } from './services/offers.service.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 @ApiTags('Coupons')
 @ApiBearerAuth()
@@ -100,6 +101,7 @@ export class CouponsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('coupons:write')
   @ApiOperation({ summary: 'Add a coupon' })
   @ApiCreatedResponse({ type: CouponDto })
@@ -157,6 +159,7 @@ export class OffersController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('offers:write')
   @ApiOperation({
     summary: 'Add an offer with its products',
@@ -235,6 +238,7 @@ export class EliteTiersController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('elites:write')
   @ApiOperation({ summary: 'Add a tier' })
   @ApiCreatedResponse({ type: EliteTierDto })
@@ -316,6 +320,7 @@ export class EmiBanksController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('emi_banks:write')
   @ApiOperation({ summary: 'Add an EMI bank' })
   @ApiCreatedResponse({ type: EmiBankDto })

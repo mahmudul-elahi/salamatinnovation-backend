@@ -63,6 +63,7 @@ import {
   StartHeroExperimentDto,
   UpdateHeroTemplateDto,
 } from './hero.dto.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 
 const ID = { name: 'id', description: 'Hero campaign ID' };
 const SNAPSHOT_ID = { name: 'snapshotId', description: 'Snapshot ID' };
@@ -106,6 +107,7 @@ export class HeroCampaignsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('hero:write')
   @ApiOperation({
     summary: 'Create a hero campaign',
@@ -283,6 +285,7 @@ export class HeroCampaignsController {
   }
 
   @Post(':id/snapshots')
+  @IdempotentRoute()
   @RequirePermissions('hero:write')
   @ApiParam(ID)
   @ApiOperation({ summary: 'Save the current draft as a snapshot' })
@@ -380,6 +383,7 @@ export class HeroTemplatesController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('hero:write')
   @ApiOperation({
     summary: 'Add a hero template',
@@ -442,6 +446,7 @@ export class HeroExperimentsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('hero:publish')
   @ApiOperation({
     summary: 'Start an A/B test',

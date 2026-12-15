@@ -43,6 +43,7 @@ import {
   PurchaseDetailDto,
   PurchaseListDto,
   PurchaseQueryDto,
+  UnrecordedPurchaseQueryDto,
   PurchaseTransactionListDto,
   PurchaseTransactionQueryDto,
   UpdatePurchaseDto,
@@ -64,30 +65,10 @@ const WITH_TRADE_INS: PurchaseKind[] = [
 ];
 
 /** What supplier and unrecorded purchases share. */
-function purchaseController(
-  kind: PurchaseKind,
-  noun: string,
-  shown: PurchaseKind[] = [kind],
-) {
+function purchaseController(kind: PurchaseKind, noun: string) {
   abstract class BasePurchaseController {
     @Inject(PurchasesService) readonly purchases!: PurchasesService;
     @Inject(DocumentJobsService) readonly documents!: DocumentJobsService;
-
-    @Get()
-    @RequirePermissions('purchases:read')
-    @ApiOperation({
-      summary: `List ${noun}s`,
-      description:
-        'The selected branch (else every branch you work in), newest first, with totals. Search matches number, supplier, supplier invoice number, note and serial number.',
-    })
-    @ApiOkResponse({ type: PurchaseListDto })
-    @ApiForbiddenResponse({ description: 'A branch you do not work in.' })
-    list(
-      @CurrentBranch() scope: BranchScope,
-      @Query() query: PurchaseQueryDto,
-    ) {
-      return this.purchases.list(scope, shown, query);
-    }
 
     @Delete(':id')
     @HttpCode(204)
@@ -165,8 +146,20 @@ function purchaseController(
 export class PurchasesController extends purchaseController(
   PurchaseKind.NORMAL,
   'purchase',
-  WITH_TRADE_INS,
 ) {
+  @Get()
+  @RequirePermissions('purchases:read')
+  @ApiOperation({
+    summary: 'List purchases',
+    description:
+      'The selected branch (else every branch you work in), newest first, with totals. Search matches number, supplier, supplier invoice number, note and serial number.',
+  })
+  @ApiOkResponse({ type: PurchaseListDto })
+  @ApiForbiddenResponse({ description: 'A branch you do not work in.' })
+  list(@CurrentBranch() scope: BranchScope, @Query() query: PurchaseQueryDto) {
+    return this.purchases.list(scope, WITH_TRADE_INS, query);
+  }
+
   @Get('transactions')
   @RequirePermissions('purchases:read')
   @ApiOperation({
@@ -268,6 +261,22 @@ export class UnrecordedPurchasesController extends purchaseController(
   PurchaseKind.UNRECORDED,
   'unrecorded purchase',
 ) {
+  @Get()
+  @RequirePermissions('purchases:read')
+  @ApiOperation({
+    summary: 'List unrecorded purchases',
+    description:
+      'The selected branch (else every branch you work in), newest first, with totals. Search matches number, where it was bought, note and serial number.',
+  })
+  @ApiOkResponse({ type: PurchaseListDto })
+  @ApiForbiddenResponse({ description: 'A branch you do not work in.' })
+  list(
+    @CurrentBranch() scope: BranchScope,
+    @Query() query: UnrecordedPurchaseQueryDto,
+  ) {
+    return this.purchases.list(scope, [PurchaseKind.UNRECORDED], query);
+  }
+
   @Get(':id')
   @RequirePermissions('purchases:read')
   @ApiOperation({ summary: 'One unrecorded purchase with its items' })

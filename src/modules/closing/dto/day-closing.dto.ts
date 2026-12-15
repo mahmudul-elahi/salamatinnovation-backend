@@ -30,6 +30,47 @@ const STATUS = {
   enumName: 'DayClosingStatus',
 } as const;
 
+/** How many of each note and coin. */
+export class CashNotesDto {
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '1000'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '500'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '200'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '100'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '50'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '20'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '10'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '5'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '2'?: number;
+  @ApiPropertyOptional({ type: 'integer', minimum: 0 }) '1'?: number;
+}
+
+/** One count per tender, for screens that count by tender, not by method. */
+export class TenderCountsDto {
+  @ApiPropertyOptional({
+    example: '48250.00',
+    description: 'The CASH method',
+  })
+  @IsOptional()
+  @IsMoney()
+  cash?: string;
+
+  @ApiPropertyOptional({
+    example: '12000.00',
+    description: 'The MOBILE_WALLET method (bKash)',
+  })
+  @IsOptional()
+  @IsMoney()
+  bkash?: string;
+
+  @ApiPropertyOptional({
+    example: '30500.00',
+    description: 'The CARD method (POS terminal)',
+  })
+  @IsOptional()
+  @IsMoney()
+  pos?: string;
+}
+
 export class CountDto {
   @ApiProperty()
   @IsUUID()
@@ -46,18 +87,28 @@ export class SubmitDayDto {
     description:
       'What each payment method really holds. Every cash method listed for the day is needed; the others may be left out.',
   })
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => CountDto)
-  counts!: CountDto[];
+  counts?: CountDto[];
 
   @ApiPropertyOptional({
-    type: 'object',
-    additionalProperties: { type: 'integer' },
-    example: { '1000': 48, '200': 1, '50': 1 },
+    type: TenderCountsDto,
     description:
-      'Notes and coins (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1); must add up to the cash counted',
+      "Instead of (or besides) counts: one amount per tender, each given to the branch's only method of that type that day. 400 when the branch has none or several of that type (then send counts per method). A method in both is a 400.",
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TenderCountsDto)
+  tenders?: TenderCountsDto;
+
+  @ApiPropertyOptional({
+    type: CashNotesDto,
+    nullable: true,
+    example: { '1000': 48, '200': 1, '50': 1 },
+    description: 'Notes and coins; must add up to the cash counted',
   })
   @IsOptional()
   @IsObject()
@@ -127,6 +178,33 @@ export class DayMethodDto {
   difference!: string | null;
 }
 
+export class DayTenderDto {
+  @ApiProperty({ description: 'Methods of this type listed for the day' })
+  methodCount!: number;
+  @ApiProperty() expected!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null until one of them is counted',
+  })
+  counted!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Counted less expected, over the counted methods',
+  })
+  difference!: string | null;
+}
+
+export class DayTendersDto {
+  @ApiProperty({ type: DayTenderDto, description: 'CASH methods' })
+  cash!: DayTenderDto;
+  @ApiProperty({ type: DayTenderDto, description: 'MOBILE_WALLET methods' })
+  bkash!: DayTenderDto;
+  @ApiProperty({ type: DayTenderDto, description: 'CARD methods' })
+  pos!: DayTenderDto;
+}
+
 export class DayFlowDto {
   @ApiProperty({ example: 'PAYMENT_RECEIVED' }) type!: string;
   @ApiProperty({ example: 'Payment received' }) label!: string;
@@ -164,10 +242,11 @@ export class DayDto extends DayClosingDto {
   })
   methods!: DayMethodDto[];
   @ApiProperty({
-    type: 'object',
-    nullable: true,
-    additionalProperties: { type: 'integer' },
+    type: DayTendersDto,
+    description: 'The methods added up by tender',
   })
+  tenders!: DayTendersDto;
+  @ApiProperty({ type: CashNotesDto, nullable: true })
   cashNotes!: CashNotes | null;
   @ApiProperty({
     type: [DayFlowDto],

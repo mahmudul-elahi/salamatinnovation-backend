@@ -97,7 +97,7 @@ export class ReviewsService {
       ...rating,
       statuses: Object.fromEntries(
         Object.values(ReviewStatus).map((s) => [s, counts.get(s) ?? 0]),
-      ),
+      ) as Record<ReviewStatus, number>,
       verified,
     };
   }
@@ -182,7 +182,7 @@ export class ReviewsService {
         star,
         rows.find((r) => r.rating === star)?._count ?? 0,
       ]),
-    );
+    ) as RatingSummaryDto['stars'];
     const count = rows.reduce((total, r) => total + r._count, 0);
     const total = rows.reduce((all, r) => all + r.rating * r._count, 0);
     return {
@@ -347,6 +347,44 @@ export class ReviewsService {
     });
     await this.images.delete(image.fileId);
     return this.toMine(row);
+  }
+
+  /** Staff add photos only to reviews they typed in. */
+  async addStaffImage(id: string, buffer: Buffer): Promise<ReviewDto> {
+    const current = await this.staffEntry(id);
+    if (current.images.length >= MAX_PHOTOS) {
+      throw new ConflictException(`A review has at most ${MAX_PHOTOS} photos.`);
+    }
+    const fileId = await this.images.store(buffer, 1600, 'Photo');
+    try {
+      return this.toStaff(
+        await this.change(current, { images: { create: { fileId } } }),
+      );
+    } catch (err) {
+      await this.images.delete(fileId);
+      throw err;
+    }
+  }
+
+  async removeStaffImage(id: string, imageId: string): Promise<ReviewDto> {
+    const current = await this.staffEntry(id);
+    const image = current.images.find((i) => i.id === imageId);
+    if (!image) throw new NotFoundException('Photo not found.');
+    const row = await this.change(current, {
+      images: { delete: { id: imageId } },
+    });
+    await this.images.delete(image.fileId);
+    return this.toStaff(row);
+  }
+
+  private async staffEntry(id: string): Promise<Row> {
+    const current = await this.load({ id });
+    if (!current.isStaffEntry) {
+      throw new ConflictException(
+        "A customer's photos are their own: staff add photos only to reviews typed in here.",
+      );
+    }
+    return current;
   }
 
   // ----------------------------------------------------------------- helpers

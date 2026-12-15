@@ -13,6 +13,9 @@ model User {
   kind                          UserKind                   @default(STAFF)
   /// Job title shown on the profile, e.g. "Managing Director".
   title                         String?
+  /// Profile photo of an account with no employee profile (directors): 512px WebP with a 128px copy.
+  photoFileId                   String?                    @unique
+  photo                         File?                      @relation("UserPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
   /// IANA time zone the user reads dates in, e.g. "Asia/Dhaka"; null means
   /// the app's default (APP_TIMEZONE). The API itself always sends UTC.
   timezone                      String?

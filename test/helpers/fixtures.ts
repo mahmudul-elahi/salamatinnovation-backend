@@ -12,6 +12,7 @@ export function makeUser(
     phone: null,
     kind: 'STAFF',
     title: null,
+    photoFileId: null,
     timezone: null,
     isActive: true,
     totpSecret: null,

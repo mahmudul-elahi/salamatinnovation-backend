@@ -32,6 +32,7 @@ import {
   UpdatePriceRangeDto,
 } from './price-range.dto.js';
 import { PriceRangesService } from './price-ranges.service.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 
 const ID_PARAM = { name: 'id', description: 'Price range ID' };
 const BOUNDS =
@@ -66,6 +67,7 @@ export class PriceRangesController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('price_ranges:write')
   @ApiOperation({ summary: 'Add a price range' })
   @ApiCreatedResponse({ type: PriceRangeDto })

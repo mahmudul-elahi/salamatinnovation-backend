@@ -80,7 +80,11 @@ export class MediaLibraryService {
   async listFolders(
     user: AuthenticatedUser,
     parentId?: string,
+    asRoleId?: string,
   ): Promise<FolderDto[]> {
+    const viewer = asRoleId
+      ? await this.roleViewer(user, asRoleId)
+      : { canRead: true, canOpenLocked: canOpenLocked(user) };
     const folders = await this.folders();
     const locked = lockedIds(folders);
     const counts = await this.prisma.file.groupBy({
@@ -103,12 +107,38 @@ export class MediaLibraryService {
         parentId: f.parentId,
         isLocked: f.isLocked,
         locked: locked.has(f.id),
-        canOpen: !locked.has(f.id) || canOpenLocked(user),
+        canOpen: viewer.canRead && (!locked.has(f.id) || viewer.canOpenLocked),
         fileCount: fileCount.get(f.id) ?? 0,
         folderCount: children.get(f.id) ?? 0,
         createdAt: f.createdAt,
         updatedAt: f.updatedAt,
       }));
+  }
+
+  /** What a role may open, for the "view as" preview (files:locked only). */
+  private async roleViewer(user: AuthenticatedUser, roleId: string) {
+    if (!canOpenLocked(user)) {
+      throw new ForbiddenException(
+        'Previewing a role needs the files:locked permission.',
+      );
+    }
+    const role = await this.prisma.role.findUnique({
+      where: { id: roleId },
+      select: {
+        permissions: {
+          where: {
+            permission: { name: { in: ['files:read', 'files:locked'] } },
+          },
+          select: { permission: { select: { name: true } } },
+        },
+      },
+    });
+    if (!role) throw new NotFoundException('Role not found.');
+    const names = new Set(role.permissions.map((p) => p.permission.name));
+    return {
+      canRead: names.has('files:read'),
+      canOpenLocked: names.has('files:locked'),
+    };
   }
 
   async createFolder(

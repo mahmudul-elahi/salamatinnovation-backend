@@ -222,13 +222,13 @@ export class CreateWarrantyClaimDto extends WarrantyCheckQueryDto {
 
 /** Also decides product verifications. */
 export class DecideDto extends AdminNoteDto {
-  @ApiProperty({ enum: ReviewStatus, enumName: 'ReviewStatus' })
+  @ApiProperty({ enum: ReviewStatus, enumName: 'DecisionStatus' })
   @IsEnum(ReviewStatus)
   status!: ReviewStatus;
 }
 
 export class ReviewQueryDto extends PaginationDto {
-  @ApiPropertyOptional({ enum: ReviewStatus, enumName: 'ReviewStatus' })
+  @ApiPropertyOptional({ enum: ReviewStatus, enumName: 'DecisionStatus' })
   @IsOptional()
   @IsEnum(ReviewStatus)
   status?: ReviewStatus;
@@ -268,7 +268,7 @@ export class WarrantyClaimDto {
   @ApiProperty({ type: String, nullable: true }) warrantyUntil!: string | null;
   @ApiProperty({ description: 'On the day of the claim' })
   isWithinWarranty!: boolean;
-  @ApiProperty({ enum: ReviewStatus, enumName: 'ReviewStatus' })
+  @ApiProperty({ enum: ReviewStatus, enumName: 'WarrantyClaimStatus' })
   status!: ReviewStatus;
   @ApiProperty({ type: String, nullable: true }) adminNote!: string | null;
   @ApiProperty({ type: UserRefDto, nullable: true })
@@ -383,7 +383,7 @@ export class ProductVerificationDto {
   @ApiProperty({ description: 'In one line' }) fullAddress!: string;
   @ApiProperty({ type: LinkedFileDto, nullable: true })
   invoice!: LinkedFileDto | null;
-  @ApiProperty({ enum: ReviewStatus, enumName: 'ReviewStatus' })
+  @ApiProperty({ enum: ReviewStatus, enumName: 'ProductVerificationStatus' })
   status!: ReviewStatus;
   @ApiProperty({ type: String, nullable: true }) adminNote!: string | null;
   @ApiProperty({ type: UserRefDto, nullable: true })

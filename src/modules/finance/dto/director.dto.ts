@@ -12,10 +12,18 @@ import {
   MaxLength,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  LargeLimit,
+  MAX_LARGE_LIMIT,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 import type { PaginatedResult } from '../../../common/pagination/paginated-result.interface.js';
-import { UPDATE_DTO_OPTIONS } from '../../../common/validation/optional-not-null.js';
+import {
+  IsOptionalNotNull,
+  UPDATE_DTO_OPTIONS,
+} from '../../../common/validation/optional-not-null.js';
 import { CreateUserAccountDto } from '../../accounts/dto/user-account.dto.js';
 import {
   BranchRefDto,
@@ -31,7 +39,16 @@ export class CreateDirectorDto extends OmitType(CreateUserAccountDto, [
   'kind',
   'phone',
   'title',
+  'roleId',
 ] as const) {
+  @ApiPropertyOptional({
+    description:
+      'Role ID from GET /roles. Default the role named "Director" (400 when there is none).',
+  })
+  @IsOptionalNotNull()
+  @IsUUID()
+  roleId?: string;
+
   @ApiProperty({ example: '+8801712345678' })
   @Transform(trim)
   @Matches(/^\+?[0-9 ()-]{6,20}$/, { message: 'phone must be a phone number' })
@@ -64,6 +81,13 @@ export class DirectorBranchesDto {
 }
 
 export class DirectorListQueryDto extends PaginationDto {
+  @LargeLimit()
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return MAX_LARGE_LIMIT;
+  }
+
   @ApiPropertyOptional({
     description:
       'Totals of one branch; default the selected one, else every branch you work in',
@@ -86,6 +110,18 @@ export class DirectorDto extends DirectorTotalsDto {
   @ApiProperty({ type: String, nullable: true }) title!: string | null;
   @ApiProperty() email!: string;
   @ApiProperty({ type: String, nullable: true }) phone!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '512px photo; link valid 1 hour',
+  })
+  photoUrl!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '128px copy, for lists',
+  })
+  photoThumbUrl!: string | null;
   @ApiProperty() isActive!: boolean;
   @ApiProperty({
     type: [BranchRefDto],
@@ -111,6 +147,13 @@ export class DirectorBranchBalanceDto extends DirectorTotalsDto {
 }
 
 export class DirectorMovementQueryDto extends PeriodQueryDto {
+  @LargeLimit()
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return MAX_LARGE_LIMIT;
+  }
+
   @ApiPropertyOptional({ description: 'One director' })
   @IsOptional()
   @IsUUID()

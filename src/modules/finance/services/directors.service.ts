@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -17,6 +18,7 @@ import {
 } from '../../../common/pagination/paginated-result.interface.js';
 import { toCalendarDate } from '../../../common/time/calendar-date.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
 import type { Plain } from '../../../common/types/plain.js';
 import { moneyText } from '../../../common/validation/money.js';
 import { PrismaService } from '../../../database/prisma.service.js';
@@ -30,6 +32,8 @@ import { AccountRulesService } from '../../accounts/services/account-rules.servi
 import { AccountsService } from '../../accounts/services/accounts.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
+import { PartyFilesService } from '../../contacts/party-files.service.js';
+import { fileLinkSelect } from '../../files/files.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import type {
   CreateDirectorDto,
@@ -45,6 +49,7 @@ import type {
 import type { DirectorKind } from '../money-entry-rules.js';
 
 const include = {
+  photo: { select: fileLinkSelect },
   directorBranches: {
     include: { branch: { select: branchRefSelect } },
     orderBy: { branch: { code: 'asc' } },
@@ -126,6 +131,7 @@ export class DirectorsService {
     private readonly accounts: AccountsService,
     private readonly rules: AccountRulesService,
     private readonly accounting: AccountingSupport,
+    private readonly files: PartyFilesService,
   ) {}
 
   async list(
@@ -163,7 +169,12 @@ export class DirectorsService {
       branches,
     );
     return createPaginatedResult(
-      rows.map((row) => toDto(row, sums, scope)),
+      await Promise.all(
+        rows.map(async (row) => ({
+          ...toDto(row, sums, scope),
+          ...(await this.photoLinks(row)),
+        })),
+      ),
       total,
       query.page,
       query.limit,
@@ -177,7 +188,81 @@ export class DirectorsService {
   ): Promise<DirectorDto> {
     const branches = this.accounting.branches(scope, branchId);
     const row = await this.load(id);
-    return toDto(row, await this.sums([id], branches), scope);
+    return {
+      ...toDto(row, await this.sums([id], branches), scope),
+      ...(await this.photoLinks(row)),
+    };
+  }
+
+  /** Sets the director's photo (square WebP), replacing the previous one. */
+  async setPhoto(
+    actor: AuthenticatedUser,
+    scope: BranchScope,
+    id: string,
+    file: FileToUpload | undefined,
+  ): Promise<DirectorDto> {
+    const before = await this.load(id);
+    const stored = await this.files.storeImage(file, 'photo', actor.id);
+    await this.files.replace(stored, before.photoFileId, () =>
+      this.savePhoto(before, stored),
+    );
+    return this.findById(scope, id);
+  }
+
+  async removePhoto(scope: BranchScope, id: string): Promise<DirectorDto> {
+    const before = await this.load(id);
+    if (before.photoFileId) {
+      await this.savePhoto(before, null);
+      await this.files.discard(before.photoFileId);
+    }
+    return this.findById(scope, id);
+  }
+
+  private async savePhoto(before: Row, fileId: string | null): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: before.id },
+        data: { photoFileId: fileId },
+      });
+      await this.audit.record(
+        {
+          entityType: AuditEntity.User,
+          entityId: before.id,
+          entityLabel: before.email,
+          action: AuditAction.UPDATED,
+          before: { photo: before.photoFileId ? 'set' : null },
+          after: {
+            photo: fileId ? (before.photoFileId ? 'replaced' : 'set') : null,
+          },
+        },
+        tx,
+      );
+    });
+  }
+
+  private async photoLinks(row: Row) {
+    const [photoUrl, photoThumbUrl] = await Promise.all([
+      this.files.link(row.photo),
+      this.files.link(row.photo, 128),
+    ]);
+    return { photoUrl, photoThumbUrl };
+  }
+
+  /** The role a director gets when none is sent: the one named "Director". */
+  private async defaultRoleId(): Promise<string> {
+    const role = await this.prisma.role.findFirst({
+      where: {
+        name: { equals: 'Director', mode: 'insensitive' },
+        apiClient: null,
+      },
+      select: { id: true },
+    });
+    if (!role) {
+      throw new BadRequestException(
+        'Send roleId: there is no role named "Director" to give by default.',
+      );
+    }
+    return role.id;
   }
 
   async statistics(
@@ -305,6 +390,7 @@ export class DirectorsService {
   ): Promise<DirectorDto> {
     const account = await this.accounts.create(actor, scope, {
       ...(dto as Plain<CreateDirectorDto>),
+      roleId: dto.roleId ?? (await this.defaultRoleId()),
       kind: UserKind.DIRECTOR,
     });
     await this.prisma.directorBranch.createMany({
@@ -468,7 +554,12 @@ export function totalsOf(
   };
 }
 
-function toDto(row: Row, all: SumRow[], scope: BranchScope): DirectorDto {
+/** Without the photo links, which need signing. */
+function toDto(
+  row: Row,
+  all: SumRow[],
+  scope: BranchScope,
+): Omit<DirectorDto, 'photoUrl' | 'photoThumbUrl'> {
   const sums = all.filter((s) => s.directorId === row.id);
   const last = (key: 'lastDeposit' | 'lastWithdrawal') => {
     const times = sums.flatMap((s) => (s[key] ? [s[key].getTime()] : []));

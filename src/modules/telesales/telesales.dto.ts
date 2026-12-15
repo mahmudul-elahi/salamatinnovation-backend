@@ -32,7 +32,12 @@ const toList = ({ value }: { value: unknown }) =>
     : value;
 
 const Ids = (description: string) => (target: object, key: string) => {
-  ApiPropertyOptional({ type: String, description })(target, key);
+  ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    maxItems: 100,
+    description: `${description}: repeat the key (?ids=a&ids=b) or send one comma-separated value (?ids=a,b)`,
+  })(target, key);
   IsOptional()(target, key);
   Transform(toList)(target, key);
   IsArray()(target, key);
@@ -51,10 +56,10 @@ export class TelesaleQueryDto extends PaginationDto {
   @IsDay('to')
   to?: string;
 
-  @Ids('Results, comma-separated')
+  @Ids('Results')
   resultIds?: string[];
 
-  @Ids('Salespeople, comma-separated')
+  @Ids('Salespeople')
   salesmanIds?: string[];
 
   @ApiPropertyOptional({ example: 'WhatsApp' })

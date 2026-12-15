@@ -9,7 +9,12 @@ import {
   MaxLength,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  LargeLimit,
+  MAX_LARGE_LIMIT,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
 import {
   BranchRefDto,
   ContactRefDto,
@@ -155,6 +160,13 @@ export const CONTACT_ROLES = ['customer', 'supplier'] as const;
 export const BALANCE_SIDES = ['debit', 'credit'] as const;
 
 export class LedgerListQueryDto extends PaginationDto {
+  @LargeLimit()
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return MAX_LARGE_LIMIT;
+  }
+
   @ApiPropertyOptional({ description: 'One branch (else as usual)' })
   @IsOptional()
   @IsUUID()
@@ -174,7 +186,30 @@ export class LedgerListQueryDto extends PaginationDto {
   role?: (typeof CONTACT_ROLES)[number];
 }
 
+export class LedgerRolesDto {
+  @ApiProperty() customer!: boolean;
+  @ApiProperty() supplier!: boolean;
+  @ApiProperty() usedSeller!: boolean;
+}
+
 export class LedgerContactDto extends ContactRefDto {
+  @ApiProperty({ type: String, nullable: true }) email!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '50000.00',
+    description: 'null: no limit set',
+  })
+  creditLimit!: string | null;
+
+  @ApiProperty({
+    type: LedgerRolesDto,
+    description:
+      'Customer = client, supplier or used-device seller = vendor. Ageing of what they owe: GET /receivables (and /payables).',
+  })
+  roles!: LedgerRolesDto;
+
   @ApiProperty({ example: '2000.00' })
   debit!: string;
 
@@ -278,6 +313,13 @@ export class DueListDto {
 }
 
 export class TransactionListQueryDto extends PeriodQueryDto {
+  @LargeLimit()
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return MAX_LARGE_LIMIT;
+  }
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

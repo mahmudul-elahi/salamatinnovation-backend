@@ -32,6 +32,7 @@ import {
   UpdateGiftRuleDto,
 } from '../dto/gift-rule.dto.js';
 import { GiftRulesService } from '../services/gift-rules.service.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 
 const ID_PARAM = { name: 'id', description: 'Gift set-up ID' };
 
@@ -77,6 +78,7 @@ export class GiftRulesController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('gifts:write')
   @ApiOperation({
     summary: 'Set up the gifts of a product',

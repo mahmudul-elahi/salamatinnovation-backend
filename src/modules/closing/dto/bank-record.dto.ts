@@ -56,7 +56,7 @@ export class CreateBankRecordDto {
 
   @ApiPropertyOptional({
     description:
-      "Where the money came from or went. Default the branch's cash method, when it has one only; a TRANSFER needs it.",
+      "Where the money came from or went. Default the branch's cash method, when it has one only (a TRANSFER without it goes to that cash method too).",
   })
   @IsOptionalNotNull()
   @IsUUID()

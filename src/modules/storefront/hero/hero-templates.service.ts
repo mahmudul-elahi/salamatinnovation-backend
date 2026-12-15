@@ -5,6 +5,7 @@ import { AuditEntity } from '../../audit/audit.constants.js';
 import type { AuditSnapshot } from '../../audit/audit.service.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { checkContent } from './hero-campaigns.service.js';
+import { contentSummary } from './hero-rules.js';
 import type {
   CreateHeroTemplateDto,
   HeroTemplateDto,
@@ -139,6 +140,7 @@ const summary = (row: HeroTemplate): HeroTemplateSummaryDto => ({
   description: row.description,
   thumbnailUrl: row.thumbnailUrl,
   schemaVersion: row.schemaVersion,
+  ...contentSummary(row.content),
   sortOrder: row.sortOrder,
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,

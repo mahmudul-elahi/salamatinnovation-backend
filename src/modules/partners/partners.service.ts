@@ -124,9 +124,10 @@ export class PartnersService {
     const where: Prisma.PartnerWhereInput = types?.length
       ? { type: { in: types } }
       : {};
-    const [byStatus, byTier, newThisMonth] = await Promise.all([
+    const [byStatus, byTier, byType, newThisMonth] = await Promise.all([
       this.prisma.partner.groupBy({ by: ['status'], where, _count: true }),
       this.prisma.partner.groupBy({ by: ['tier'], where, _count: true }),
+      this.prisma.partner.groupBy({ by: ['type'], where, _count: true }),
       this.prisma.partner.count({
         where: { ...where, createdAt: { gte: this.monthStart() } },
       }),
@@ -139,10 +140,15 @@ export class PartnersService {
       Object.values(PartnerTier).map((t) => [t, 0]),
     ) as Record<PartnerTier, number>;
     for (const row of byTier) tier[row.tier] = row._count;
+    const type = Object.fromEntries(
+      Object.values(PartnerType).map((t) => [t, 0]),
+    ) as Record<PartnerType, number>;
+    for (const row of byType) type[row.type] = row._count;
     return {
       total: Object.values(status).reduce((a, b) => a + b, 0),
       byStatus: status,
       byTier: tier,
+      byType: type,
       newThisMonth,
     };
   }

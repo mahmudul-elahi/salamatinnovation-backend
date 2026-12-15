@@ -60,6 +60,7 @@ import {
 } from './integrations.dto.js';
 import { WebhookEndpointsService } from './webhook-endpoints.service.js';
 import { WEBHOOK_EVENTS } from './webhook-events.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 const CLIENT_ID = { name: 'id', description: 'API client ID' };
 const NO_CLIENT = { description: 'No API client with this ID.' };
@@ -342,6 +343,7 @@ export class WebhookEndpointsController {
   }
 
   @Post(':id/test')
+  @IdempotentRoute()
   @HttpCode(200)
   @RequirePermissions('webhooks:manage')
   @ApiParam(ENDPOINT_ID)
@@ -373,6 +375,7 @@ export class WebhookEndpointsController {
   }
 
   @Post(':id/deliveries/:deliveryId/redeliver')
+  @IdempotentRoute()
   @RequirePermissions('webhooks:manage')
   @ApiParam(ENDPOINT_ID)
   @ApiParam({ name: 'deliveryId', description: 'Delivery ID' })

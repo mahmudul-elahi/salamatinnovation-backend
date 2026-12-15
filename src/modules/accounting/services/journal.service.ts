@@ -322,6 +322,10 @@ function toDto(row: ListRow | DetailRow): Plain<JournalEntryDto> {
     amount: moneyText(amount)!,
     reversalOf: row.reversalOf,
     reversedBy: row.reversedBy,
+    canReverse:
+      row.sourceType === JournalSource.Manual &&
+      !row.reversedBy &&
+      !row.reversalOf,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
   };

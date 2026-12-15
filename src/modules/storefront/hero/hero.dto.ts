@@ -529,6 +529,15 @@ export class HeroTemplateSummaryDto {
   @ApiProperty() description!: string;
   @ApiProperty({ type: String, nullable: true }) thumbnailUrl!: string | null;
   @ApiProperty(SCHEMA_VERSION) schemaVersion!: number;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'cinema',
+    description: "The content's layout preset",
+  })
+  preset!: string | null;
+  @ApiProperty() zoneCount!: number;
+  @ApiProperty() slideCount!: number;
   @ApiProperty() sortOrder!: number;
   @ApiProperty() createdAt!: Date;
   @ApiProperty() updatedAt!: Date;

@@ -105,6 +105,7 @@ export class DocumentJobsService {
       .map((kind) => ({
         kind: kind.kind,
         description: kind.description,
+        permission: kind.permission,
         formats: [...kind.formats],
         params: z.toJSONSchema(kind.params, {
           io: 'input',

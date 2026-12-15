@@ -596,4 +596,18 @@ describe('Chat inbox (e2e)', { timeout: 30_000 }, () => {
       (await http().get('/api/chat/conversations').set(as('cashier'))).status,
     ).toBe(403);
   });
+
+  it('lists the people who may answer chats', async () => {
+    const res = await http().get('/api/chat/agents').set(as('agent'));
+    expect(res.status).toBe(200);
+    const items = data(res).items as { id: string; isManager: boolean }[];
+    expect(items.find((a) => a.id === ids.agent)).toMatchObject({
+      name: `${tag} agent`,
+      isManager: false,
+      openConversations: expect.any(Number),
+    });
+    expect(
+      (await http().get('/api/chat/agents').set(as('cashier'))).status,
+    ).toBe(403);
+  });
 });

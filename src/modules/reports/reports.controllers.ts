@@ -16,7 +16,10 @@ import type { RequestUser } from '../../common/types/authenticated-user.js';
 import type { BranchScope } from '../branches/branch-scope.js';
 import { CurrentBranch } from '../branches/decorators/current-branch.decorator.js';
 import { ReportCatalogDto, ReportPageDto } from './dto/report.dto.js';
-import { ReportsService } from './reports.service.js';
+import { REPORTS, ReportsService } from './reports.service.js';
+
+const REPORT_KEYS = REPORTS.map((r) => r.key);
+const STATEMENT_KEYS = REPORTS.filter((r) => r.statement).map((r) => r.key);
 
 const QUERY = {
   name: 'filters',
@@ -51,7 +54,7 @@ export class ReportsController {
 
   @Get(':key')
   @RequirePermissions('reports:read')
-  @ApiParam({ name: 'key', example: 'sales' })
+  @ApiParam({ name: 'key', enum: REPORT_KEYS, enumName: 'ReportKey' })
   @ApiQuery(QUERY)
   @ApiOperation({
     summary: 'A page of a report, with totals over every matching row',
@@ -88,7 +91,11 @@ export class StatementsController {
 
   @Get(':key')
   @RequirePermissions('statements:read')
-  @ApiParam({ name: 'key', example: 'sales' })
+  @ApiParam({
+    name: 'key',
+    enum: STATEMENT_KEYS,
+    enumName: 'StatementKey',
+  })
   @ApiQuery(QUERY)
   @ApiOperation({
     summary: "Today's rows of a report (stock: what is in hand now)",

@@ -304,7 +304,9 @@ export class LedgersService {
                SUM(GREATEST(-net, 0)) AS credit
         FROM per_entry GROUP BY "contactId"
       ), listed AS (
-        SELECT c.id, c.name, c."businessName", c.phone, c."createdAt",
+        SELECT c.id, c.name, c."businessName", c.phone, c.email,
+               c."creditLimit", c."isCustomer", c."isSupplier",
+               c."isUsedSeller", c."createdAt",
                COALESCE(b.debit, 0) AS debit, COALESCE(b.credit, 0) AS credit
         FROM contacts c
         LEFT JOIN b ON b."contactId" = c.id
@@ -322,12 +324,19 @@ export class LedgersService {
           name: string;
           businessName: string | null;
           phone: string;
+          email: string | null;
+          creditLimit: string | null;
+          isCustomer: boolean;
+          isSupplier: boolean;
+          isUsedSeller: boolean;
           debit: string;
           credit: string;
         }[]
       >`
         ${listed}
-        SELECT id, name, "businessName", phone, debit::text, credit::text
+        SELECT id, name, "businessName", phone, email,
+               "creditLimit"::text AS "creditLimit", "isCustomer",
+               "isSupplier", "isUsedSeller", debit::text, credit::text
         FROM listed
         ORDER BY "createdAt" DESC, id
         OFFSET ${query.skip} LIMIT ${query.limit}`,
@@ -338,6 +347,13 @@ export class LedgersService {
         name: row.name,
         businessName: row.businessName,
         phone: row.phone,
+        email: row.email,
+        creditLimit: row.creditLimit === null ? null : text(row.creditLimit),
+        roles: {
+          customer: row.isCustomer,
+          supplier: row.isSupplier,
+          usedSeller: row.isUsedSeller,
+        },
         debit: text(row.debit),
         credit: text(row.credit),
         balance: text(new Decimal(row.debit).minus(row.credit).toString()),

@@ -6,10 +6,12 @@ import {
 import {
   ChatConversationStatus,
   Prisma,
+  UserKind,
   type WhatsAppTemplate,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import type {
+  ChatAgentDto,
   ChatLabelDto,
   ChatTeamDto,
   CreateChatLabelDto,
@@ -41,6 +43,63 @@ export class ChatSetup {
     private readonly prisma: PrismaService,
     private readonly graph: MetaGraph,
   ) {}
+
+  // ------------------------------------------------------------------ agents
+
+  /**
+   * Who a conversation can be given to: active people who may reply in chat
+   * (chat:reply or chat:manage, or a super admin).
+   */
+  async agents(): Promise<ChatAgentDto[]> {
+    const chatRights = ['chat:reply', 'chat:manage'];
+    const rows = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+        kind: { not: UserKind.API_CLIENT },
+        OR: [
+          { isSuperAdmin: true },
+          {
+            role: {
+              permissions: {
+                some: { permission: { name: { in: chatRights } } },
+              },
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        title: true,
+        isSuperAdmin: true,
+        role: {
+          select: {
+            permissions: {
+              where: { permission: { name: 'chat:manage' } },
+              select: { permissionId: true },
+            },
+          },
+        },
+        _count: {
+          select: {
+            chatConversations: {
+              where: { status: ChatConversationStatus.OPEN },
+            },
+          },
+        },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      title: row.title,
+      isManager:
+        row.isSuperAdmin === true || (row.role?.permissions.length ?? 0) > 0,
+      openConversations: row._count.chatConversations,
+    }));
+  }
 
   // ------------------------------------------------------------------- teams
 

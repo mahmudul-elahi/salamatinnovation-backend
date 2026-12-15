@@ -4,6 +4,7 @@ import {
   IntersectionType,
   PartialType,
 } from '@nestjs/swagger';
+import { enumCountsProperty } from '../../../common/openapi/enum-counts.js';
 import { ReviewStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
@@ -105,22 +106,15 @@ export class RatingSummaryDto {
   @ApiProperty({ type: Number, nullable: true, example: 4.6 })
   average!: number | null;
   @ApiProperty() count!: number;
-  @ApiProperty({
-    description: 'Reviews per star',
-    example: { 1: 0, 2: 0, 3: 1, 4: 2, 5: 9 },
-    type: 'object',
-    additionalProperties: { type: 'number' },
-  })
-  stars!: Record<string, number>;
+  @ApiProperty(
+    enumCountsProperty(['1', '2', '3', '4', '5'], 'Approved reviews per star'),
+  )
+  stars!: Record<'1' | '2' | '3' | '4' | '5', number>;
 }
 
 export class ReviewSummaryDto extends RatingSummaryDto {
-  @ApiProperty({
-    example: { PENDING: 4, APPROVED: 12, REJECTED: 1 },
-    type: 'object',
-    additionalProperties: { type: 'number' },
-  })
-  statuses!: Record<string, number>;
+  @ApiProperty(enumCountsProperty(ReviewStatus, 'Reviews per status'))
+  statuses!: Record<ReviewStatus, number>;
   @ApiProperty({ description: 'Approved, by someone who bought it here' })
   verified!: number;
 }

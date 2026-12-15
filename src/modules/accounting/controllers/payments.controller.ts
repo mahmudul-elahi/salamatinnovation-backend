@@ -24,7 +24,10 @@ import {
 import { BypassTransform } from '../../../common/decorators/bypass-transform.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
-import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
+import {
+  PermissionsByInput,
+  RequirePermissions,
+} from '../../../common/decorators/permissions.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { CurrentBranch } from '../../branches/decorators/current-branch.decorator.js';
@@ -86,6 +89,7 @@ export class PaymentsController {
 
   @Post('payments')
   @IdempotentRoute({ required: true })
+  @PermissionsByInput('payments:receive', 'payments:send')
   @ApiOperation({
     summary: 'Collect from a customer or pay a supplier',
     description:
@@ -107,6 +111,7 @@ export class PaymentsController {
 
   @Post('advances')
   @IdempotentRoute({ required: true })
+  @PermissionsByInput('payments:receive', 'payments:send')
   @ApiOperation({
     summary: 'Record an advance',
     description:

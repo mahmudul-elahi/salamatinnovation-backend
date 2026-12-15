@@ -743,6 +743,9 @@ export class MoneyEntriesService implements OnModuleInit {
               select: { id: true, directorId: true },
             })
           : await this.finance.method(methodId, branchId);
+    } else if (directorId) {
+      // A deposit or withdrawal without a method: the branch's cash.
+      method = await this.finance.cashMethod(branchId, 'paymentMethodId');
     }
     if (directorId && method?.directorId === directorId) {
       throw new BadRequestException(

@@ -25,7 +25,8 @@ export const optionalUrl = (max = 190) =>
 export const hexColor = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, 'Must be a colour like #2b8768')
-  .transform((value) => value.toLowerCase());
+  // Not .transform(): the API docs could not show the type then.
+  .toLowerCase();
 
 /** The file id of an uploaded image; see SettingsGroup.images. */
 export const imageKey = z.string().nullable();

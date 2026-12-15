@@ -1,4 +1,8 @@
-import { type ContactOrigin, Prisma } from '@prisma/client';
+import {
+  type ContactOrigin,
+  ContactDocumentKind,
+  Prisma,
+} from '@prisma/client';
 import { fileLinkSelect } from '../files/files.service.js';
 
 export const contactInclude = {
@@ -12,6 +16,13 @@ export const contactInclude = {
     orderBy: { branch: { code: 'asc' } },
   },
   createdBy: { select: { id: true, name: true } },
+  // The price document: the newest price list.
+  documents: {
+    where: { kind: ContactDocumentKind.PRICE_LIST },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+    select: { id: true, name: true, file: { select: fileLinkSelect } },
+  },
 } satisfies Prisma.ContactInclude;
 
 export type ContactRow = Prisma.ContactGetPayload<{

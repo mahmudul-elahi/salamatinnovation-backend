@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { AccountsModule } from '../accounts/accounts.module.js';
+import { ContactsModule } from '../contacts/contacts.module.js';
 import { CashTransfersController } from './controllers/cash-transfers.controller.js';
 import {
   ExpenseCategoriesController,
@@ -23,7 +24,7 @@ import { MoneyEntriesService } from './services/money-entries.service.js';
  * all posted through the accounting journal.
  */
 @Module({
-  imports: [AccountingModule, AccountsModule],
+  imports: [AccountingModule, AccountsModule, ContactsModule],
   controllers: [
     ...MONEY_ENTRY_CONTROLLERS,
     ExpenseCategoriesController,

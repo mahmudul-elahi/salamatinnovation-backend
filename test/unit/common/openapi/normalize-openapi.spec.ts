@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { OpenAPIObject } from '@nestjs/swagger';
-import { normalizeOpenApi } from '../../../../src/common/openapi/normalize-openapi.js';
+import {
+  NAMED_SCHEMA,
+  normalizeOpenApi,
+} from '../../../../src/common/openapi/normalize-openapi.js';
 
 const ref = { $ref: '#/components/schemas/RefDto' };
 
@@ -47,5 +50,50 @@ describe('normalizeOpenApi', () => {
       type: 'object',
       properties: { own, map },
     });
+  });
+});
+
+describe('named inline schemas', () => {
+  it('moves a marked schema into the components and points at it', () => {
+    const schema = {
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      [NAMED_SCHEMA]: 'ThingDto',
+    };
+    const out = normalizeOpenApi({
+      openapi: '3.0.0',
+      info: { title: 't', version: '1' },
+      paths: {
+        '/a': {
+          get: {
+            responses: {
+              200: {
+                description: 'ok',
+                content: { 'application/json': { schema } },
+              },
+            },
+          },
+        },
+        '/b': {
+          patch: {
+            requestBody: { content: { 'application/json': { schema } } },
+            responses: {},
+          },
+        },
+      },
+    } as unknown as OpenAPIObject);
+    const thing = { $ref: '#/components/schemas/ThingDto' };
+    expect(out.components!.schemas!.ThingDto).toEqual({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+    });
+    const a = out.paths['/a']!.get!.responses[200] as {
+      content: Record<string, { schema: unknown }>;
+    };
+    expect(a.content['application/json']!.schema).toEqual(thing);
+    const b = out.paths['/b']!.patch!.requestBody as {
+      content: Record<string, { schema: unknown }>;
+    };
+    expect(b.content['application/json']!.schema).toEqual(thing);
   });
 });

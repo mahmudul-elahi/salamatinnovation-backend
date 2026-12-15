@@ -73,6 +73,14 @@ export class FolderListQueryDto {
     message: 'parentId must be a folder ID or "root"',
   })
   parentId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Preview: canOpen as people with this role would see it (they need files:read to open any folder, and files:locked for locked ones). Needs files:locked.',
+  })
+  @IsOptional()
+  @IsUUID()
+  asRoleId?: string;
 }
 
 export class DeleteFolderQueryDto {

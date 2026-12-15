@@ -4,10 +4,14 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { z } from 'zod';
 import { RequestContext } from './common/context/request-context.js';
 import { normalizeOpenApi } from './common/openapi/normalize-openapi.js';
+import { publishRuntimeCatalogs } from './common/openapi/runtime-catalogs.js';
 import type { Env } from './config/env.schema.js';
 import { RedisIoAdapter } from './infrastructure/realtime/redis-io.adapter.js';
+import { DocumentKindRegistry } from './modules/documents/document-kind.js';
+import { LookupRegistry } from './modules/lookups/lookup.registry.js';
 
 export const API_PREFIX = 'api';
 export const SWAGGER_PATH = 'api/docs';
@@ -63,18 +67,26 @@ export function configureApp(app: NestExpressApplication): void {
   app.enableShutdownHooks();
 
   if (config.get('SWAGGER_ENABLED', { infer: true }) ?? !isProduction) {
-    const document = createOpenApiDocument(app);
-    SwaggerModule.setup(SWAGGER_PATH, app, document, {
-      jsonDocumentUrl: OPENAPI_JSON_PATH,
-      yamlDocumentUrl: OPENAPI_YAML_PATH,
-    });
+    // Built on first request, once modules have registered their lookup
+    // and document kinds (they do so on start-up, after this runs).
+    let document: ReturnType<typeof createOpenApiDocument> | undefined;
+    SwaggerModule.setup(
+      SWAGGER_PATH,
+      app,
+      () => (document ??= createOpenApiDocument(app)),
+      {
+        jsonDocumentUrl: OPENAPI_JSON_PATH,
+        yamlDocumentUrl: OPENAPI_YAML_PATH,
+      },
+    );
   }
 }
 
 /**
  * The OpenAPI document of every route. Served at /api/docs and
  * /api/openapi.json, and written by `npm run openapi:export` for the
- * frontend's generated API types. Call after the global prefix is set.
+ * frontend's generated API types. Call after the global prefix is set, and
+ * after the app is initialised, so the lookup and document kinds are known.
  */
 export function createOpenApiDocument(app: NestExpressApplication) {
   const document = SwaggerModule.createDocument(
@@ -87,6 +99,22 @@ export function createOpenApiDocument(app: NestExpressApplication) {
       .setVersion('1.0')
       .addBearerAuth()
       .build(),
+  );
+  const lookups = app.get(LookupRegistry, { strict: false });
+  const documents = app.get(DocumentKindRegistry, { strict: false });
+  publishRuntimeCatalogs(
+    document,
+    {
+      lookupKinds: lookups.all().map((k) => ({ kind: k.kind })),
+      documentKinds: documents.all().map((k) => ({
+        kind: k.kind,
+        params: z.toJSONSchema(k.params, {
+          io: 'input',
+          unrepresentable: 'any',
+        }) as Record<string, unknown>,
+      })),
+    },
+    API_PREFIX,
   );
   return normalizeOpenApi(document);
 }

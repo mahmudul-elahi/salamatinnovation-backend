@@ -74,6 +74,12 @@ export class DocumentJobListDto {
 export class DocumentKindDto {
   @ApiProperty({ example: 'employees.list' }) kind!: string;
   @ApiProperty() description!: string;
+  @ApiProperty({
+    example: 'employees:read',
+    description:
+      'Needed to request it (the list holds only kinds you may request). Downloading, listing and deleting your own documents need no permission.',
+  })
+  permission!: string;
   @ApiProperty({ enum: DOCUMENT_FORMATS, isArray: true })
   formats!: DocumentFormatName[];
   @ApiProperty({

@@ -60,6 +60,7 @@ import {
 import { SettingsAdminService } from './settings-admin.service.js';
 import { settingsApiSchema } from './settings-openapi.js';
 import { SettingsService } from './settings.service.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 const PATCH_NOTE =
   'Send only the keys that change; the others keep their values. Unknown keys and invalid values are refused (400) with the reasons.';
@@ -188,6 +189,7 @@ export class SettingsController {
   }
 
   @Post('email/test')
+  @IdempotentRoute()
   @HttpCode(200)
   @RequirePermissions('settings:write')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

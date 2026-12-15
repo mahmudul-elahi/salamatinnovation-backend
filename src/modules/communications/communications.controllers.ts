@@ -51,6 +51,7 @@ import {
 } from './dto/communications.dto.js';
 import { EventsService } from './events.service.js';
 import { HolidaysService } from './holidays.service.js';
+import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 
 const NO_HOLIDAY = { description: 'No such holiday.' };
 const NO_EVENT = { description: 'No such event, or it is not for you.' };
@@ -89,6 +90,7 @@ export class HolidaysController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('holidays:write')
   @ApiOperation({ summary: 'Add a holiday' })
   @ApiCreatedResponse({ type: HolidayDto })
@@ -150,6 +152,7 @@ export class EventsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('events:write')
   @ApiOperation({
     summary: 'Add an event',
@@ -239,6 +242,7 @@ export class AnnouncementsController {
   }
 
   @Post()
+  @IdempotentRoute()
   @RequirePermissions('announcements:write')
   @ApiOperation({
     summary: 'Add an announcement',
@@ -286,6 +290,7 @@ export class AnnouncementsController {
   }
 
   @Post(':id/attachments')
+  @IdempotentRoute()
   @RequirePermissions('announcements:write')
   @BillUpload()
   @ApiOperation({ summary: 'Attach an image or PDF (at most 10, 5 MB each)' })

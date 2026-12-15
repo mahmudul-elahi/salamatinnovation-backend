@@ -27,7 +27,16 @@ import {
   Min,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  LargeLimit,
+  MAX_LARGE_LIMIT,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
+import {
+  CUSTOMER_TYPES,
+  type CustomerType,
+} from '../../catalog/pricing/selling-price.js';
 import { IsPhone } from '../../../common/validation/phone.js';
 import {
   IsOptionalNotNull,
@@ -127,7 +136,12 @@ export class CreateContactDto {
   @MaxLength(2000)
   note?: string | null;
 
-  @ApiPropertyOptional({ enum: Gender, enumName: 'Gender' })
+  @ApiPropertyOptional({
+    enum: Gender,
+    enumName: 'Gender',
+    nullable: true,
+    description: 'null clears it.',
+  })
   @IsOptional()
   @IsEnum(Gender)
   gender?: Gender | null;
@@ -225,6 +239,28 @@ export class CreateContactDto {
   areaId?: number | null;
 
   @ApiPropertyOptional({
+    example: 'Dhaka',
+    maxLength: 100,
+    description:
+      'Instead of districtId: the district by name, as GET /lookups/districts shows it (case and a "District" suffix ignored). 400 when no district has it.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  districtName?: string;
+
+  @ApiPropertyOptional({
+    example: 'Mirpur',
+    maxLength: 150,
+    description:
+      'Instead of areaId: the area by name, looked for in the district (districtId or districtName) when given. 400 when none or several match.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  areaName?: string;
+
+  @ApiPropertyOptional({
     type: String,
     nullable: true,
     example: '1216',
@@ -274,6 +310,13 @@ export const CONTACT_SORT_FIELDS = [
 ] as const;
 
 export class ContactQueryDto extends PaginationDto {
+  @LargeLimit()
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return MAX_LARGE_LIMIT;
+  }
+
   @ApiPropertyOptional({
     enum: CONTACT_SORT_FIELDS,
     description: 'Default: newest first',
@@ -391,6 +434,12 @@ class BranchRefDto extends NamedDto {
   @ApiProperty() code!: string;
 }
 
+export class ContactPriceDocumentDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ example: 'Price list December 2026.pdf' }) name!: string;
+  @ApiProperty({ description: 'Download link, valid 1 hour' }) url!: string;
+}
+
 export class ContactDto {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
@@ -433,6 +482,20 @@ export class ContactDto {
   @ApiProperty({ type: String, nullable: true }) photoUrl!: string | null;
   @ApiProperty({ type: String, nullable: true }) photoThumbUrl!: string | null;
   @ApiProperty({ type: String, nullable: true }) logoUrl!: string | null;
+  @ApiProperty({
+    enum: CUSTOMER_TYPES,
+    enumName: 'CustomerType',
+    description:
+      'The price a sale to them uses when a line has no unitPrice: DEALER or B2B when an active partner of that type has this phone as primary phone, else RETAIL. Set by the partner record, not here.',
+  })
+  priceType!: CustomerType;
+  @ApiProperty({
+    type: ContactPriceDocumentDto,
+    nullable: true,
+    description:
+      'The newest PRICE_LIST document. PUT /contacts/{id}/price-document replaces it.',
+  })
+  priceDocument!: ContactPriceDocumentDto | null;
   @ApiProperty({ type: String, nullable: true, example: '50000.0000' })
   creditLimit!: string | null;
   @ApiProperty({

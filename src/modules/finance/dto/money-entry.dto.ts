@@ -111,12 +111,13 @@ export class CreateDirectorEntryDto extends MoneyEntryInputDto {
   @IsUUID()
   directorId!: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     description:
-      "Where the money went in or came out, usable in the branch; not the director's own method",
+      "Where the money went in or came out, usable in the branch; not the director's own method. Default the branch's cash method (400 when it has none or several).",
   })
+  @IsOptionalNotNull()
   @IsUUID()
-  paymentMethodId!: string;
+  paymentMethodId?: string;
 }
 
 export class UpdateDirectorEntryDto extends PartialType(
