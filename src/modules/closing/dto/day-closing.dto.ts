@@ -82,10 +82,10 @@ export class CountDto {
 }
 
 export class SubmitDayDto {
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: [CountDto],
     description:
-      'What each payment method really holds. Every cash method listed for the day is needed; the others may be left out.',
+      'What each payment method really holds. Optional when tenders are sent. Every cash method listed for the day must be counted, here or through tenders; the others may be left out.',
   })
   @IsOptional()
   @IsArray()
