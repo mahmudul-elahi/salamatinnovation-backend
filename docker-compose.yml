@@ -1,5 +1,6 @@
 # Local development dependencies: PostgreSQL, Redis, MinIO.
 # Start with: docker compose up -d
+# Mail catcher (optional): docker compose --profile mail up -d mailpit
 services:
   postgres:
     image: postgres:17-alpine
@@ -50,6 +51,20 @@ services:
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
+
+  # Catches every email the app sends; read them at http://localhost:8025.
+  # Optional: docker compose --profile mail up -d mailpit, then set
+  # SMTP_HOST=localhost and SMTP_PORT=1025 (no user or password).
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: salamat-mailpit
+    restart: unless-stopped
+    profiles: [mail]
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 5000
 
   # Malware scanner for uploads; optional: docker compose --profile scan up.
   # Set CLAMAV_HOST=localhost to use it. It downloads its signatures on
