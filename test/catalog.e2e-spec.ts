@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hash } from '@node-rs/bcrypt';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import ExcelJS from 'exceljs';
 import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
@@ -852,6 +853,155 @@ describe('Catalog: categories, brands, attributes, products, prices (e2e)', () =
         .delete(`/api/attributes/${ids.storage}`)
         .set(as('admin'));
       expect(attribute.status).toBe(409);
+    });
+  });
+
+  describe('import from a spreadsheet', () => {
+    const sheet = async (rows: unknown[][]) => {
+      const workbook = new ExcelJS.Workbook();
+      const ws = workbook.addWorksheet('Products');
+      for (const row of rows) ws.addRow(row);
+      return Buffer.from(await workbook.xlsx.writeBuffer());
+    };
+
+    it('serves a template listing the categories, brands and options', async () => {
+      const res = await http()
+        .get('/api/products/import/template')
+        .set(as('admin'))
+        .buffer(true)
+        .parse((r, done) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => done(null, Buffer.concat(chunks)));
+        });
+      expect(res.status).toBe(200);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(res.body as ArrayBuffer);
+      expect(workbook.worksheets.map((w) => w.name)).toEqual([
+        'Products',
+        'Categories',
+        'Brands',
+        'Options',
+        'How to fill',
+      ]);
+      const paths = workbook
+        .getWorksheet('Categories')!
+        .getColumn(1)
+        .values.map(String);
+      expect(paths).toContain(`${tag} Phones > ${tag} Android`);
+    });
+
+    it('adds products with their variants and reports the bad ones', async () => {
+      const file = await sheet([
+        [
+          'Product Name',
+          'Category',
+          'Brand',
+          'SKU',
+          'Options',
+          'MRP',
+          'Dealer Price',
+        ],
+        [
+          `${tag} Imported Phone`,
+          `${tag} Android`,
+          `${tag} Samsung`,
+          `${tag}-IMP-128`,
+          `${tag} Storage: 128GB`,
+          50000,
+          45000,
+        ],
+        [
+          `${tag} Imported Phone`,
+          null,
+          null,
+          `${tag}-IMP-256`,
+          `${tag} Storage: 256GB`,
+          '55,000',
+          null,
+        ],
+        [
+          `${tag} Imported Cable`,
+          `${tag} Phones`,
+          null,
+          `${tag}-IMP-CABLE`,
+          null,
+          300,
+          null,
+        ],
+        [
+          `${tag} Bad Brand`,
+          `${tag} Android`,
+          'No Such Brand',
+          `${tag}-IMP-BAD`,
+          null,
+          10,
+          null,
+        ],
+        [
+          `${tag} Bad Option`,
+          `${tag} Android`,
+          null,
+          `${tag}-IMP-OPT`,
+          `${tag} Storage: 1TB`,
+          10,
+          null,
+        ],
+        [
+          `${tag} Too Cheap`,
+          `${tag} Android`,
+          null,
+          `${tag}-IMP-DEAL`,
+          null,
+          10,
+          20,
+        ],
+      ]);
+      const res = await http()
+        .post('/api/products/import')
+        .set(as('admin'))
+        .attach('file', file, 'products.xlsx');
+      expect(res.status).toBe(201);
+      expect(data(res)).toMatchObject({
+        total: 6,
+        imported: 2,
+        variants: 3,
+        failedCount: 3,
+      });
+      expect(data(res).failures.map((f: { row: number }) => f.row)).toEqual([
+        5, 6, 7,
+      ]);
+      expect(data(res).failures[0].errors[0].column).toBe('Brand');
+      expect(data(res).failures[1].errors[0].message).toMatch(/1TB/);
+      expect(data(res).failureReportUrl).toEqual(expect.any(String));
+
+      const phone = await prisma.product.findFirstOrThrow({
+        where: { name: `${tag} Imported Phone` },
+        include: { variants: { include: { price: true } } },
+      });
+      expect(phone).toMatchObject({
+        categoryId: ids.android,
+        brandId: ids.brand,
+      });
+      expect(phone.variants.map((v) => v.sku).sort()).toEqual([
+        `${tag}-IMP-128`,
+        `${tag}-IMP-256`,
+      ]);
+
+      // The same file again: the SKUs are taken now.
+      const again = await http()
+        .post('/api/products/import')
+        .set(as('admin'))
+        .attach('file', file, 'products.xlsx');
+      expect(data(again)).toMatchObject({ imported: 0, failedCount: 6 });
+    });
+
+    it('needs prices:write', async () => {
+      const res = await http()
+        .post('/api/products/import')
+        .set(as('editor'))
+        .attach('file', await sheet([['Product Name']]), 'products.xlsx');
+      expect(res.status).toBe(403);
     });
   });
 });

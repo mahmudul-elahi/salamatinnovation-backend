@@ -454,6 +454,7 @@ describe('Contacts and partners (e2e)', () => {
         .set(auth());
       expect(template.status).toBe(200);
       expect(template.headers['content-type']).toMatch(/spreadsheetml/);
+      expect(template.text ?? '').not.toContain('"success"');
     });
 
     it('finds contacts in the lookups for any signed-in user', async () => {

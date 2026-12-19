@@ -36,6 +36,7 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { BypassTransform } from '../../common/decorators/bypass-transform.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
@@ -148,6 +149,7 @@ export class ContactsController {
   }
 
   @Get('import/template')
+  @BypassTransform()
   @RequirePermissions('contacts:write')
   @ApiOperation({
     summary: 'Contact import template',

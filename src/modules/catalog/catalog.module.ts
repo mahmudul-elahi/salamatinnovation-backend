@@ -7,6 +7,7 @@ import {
   PricingController,
   ProductsController,
 } from './controllers/products.controller.js';
+import { ProductsImportService } from './import/products-import.service.js';
 import { PricingService } from './pricing/pricing.service.js';
 import { AttributesService } from './services/attributes.service.js';
 import { BrandsService } from './services/brands.service.js';
@@ -33,6 +34,7 @@ import { VariantUsageRegistry } from './variant-usage.registry.js';
     BrandsService,
     AttributesService,
     ProductsService,
+    ProductsImportService,
     PricingService,
     VariantUsageRegistry,
     CatalogLookups,

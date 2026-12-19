@@ -3,19 +3,27 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
+  MaxFileSizeValidator,
   Param,
+  ParseFilePipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Put,
   Query,
+  StreamableFile,
   UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -23,9 +31,14 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiPayloadTooLargeResponse,
+  ApiProduces,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { BypassTransform } from '../../../common/decorators/bypass-transform.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
 import type { RequestUser } from '../../../common/types/authenticated-user.js';
 import type { FileToUpload } from '../../../common/types/file-to-upload.js';
@@ -33,6 +46,8 @@ import {
   PublicImageUpload,
   publicImagePipe,
 } from '../../../infrastructure/images/image-upload.decorator.js';
+import { MIME_TYPES } from '../../documents/document-kind.js';
+import { ProductImportResultDto } from '../dto/product-import.dto.js';
 import { PricingQueryDto, VariantPricingDto } from '../dto/pricing.dto.js';
 import {
   CreateProductDto,
@@ -45,15 +60,20 @@ import {
   VariantsUpdateDto,
 } from '../dto/product.dto.js';
 import { PricingService } from '../pricing/pricing.service.js';
+import { ProductsImportService } from '../import/products-import.service.js';
 import { ProductsService } from '../services/products.service.js';
 
 const ID_PARAM = { name: 'id', description: 'Product ID' };
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
 @ApiTags('Catalog: products')
 @ApiBearerAuth()
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly products: ProductsService) {}
+  constructor(
+    private readonly products: ProductsService,
+    private readonly importer: ProductsImportService,
+  ) {}
 
   @Get()
   @RequirePermissions('products:read')
@@ -65,6 +85,71 @@ export class ProductsController {
   @ApiOkResponse({ type: ProductListDto })
   list(@Query() query: ProductListQueryDto) {
     return this.products.list(query);
+  }
+
+  @Get('import/template')
+  @BypassTransform()
+  @RequirePermissions('products:write')
+  @ApiOperation({
+    summary: 'Product import template',
+    description:
+      'The Excel file to fill for POST /products/import: the Products sheet with example rows and drop-downs, a How to fill sheet, and the categories, brands and options on file to copy names from.',
+  })
+  @ApiProduces(MIME_TYPES.xlsx)
+  @Header('Content-Type', MIME_TYPES.xlsx)
+  @Header('Content-Disposition', 'attachment; filename="products-import.xlsx"')
+  async importTemplate(): Promise<StreamableFile> {
+    return new StreamableFile(await this.importer.template());
+  }
+
+  @Post('import')
+  @RequirePermissions('products:write')
+  @IdempotentRoute()
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMPORT_BYTES, files: 1 },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description:
+            'Excel (.xlsx) or CSV, at most 10 MB and 2,000 rows, laid out as GET /products/import/template. Required columns: Product Name, Category, SKU, MRP.',
+        },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: 'Import products',
+    description:
+      'Adds many products at once. One row per variant; rows with the same Product Name are one product, its details read from its first row. Category, Brand and Options ("RAM: 8GB, Storage: 256GB") are written by name and must exist. Each product is saved as POST /products would save it; a product with any bad row is not saved at all, and its rows are listed with failureReportUrl, a spreadsheet to fix and upload again. Needs prices:write, and products:publish for Online = yes.',
+  })
+  @ApiCreatedResponse({ type: ProductImportResultDto })
+  @ApiBadRequestResponse({
+    description: 'Not an Excel or CSV file, or too many rows.',
+  })
+  @ApiForbiddenResponse({ description: 'Missing prices:write.' })
+  @ApiUnprocessableEntityResponse({
+    description: 'Required columns missing (code MISSING_COLUMNS).',
+  })
+  @ApiPayloadTooLargeResponse({ description: 'Larger than 10 MB.' })
+  import(
+    @CurrentUser() actor: RequestUser,
+    @UploadedFile(
+      new ParseFilePipe({
+        fileIsRequired: true,
+        validators: [new MaxFileSizeValidator({ maxSize: MAX_IMPORT_BYTES })],
+      }),
+    )
+    file: FileToUpload,
+  ) {
+    return this.importer.import(actor, file);
   }
 
   @Get(':id')
