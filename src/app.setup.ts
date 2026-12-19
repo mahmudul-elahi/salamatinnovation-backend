@@ -77,6 +77,13 @@ export function configureApp(app: NestExpressApplication): void {
       {
         jsonDocumentUrl: OPENAPI_JSON_PATH,
         yamlDocumentUrl: OPENAPI_YAML_PATH,
+        swaggerOptions: {
+          // The UI renders only what is on screen, so the browser's find
+          // can't reach most endpoints: the filter box (by section name)
+          // and A-Z sections are how to find one.
+          filter: true,
+          tagsSorter: 'alpha',
+        },
       },
     );
   }

@@ -33,7 +33,7 @@ import {
 } from '../dto/work-shift.dto.js';
 import { WorkShiftsService } from '../services/work-shifts.service.js';
 
-@ApiTags('Work Shifts')
+@ApiTags('Work shifts')
 @ApiBearerAuth()
 @Controller('work-shifts')
 export class WorkShiftsController {
