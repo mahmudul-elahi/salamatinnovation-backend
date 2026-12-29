@@ -7,7 +7,7 @@ import {
 import { SliderPlacement } from '@prisma/client';
 import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationMetaDto } from '../../common/pagination/pagination-meta.dto.js';
-import { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import { ShopPaginationDto } from '../../common/pagination/pagination.dto.js';
 import {
   BlogCategoryDto,
   BlogPostDto,
@@ -22,7 +22,7 @@ import { ApplyForJobDto } from '../cms/dto/inbox.dto.js';
 import { ProductCardDto, StoreQueryDto } from './catalogue/catalogue.dto.js';
 
 export class StorePageQueryDto extends IntersectionType(
-  PaginationDto,
+  ShopPaginationDto,
   StoreQueryDto,
 ) {
   // Mapped types don't copy getters.
@@ -47,7 +47,7 @@ export class SitePageQueryDto {
 
 export const BLOG_LISTS = ['featured', 'trending', 'popular'] as const;
 
-export class BlogQueryDto extends PaginationDto {
+export class BlogQueryDto extends ShopPaginationDto {
   @ApiPropertyOptional({ enum: BLOG_LISTS })
   @IsOptional()
   @IsIn(BLOG_LISTS)

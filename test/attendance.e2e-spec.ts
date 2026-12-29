@@ -575,6 +575,16 @@ describe('Attendance (e2e)', () => {
       );
       await ok(review(own.id, 'APPROVED'), 403);
       await ok(send('get', `attendance-corrections/${own.id}`, 'worker'), 404);
+      // Full access finds, decides and deletes everyone's (DATA-HR-7).
+      const one = `attendance-corrections/${own.id}`;
+      expect(await ok(send('get', one, 'admin'))).toMatchObject({
+        id: own.id,
+        status: 'PENDING',
+      });
+      await ok(review(own.id, 'REJECTED', 'admin'));
+      await ok(review(own.id, 'PENDING', 'admin'));
+      await ok(send('delete', one, 'admin'), 204);
+      await ok(send('get', one, 'manager'), 404);
     });
   });
 

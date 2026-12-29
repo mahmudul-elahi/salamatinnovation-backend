@@ -29,8 +29,8 @@ import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import {
-  accessScope,
   listScope,
+  ownOrAccessible,
   searchFilter,
 } from '../../employees/services/employees.service.js';
 import {
@@ -183,7 +183,11 @@ export class CorrectionsService {
     id: string,
   ): Promise<void> {
     const { employeeId } = await this.load(actor, scope, id);
-    await this.workerFor(actor, scope, employeeId);
+    if (employeeId !== actor.id && hasPermission(actor, 'attendance:delete')) {
+      await this.support.manageable(actor, scope, employeeId);
+    } else {
+      await this.workerFor(actor, scope, employeeId);
+    }
     await this.prisma.$transaction(async (tx) => {
       const before = await this.lockPending(tx, employeeId, id);
       await tx.attendanceCorrection.delete({ where: { id } });
@@ -470,12 +474,11 @@ export class CorrectionsService {
     const row = await this.prisma.attendanceCorrection.findFirst({
       where: {
         id,
-        OR: [
-          { employeeId: actor.id },
-          ...(hasPermission(actor, 'attendance:read')
-            ? [{ employee: accessScope(scope) }]
-            : []),
-        ],
+        ...ownOrAccessible(
+          actor.id,
+          scope,
+          hasPermission(actor, 'attendance:read'),
+        ),
       },
       include,
     });

@@ -399,6 +399,10 @@ describe('Couriers, delivery charges, telesales, SMS codes (e2e)', () => {
       await refuse(call('get', 'couriers/pathao/zones'), 400, 'city');
       await refuse(call('get', 'couriers/pathao/thanas'), 404);
       await refuse(call('get', 'couriers/redx/areas'), 503, 'not set up');
+      expect(await ok(call('get', 'couriers/redx/stores'))).toEqual({
+        items: [],
+        isConfigured: false,
+      });
       await refuse(call('get', 'couriers', 'nobody'), 403);
     });
 
@@ -761,6 +765,8 @@ describe('Couriers, delivery charges, telesales, SMS codes (e2e)', () => {
       await refuse(call('get', 'telesales', 'nobody'), 403);
       await ok(call('delete', `telesales/${row.id}`), 204);
       await refuse(call('get', `telesales/${row.id}`), 404);
+      // Only a deleted call has it now.
+      await ok(call('delete', `telesale-results/${result.id}`), 204);
     });
   });
 

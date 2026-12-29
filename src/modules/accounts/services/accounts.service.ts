@@ -63,7 +63,7 @@ type AccountRow = Prisma.UserGetPayload<{ include: typeof accountInclude }>;
 type AccountState = 'active' | 'deleted';
 
 /** On an account with an employee profile, /users changes only these. */
-const NON_EMPLOYEE_FIELDS = new Set(['title', 'kind']);
+const NON_EMPLOYEE_FIELDS = new Set(['title', 'kind', 'password']);
 
 /** On your own account, only your contact details. */
 const SELF_EDITABLE_FIELDS = new Set(['name', 'email', 'phone', 'title']);
@@ -143,14 +143,17 @@ export class AccountsService {
     actor: AuthenticatedUser,
     scope: BranchScope,
     dto: CreateUserAccountDto,
+    chosenPassword?: string,
   ): Promise<UserAccountDto> {
     const branchIds = dto.branchIds ?? [];
     const isActive = dto.isActive ?? true;
     await this.accounts.assertCanGiveRole(actor, dto.roleId);
     await this.accounts.assertBranchesAssignable(scope, branchIds);
     await this.accounts.assertEmailFree(dto.email);
-    // Unknown to anyone: they set a real one from the email link.
-    const password = await hash(randomBytes(32).toString('base64url'));
+    // Without one: unknown to anyone, they set a real one from the email link.
+    const password = await hash(
+      chosenPassword ?? randomBytes(32).toString('base64url'),
+    );
 
     const created = await this.prisma.$transaction(async (tx) => {
       const row = await tx.user.create({
@@ -181,7 +184,7 @@ export class AccountsService {
       return row;
     });
 
-    if (isActive) {
+    if (isActive && !chosenPassword) {
       await this.accounts.sendInvite(created, {
         entityType: AuditEntity.User,
         label: created.email,
@@ -195,9 +198,10 @@ export class AccountsService {
     scope: BranchScope,
     id: string,
     dto: UpdateUserAccountDto,
+    newPassword?: string,
   ): Promise<UserAccountDto> {
     const current = await this.loadManageable(actor, scope, id);
-    const sent = sentFields(dto);
+    const sent = [...sentFields(dto), ...(newPassword ? ['password'] : [])];
     if (current.employee) {
       const employeeFields = sent.filter((f) => !NON_EMPLOYEE_FIELDS.has(f));
       if (employeeFields.length > 0) {
@@ -230,6 +234,7 @@ export class AccountsService {
       await this.accounts.assertEmailFree(dto.email);
     }
     const deactivating = dto.isActive === false && current.isActive;
+    const password = newPassword && (await hash(newPassword));
 
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -242,7 +247,10 @@ export class AccountsService {
           kind: dto.kind,
           roleId: dto.roleId,
           isActive: dto.isActive,
-          ...(deactivating && { tokenVersion: { increment: 1 } }),
+          ...(password && { password }),
+          ...((deactivating || password) && {
+            tokenVersion: { increment: 1 },
+          }),
         },
       });
       if (branchIds) {
@@ -253,10 +261,26 @@ export class AccountsService {
         include: accountInclude,
       });
       await this.recordAccountChange(current, after, tx);
+      if (password) {
+        await this.audit.record(
+          {
+            entityType: AuditEntity.User,
+            entityId: id,
+            entityLabel: after.email,
+            action: AuditAction.PASSWORD_RESET,
+          },
+          tx,
+        );
+      }
     });
 
-    if (deactivating) {
-      await this.sessions.revokeAll(id, SessionEndReason.ACCOUNT_DEACTIVATED);
+    if (deactivating || password) {
+      await this.sessions.revokeAll(
+        id,
+        deactivating
+          ? SessionEndReason.ACCOUNT_DEACTIVATED
+          : SessionEndReason.PASSWORD_RESET,
+      );
     }
     await this.users.invalidateAuthCache(id);
     return this.findById(scope, id);

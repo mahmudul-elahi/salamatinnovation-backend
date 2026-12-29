@@ -68,7 +68,7 @@ describe('Price ranges (e2e)', () => {
     await app.close();
   });
 
-  it('adds ranges that touch, and refuses ones that overlap', async () => {
+  it('adds ranges, which may overlap', async () => {
     const low = await add({
       label: 'e2e low',
       minPrice: `${BASE}`,
@@ -95,12 +95,15 @@ describe('Price ranges (e2e)', () => {
       minPrice: `${BASE + 100}`,
       maxPrice: `${BASE + 200}`,
     });
-    expect(inside.status).toBe(400);
-    expect(inside.body.message).toContain('e2e low');
+    expect(inside.status).toBe(201);
+  });
 
-    const above = await add({ label: 'e2e above', minPrice: `${BASE + 9000}` });
-    expect(above.status).toBe(400);
-    expect(above.body.message).toContain('e2e high');
+  it('takes a limit', async () => {
+    const list = (limit: number) =>
+      http().get(`/api/price-ranges?limit=${limit}`).set(as(admin));
+    expect(data(await list(2)).items).toHaveLength(2);
+    expect((await list(1000)).status).toBe(200);
+    expect((await list(1001)).status).toBe(400);
   });
 
   it('refuses a maximum that is not above the minimum', async () => {
@@ -112,13 +115,13 @@ describe('Price ranges (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('checks the edited bounds against the other ranges', async () => {
+  it('checks the edited bounds', async () => {
     const [lowId] = made;
-    const overlap = await http()
+    const backwards = await http()
       .patch(`/api/price-ranges/${lowId}`)
       .set(as(admin))
-      .send({ maxPrice: `${BASE + 600}` });
-    expect(overlap.status).toBe(400);
+      .send({ maxPrice: `${BASE - 1}` });
+    expect(backwards.status).toBe(400);
 
     const ok = await http()
       .patch(`/api/price-ranges/${lowId}`)

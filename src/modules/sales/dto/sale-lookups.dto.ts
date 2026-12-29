@@ -2,8 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { TrackingMode } from '@prisma/client';
 import { LookupItemDto } from '../../lookups/dto/lookup.dto.js';
 
-/** The variant fields every sales lookup item carries. */
-class VariantLookupItemDto extends LookupItemDto {
+/** The variant fields the lookup items of a line or unit carry. */
+export class VariantLookupItemDto extends LookupItemDto {
   @ApiProperty() variantId!: string;
   @ApiProperty() sku!: string;
   @ApiProperty({ type: String, nullable: true }) variantName!: string | null;

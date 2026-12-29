@@ -16,6 +16,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
+import { MAX_LIMIT } from '../../../common/pagination/pagination.dto.js';
+import { RefDto } from '../../catalog/dto/product.dto.js';
 import { SeoFieldsDto } from '../../product-content/dto/seo.dto.js';
 
 export const CHANGE_FREQUENCIES = [
@@ -302,11 +304,11 @@ export class SeoMetaQueryDto {
   @Min(1)
   page: number = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: MAX_LIMIT })
   @Type(() => Number)
   @IsOptional()
   @Min(1)
-  @Max(100)
+  @Max(MAX_LIMIT)
   limit: number = 20;
 }
 
@@ -324,6 +326,18 @@ export class SeoMetaRowDto {
   })
   path!: string | null;
   @ApiProperty({ description: 'Shown on the storefront' }) isActive!: boolean;
+  @ApiProperty({
+    type: RefDto,
+    nullable: true,
+    description: 'Products only',
+  })
+  category!: RefDto | null;
+  @ApiProperty({
+    type: RefDto,
+    nullable: true,
+    description: 'Products that have one',
+  })
+  brand!: RefDto | null;
   @ApiProperty({
     type: SeoFieldsDto,
     description: 'What the store shows: its own values over the shared ones',

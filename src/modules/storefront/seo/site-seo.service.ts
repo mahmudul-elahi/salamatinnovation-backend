@@ -54,7 +54,7 @@ interface Store {
 
 /** How long a built sitemap is kept when nothing changes (catalog changes clear it). */
 const SITEMAP_TTL_MS = 10 * 60_000;
-const PREVIEW_URLS = 100;
+const PREVIEW_URLS = 1000;
 const SHARED = '';
 
 /**
@@ -171,6 +171,8 @@ export class SiteSeoService {
         slug: row.slug,
         path: renderPath(rule.pathTemplate, row.slug),
         isActive: shown.has(row.id),
+        category: row.category ?? null,
+        brand: row.brand ?? null,
         seo: {
           metaTitle: own?.metaTitle ?? shared?.metaTitle ?? null,
           metaDescription:
@@ -400,7 +402,13 @@ export class SiteSeoService {
 
   /** One page of products, categories or brands, and which of them the store shows. */
   private async records(query: SeoMetaQueryDto): Promise<{
-    rows: { id: string; name: string; slug: string }[];
+    rows: {
+      id: string;
+      name: string;
+      slug: string;
+      category?: Ref;
+      brand?: Ref | null;
+    }[];
     total: number;
     shown: Set<string>;
   }> {
@@ -421,7 +429,11 @@ export class SiteSeoService {
     if (query.entityType === 'PRODUCT') {
       const where = { deletedAt: null, ...search };
       const [rows, total] = await Promise.all([
-        this.prisma.product.findMany({ where, ...page }),
+        this.prisma.product.findMany({
+          where,
+          ...page,
+          select: { ...page.select, category: REF, brand: REF },
+        }),
         this.prisma.product.count({ where }),
       ]);
       const shown = await this.prisma.product.findMany({
@@ -486,6 +498,8 @@ export class SiteSeoService {
       slug: row.slug,
       path: null,
       isActive: true,
+      category: null,
+      brand: null,
       seo: {
         metaTitle: row.metaTitle,
         metaDescription: row.metaDescription,
@@ -497,6 +511,9 @@ export class SiteSeoService {
     return createPaginatedResult(items, total, query.page, query.limit);
   }
 }
+
+const REF = { select: { id: true, name: true } } as const;
+type Ref = { id: string; name: string };
 
 const SOURCE_OF: Record<Exclude<MetaEntityType, 'PAGE'>, SitemapSource> = {
   PRODUCT: 'products',

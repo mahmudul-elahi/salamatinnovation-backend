@@ -745,6 +745,9 @@ enum OrderConfirmationOptionType {
   ADVANCE_MEDIA
   DELIVERY_STATUS
   DELIVERY_BY
+  /// Where an order came from; orders keep the name as text (sourceMedia).
+  ORDER_MEDIA
+  CHANNEL
 }
 
 enum SocialProvider {

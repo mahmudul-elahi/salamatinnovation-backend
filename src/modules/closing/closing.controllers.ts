@@ -80,6 +80,8 @@ export class DayClosingsController {
   @ApiParam(DATE)
   @ApiOperation({
     summary: "A branch's day: balances, money in and out, documents, count",
+    description:
+      'Without a branch (no branchId and no X-Branch-Id), the branches you work in added up, to read only.',
   })
   @ApiOkResponse({ type: DayDto })
   async get(
@@ -87,12 +89,12 @@ export class DayClosingsController {
     @Param('date') day: string,
     @Query() query: DayBranchQueryDto,
   ) {
-    const { branchId, date } = await this.closings.target(
+    const { branchIds, date } = await this.closings.readTarget(
       scope,
       query.branchId,
       day,
     );
-    return this.closings.day(branchId, date);
+    return this.closings.read(branchIds, date);
   }
 
   @Get(':date/z-report')

@@ -124,7 +124,8 @@ export class SubmitDayDto {
 
 export class DayBranchQueryDto {
   @ApiPropertyOptional({
-    description: 'Default the selected branch (X-Branch-Id)',
+    description:
+      'Default the selected branch (X-Branch-Id). Reading and the Z report take neither as every branch you work in',
   })
   @IsOptional()
   @IsUUID()
@@ -139,7 +140,6 @@ export class DayClosingQueryDto extends PeriodQueryDto {
 }
 
 export class DayClosingDto {
-  @ApiProperty({ type: BranchRefDto }) branch!: BranchRefDto;
   @ApiProperty({ example: '2026-12-08' }) date!: string;
   @ApiProperty(STATUS) status!: DayClosingStatus;
   @ApiProperty({ type: String, nullable: true }) note!: string | null;
@@ -152,6 +152,7 @@ export class DayClosingDto {
 }
 
 export class DayClosingSummaryDto extends DayClosingDto {
+  @ApiProperty({ type: BranchRefDto }) branch!: BranchRefDto;
   @ApiProperty({ description: 'Counted less expected, of what was counted' })
   difference!: string;
 }
@@ -223,11 +224,31 @@ export class DayDocumentsDto {
   @ApiProperty({ type: DocumentTotalDto }) withdrawals!: DocumentTotalDto;
 }
 
+export class DayBranchDto {
+  @ApiProperty({ type: BranchRefDto }) branch!: BranchRefDto;
+  @ApiProperty(STATUS) status!: DayClosingStatus;
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-08' })
+  lockedThrough!: string | null;
+}
+
 export class DayDto extends DayClosingDto {
+  @ApiProperty({
+    type: BranchRefDto,
+    nullable: true,
+    description:
+      'Null when no branch is selected: the branches added up, to read only (submit, lock and reopen need a branch). status is then that of the branch furthest behind.',
+  })
+  branch!: BranchRefDto | null;
+  @ApiProperty({
+    type: [DayBranchDto],
+    description: 'The branches in it: one, or each of those added up',
+  })
+  branches!: DayBranchDto[];
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'The last locked day of the branch',
+    description:
+      'The last locked day of the branch; of several, the earliest (null when one was never locked)',
   })
   lockedThrough!: string | null;
   @ApiProperty({ description: 'On or before the last locked day' })

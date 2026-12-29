@@ -198,7 +198,9 @@ describe('SEO for both storefronts (e2e)', () => {
       path: `/p/${product.slug}`,
       isActive: true,
       hasOwn: false,
+      category: { id: expect.any(String), name: expect.any(String) },
     });
+    expect(row).toHaveProperty('brand');
   });
 
   it('gives the storefront its settings without signing in', async () => {

@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Logger,
   NotFoundException,
   Param,
   Req,
@@ -35,6 +36,8 @@ const NAME =
 @SkipThrottle()
 @Controller('public/files')
 export class PublicFilesController {
+  private readonly logger = new Logger(PublicFilesController.name);
+
   constructor(
     private readonly files: FilesService,
     @InjectDisk(FILES_DISK) private readonly disk: StorageDisk,
@@ -69,11 +72,22 @@ export class PublicFilesController {
     if (!found) throw new NotFoundException();
     // Loaded by the frontends from other origins (helmet's default is same-origin).
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    return serveFile(this.disk, found.key, {
-      req,
-      res,
-      cacheControl: 'public, max-age=31536000, immutable',
-      filename: found.file.originalName,
-    });
+    try {
+      return await serveFile(this.disk, found.key, {
+        req,
+        res,
+        cacheControl: 'public, max-age=31536000, immutable',
+        filename: found.file.originalName,
+      });
+    } catch (err) {
+      // The answer is a plain 404 either way; the log tells a lost object
+      // from a wrong link. `npm run files:check` lists them all.
+      if (err instanceof NotFoundException) {
+        this.logger.error(
+          `[FILES] ${name}: the file is on record, but its object ${found.key} is not in the storage bucket.`,
+        );
+      }
+      throw err;
+    }
   }
 }

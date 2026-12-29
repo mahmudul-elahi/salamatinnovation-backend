@@ -386,13 +386,18 @@ export class DirectorsService {
   async create(
     actor: AuthenticatedUser,
     scope: BranchScope,
-    dto: CreateDirectorDto,
+    { password, ...dto }: CreateDirectorDto,
   ): Promise<DirectorDto> {
-    const account = await this.accounts.create(actor, scope, {
-      ...(dto as Plain<CreateDirectorDto>),
-      roleId: dto.roleId ?? (await this.defaultRoleId()),
-      kind: UserKind.DIRECTOR,
-    });
+    const account = await this.accounts.create(
+      actor,
+      scope,
+      {
+        ...(dto as Plain<Omit<CreateDirectorDto, 'password'>>),
+        roleId: dto.roleId ?? (await this.defaultRoleId()),
+        kind: UserKind.DIRECTOR,
+      },
+      password,
+    );
     await this.prisma.directorBranch.createMany({
       data: account.branches.map((b) => ({
         directorId: account.id,
@@ -407,10 +412,10 @@ export class DirectorsService {
     actor: AuthenticatedUser,
     scope: BranchScope,
     id: string,
-    dto: UpdateDirectorDto,
+    { password, ...dto }: UpdateDirectorDto,
   ): Promise<DirectorDto> {
     await this.load(id);
-    await this.accounts.update(actor, scope, id, dto);
+    await this.accounts.update(actor, scope, id, dto, password);
     return this.findById(scope, id);
   }
 

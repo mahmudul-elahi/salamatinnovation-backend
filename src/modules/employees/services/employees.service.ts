@@ -660,6 +660,7 @@ export class EmployeesService {
         value,
         startDate,
         actor.id,
+        dto.remarks ?? null,
       );
       await this.audit.record(
         {
@@ -976,6 +977,23 @@ function accountState(state: AccountState): Prisma.EmployeeWhereInput {
 /** Employees in branches the user may access (all for all-access users). */
 export function accessScope(scope: BranchScope): Prisma.EmployeeWhereInput {
   return scope.hasAllAccess ? {} : { user: userAccessScope(scope) };
+}
+
+/**
+ * Records of an employee: your own, and with `canRead` those of everyone in
+ * reach. Full access is no filter at all: Prisma drops an empty filter from
+ * an OR, so `OR: [own, { employee: {} }]` would find your own ones only.
+ */
+export function ownOrAccessible(
+  actorId: string,
+  scope: BranchScope,
+  canRead: boolean,
+): {
+  OR?: ({ employeeId: string } | { employee: Prisma.EmployeeWhereInput })[];
+} {
+  if (!canRead) return { OR: [{ employeeId: actorId }] };
+  if (scope.hasAllAccess) return {};
+  return { OR: [{ employeeId: actorId }, { employee: accessScope(scope) }] };
 }
 
 /** Lists narrow to the selected branch (X-Branch-Id) when there is one. */

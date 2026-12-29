@@ -104,7 +104,15 @@ export class CreateCategoryEntryDto extends MoneyEntryInputDto {
 export class UpdateCategoryEntryDto extends PartialType(
   CreateCategoryEntryDto,
   UPDATE_DTO_OPTIONS,
-) {}
+) {
+  @ApiPropertyOptional({
+    description:
+      'Move it to another branch you work in. Its payment method must be usable there.',
+  })
+  @IsOptionalNotNull()
+  @IsUUID()
+  branchId?: string;
+}
 
 export class CreateDirectorEntryDto extends MoneyEntryInputDto {
   @ApiProperty({ description: 'A director linked to the branch' })

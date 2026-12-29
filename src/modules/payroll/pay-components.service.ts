@@ -17,6 +17,7 @@ import { AuditService, type AuditSnapshot } from '../audit/audit.service.js';
 import type { ComponentValue } from './payroll-calculator.js';
 import type {
   ComponentValueDto,
+  SetComponentValueDto,
   CreatePayComponentDto,
   PayComponentDto,
   UpdatePayComponentDto,
@@ -69,8 +70,16 @@ export class PayComponentsService {
     });
   }
 
-  async setValues(values: ComponentValueDto[]): Promise<PayComponentDto[]> {
-    const resolved = await this.resolve(values);
+  async setValues(values: SetComponentValueDto[]): Promise<PayComponentDto[]> {
+    const ids = values.map((v) => v.componentId);
+    if (new Set(ids).size !== ids.length) {
+      throw new BadRequestException(
+        'componentId: each must exist, and be there once.',
+      );
+    }
+    const resolved = await this.resolve(
+      values.filter((v): v is ComponentValueDto => v.amount !== null),
+    );
     const byId = new Map(resolved.map((v) => [v.componentId, v]));
     const rows = await this.prisma.payComponent.findMany();
     await this.prisma.$transaction(async (tx) => {

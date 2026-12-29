@@ -147,6 +147,9 @@ model GiftRule {
   productId String         @unique
   product   Product        @relation("GiftRuleProduct", fields: [productId], references: [id], onDelete: Cascade)
   isActive  Boolean        @default(true)
+  /// First and last day it is given; null: no start, or no end.
+  startDate DateTime?      @db.Date
+  endDate   DateTime?      @db.Date
   items     GiftRuleItem[]
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt

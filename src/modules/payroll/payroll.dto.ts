@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
 import {
   PayBase,
   PayBasis,
@@ -22,6 +27,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../common/pagination/pagination-meta.dto.js';
@@ -115,16 +121,32 @@ export class ComponentValueDto {
   base?: PayBase;
 }
 
+export class SetComponentValueDto extends OmitType(ComponentValueDto, [
+  'amount',
+] as const) {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '10.00',
+    description:
+      'Money, or a percentage up to 100. null clears the value, like leaving the component out; "0" is a value of nothing',
+  })
+  @ValidateIf((o: SetComponentValueDto) => o.amount !== null)
+  @IsMoney()
+  amount!: string | null;
+}
+
 export class SetComponentValuesDto {
   @ApiProperty({
-    type: [ComponentValueDto],
-    description: 'All of them: a component left out loses its value',
+    type: [SetComponentValueDto],
+    description:
+      'All of them: a component left out, or with amount null, loses its value',
   })
   @IsArray()
   @ArrayMaxSize(100)
   @ValidateNested({ each: true })
-  @Type(() => ComponentValueDto)
-  values!: ComponentValueDto[];
+  @Type(() => SetComponentValueDto)
+  values!: SetComponentValueDto[];
 }
 
 export class PayComponentDto {

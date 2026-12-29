@@ -594,6 +594,7 @@ function addressFields(dto: AddressDto) {
   return {
     address: dto.address,
     area: dto.area ?? null,
+    thana: dto.thana ?? null,
     district: dto.district ?? null,
     country: dto.country ?? null,
     postalCode: dto.postalCode ?? null,
@@ -615,7 +616,9 @@ function toAddressesDto(rows: EmployeeAddress[]): EmployeeAddressesDto {
 function formatAddress(row: EmployeeAddress | undefined): string | null {
   if (!row) return null;
   const city = [row.district, row.postalCode].filter(Boolean).join(' ');
-  return [row.address, row.area, city, row.country].filter(Boolean).join(', ');
+  return [row.address, row.area, row.thana, city, row.country]
+    .filter(Boolean)
+    .join(', ');
 }
 
 function snapshotAddresses(rows: EmployeeAddress[]): AuditSnapshot {

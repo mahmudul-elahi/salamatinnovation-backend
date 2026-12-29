@@ -142,6 +142,11 @@ describe('Contacts and partners (e2e)', () => {
         status: 'matched',
         contact: { id: created.id },
       });
+      const detail = await http()
+        .get(`/api/contacts/${created.id}`)
+        .set(auth());
+      // No storefront account, so no email to verify.
+      expect(data(detail).isEmailVerified).toBeNull();
       const invalid = await http()
         .get('/api/contacts/by-phone/123')
         .set(auth());

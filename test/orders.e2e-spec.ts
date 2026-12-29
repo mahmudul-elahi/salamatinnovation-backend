@@ -740,6 +740,19 @@ describe('Orders and storefront (e2e)', () => {
         send('patch', `orders/${orderId}`, { shippingCharge: '0' }),
       );
       expect(free.grandTotal).toBe('3380.00');
+
+      // An agreed price, then back: the discount is off the price.
+      const line = (body: object) =>
+        send('patch', `orders/${orderId}/items/${cover}`, body);
+      const agreed = await ok(line({ unitPrice: '90', unitDiscount: '10' }));
+      expect(agreed.items[1]).toMatchObject({
+        unitPrice: '90.00',
+        unitDiscount: '10.00',
+      });
+      expect(agreed.goodsTotal).toBe('3040.00');
+      await refuse(line({ unitDiscount: '91' }), 400, 'more than unitPrice');
+      const back = await ok(line({ unitPrice: '100', unitDiscount: '0' }));
+      expect(back.grandTotal).toBe('3380.00');
     });
 
     it('sets stock aside, so the counter cannot sell it', async () => {
@@ -891,6 +904,34 @@ describe('Orders and storefront (e2e)', () => {
       ]);
     });
 
+    it('approves without units: the oldest in the branch leave', async () => {
+      const { order: placed } = await guest([
+        { variantId: ids.phone, quantity: 2, giftVariantId: ids.gift },
+        { variantId: ids.cover, quantity: 1 },
+      ]);
+      const path = `orders/${placed.id}/approve`;
+      await refuse(send('post', path, {}), 400, 'not set aside');
+      const row = await ok(send('post', path, {}, 'admin', ids.a));
+      expect(row.status).toBe('APPROVED');
+      expect(row.sales).toMatchObject([{ branch: { id: ids.a } }]);
+      const sale = await ok(send('get', `sales/${row.sales[0].id}`));
+      const lines = sale.items as {
+        kind: string;
+        quantity: number;
+        serial: { serial: string } | null;
+        variant: { id: string };
+      }[];
+      // S(1) is sold: the next two of the branch go.
+      expect(
+        lines.flatMap((l) => (l.serial ? [l.serial.serial] : [])).sort(),
+      ).toEqual([S(2), S(3)]);
+      expect(lines.filter((l) => l.kind === 'GIFT')).toMatchObject([
+        { variant: { id: ids.gift }, quantity: 2 },
+      ]);
+      await ok(send('delete', `sales/${row.sales[0].id}`), 204);
+      await ok(act(placed.id, 'cancel'));
+    });
+
     it('cancels once its sales are deleted', async () => {
       const { order: placed } = await guest([
         { variantId: ids.cover, quantity: 1 },
@@ -1015,6 +1056,20 @@ describe('Orders and storefront (e2e)', () => {
       const optionPath = `order-confirmation-options/${option.id}`;
       await refuse(send('delete', optionPath), 409);
       await ok(send('patch', optionPath, { isActive: false }));
+      for (const type of ['ORDER_MEDIA', 'CHANNEL']) {
+        const source = await ok(
+          send('post', 'order-confirmation-options', {
+            type,
+            name: `${tag} ${type}`,
+          }),
+          201,
+        );
+        expect(source.type).toBe(type);
+        await ok(
+          send('delete', `order-confirmation-options/${source.id}`),
+          204,
+        );
+      }
       const lookup = await ok(
         send(
           'get',

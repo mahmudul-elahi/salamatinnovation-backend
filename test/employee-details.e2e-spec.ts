@@ -183,11 +183,16 @@ describe('Employee details (e2e)', () => {
         type: 'DESIGNATION',
         refId: ids.designations[1],
         startDate: '2026-06-01',
+        remarks: 'Promoted after review',
       });
       expect(res.status).toBe(200);
       expect(dates(data(res).designations)).toEqual([
         ['2026-06-01', null],
         ['2026-01-15', '2026-05-31'],
+      ]);
+      expect(data(res).designations).toMatchObject([
+        { remarks: 'Promoted after review' },
+        { remarks: null },
       ]);
       // The employee's current designation follows.
       const employee = await http()
@@ -461,6 +466,7 @@ describe('Employee details (e2e)', () => {
           present: {
             address: 'House 12, Road 5',
             area: 'Gulshan',
+            thana: 'Badda',
             district: 'Dhaka',
           },
           permanent: { address: 'Village Char', district: 'Barishal' },
@@ -470,9 +476,14 @@ describe('Employee details (e2e)', () => {
         present: {
           address: 'House 12, Road 5',
           area: 'Gulshan',
+          thana: 'Badda',
           country: null,
         },
-        permanent: { address: 'Village Char', district: 'Barishal' },
+        permanent: {
+          address: 'Village Char',
+          thana: null,
+          district: 'Barishal',
+        },
       });
 
       const removed = await http()

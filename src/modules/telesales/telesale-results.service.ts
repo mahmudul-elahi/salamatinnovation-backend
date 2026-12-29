@@ -73,12 +73,20 @@ export class TelesaleResultsService {
   async remove(id: string): Promise<void> {
     const row = await this.load(id);
     await this.prisma.$transaction(async (tx) => {
-      // Deleted calls keep theirs too.
-      if ((await tx.telesale.count({ where: { resultId: id } })) > 0) {
+      if (
+        (await tx.telesale.count({
+          where: { resultId: id, deletedAt: null },
+        })) > 0
+      ) {
         throw new ConflictException(
           `Calls have the result ${row.name}; switch it off instead.`,
         );
       }
+      // Only deleted calls still have it, and nothing shows or restores them.
+      await tx.telesale.updateMany({
+        where: { resultId: id },
+        data: { resultId: null },
+      });
       await tx.telesaleResult.delete({ where: { id } });
       await this.audit.record(
         {

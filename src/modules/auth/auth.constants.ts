@@ -26,6 +26,36 @@ export const SESSION_HISTORY_RETENTION_MS = 90 * 24 * 60 * 60_000;
 /** Rate limit for sensitive, unauthenticated auth endpoints (per client IP). */
 export const AUTH_THROTTLE = { default: { limit: 5, ttl: 60_000 } };
 
+/**
+ * Refreshes are counted per login session, not per address: the admin panel
+ * refreshes from its own server, so everybody shares that one address. The
+ * token is only read here, not checked; its session id cannot be guessed,
+ * and a made-up one is refused by the route.
+ */
+export const REFRESH_THROTTLE = {
+  default: {
+    limit: 60,
+    ttl: 60_000,
+    getTracker: (req: Record<string, any>): string =>
+      refreshSessionOf(req.body?.refreshToken) ?? String(req.ip),
+  },
+};
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The `sid` a refresh token claims, or null when it is not one. */
+export function refreshSessionOf(token: unknown): string | null {
+  if (typeof token !== 'string') return null;
+  try {
+    const { sid } = JSON.parse(
+      Buffer.from(token.split('.')[1] ?? '', 'base64url').toString(),
+    ) as { sid?: unknown };
+    return typeof sid === 'string' && UUID.test(sid) ? `session:${sid}` : null;
+  } catch {
+    return null;
+  }
+}
+
 export const RedisKeys = {
   otp: (email: string) => `otp:${email}`,
   otpAttempts: (email: string) => `otp_attempts:${email}`,

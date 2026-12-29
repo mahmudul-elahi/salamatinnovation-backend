@@ -179,7 +179,7 @@ export class CouriersController {
   @ApiOperation({
     summary: "A courier's places",
     description:
-      'Pathao: stores, cities, zones (parentId: city), areas (parentId: zone). Steadfast: districts, thanas (parentId: district). RedX: stores, areas.',
+      'Pathao: stores, cities, zones (parentId: city), areas (parentId: zone). Steadfast: districts, thanas (parentId: district). RedX: stores, areas. While the courier is not set up, stores is empty and the other lists answer 503.',
   })
   @ProviderParam()
   @ApiParam({ name: 'places', example: 'cities' })
@@ -192,9 +192,14 @@ export class CouriersController {
     @Param('places') name: string,
     @Query() query: PlaceQueryDto,
   ): Promise<CourierPlaceListDto> {
-    const { places } = this.shipments.courier(provider);
+    const courier = this.shipments.courier(provider);
+    const { places } = courier;
     if (!Object.hasOwn(places, name)) {
       throw new NotFoundException(`${COURIER_NAMES[provider]} has no ${name}.`);
+    }
+    // A screen lists the stores before anyone chose this courier.
+    if (name === 'stores' && !(await courier.isConfigured())) {
+      return { items: [], isConfigured: false };
     }
     const items = await places[name](query.parentId);
     const search = query.search?.trim().toLowerCase();
@@ -202,6 +207,7 @@ export class CouriersController {
       items: search
         ? items.filter((p) => p.name.toLowerCase().includes(search))
         : items,
+      isConfigured: true,
     };
   }
 }

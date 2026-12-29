@@ -518,7 +518,12 @@ describe('Purchases and purchase returns (e2e)', () => {
         search: `${TAG}-PHONE`,
       });
       expect(data(lookup).items).toMatchObject([
-        { id: ids.phone, lastPrice: '1234.50' },
+        {
+          id: ids.phone,
+          variantId: ids.phone,
+          tracking: 'SERIAL',
+          lastPrice: '1234.50',
+        },
       ]);
       expect((await del(`purchases/${purchase.id}`)).status).toBe(204);
     });
@@ -568,6 +573,16 @@ describe('Purchases and purchase returns (e2e)', () => {
         ids.a,
       );
       expect(data(lookup).items).toHaveLength(3);
+      expect(
+        (data(lookup).items as { variantId: string }[]).find(
+          (item) => item.variantId === ids.phone,
+        ),
+      ).toMatchObject({
+        purchaseId: purchase.id,
+        tracking: 'SERIAL',
+        unitPrice: '1000.00',
+        available: 1,
+      });
 
       const returned = await created('purchase-returns', {
         items: [

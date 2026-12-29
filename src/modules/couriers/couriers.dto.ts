@@ -222,6 +222,10 @@ export class CourierPlaceDto {
 
 export class CourierPlaceListDto {
   @ApiProperty({ type: [CourierPlaceDto] }) items!: CourierPlaceDto[];
+  @ApiProperty({
+    description: 'false: no keys in Settings yet, so stores is empty',
+  })
+  isConfigured!: boolean;
 }
 
 export class ShipmentEventDto {

@@ -56,7 +56,16 @@ const THUMBNAIL = {
   maxEdge: 800,
 };
 
+const summaryInclude = {
+  carePlans: {
+    orderBy: { sortOrder: 'asc' },
+    select: { carePlan: { select: { id: true, name: true } } },
+  },
+  _count: { select: { specs: true } },
+} satisfies Prisma.ProductInclude;
+
 const listInclude = {
+  ...summaryInclude,
   category: { select: { id: true, name: true } },
   brand: { select: { id: true, name: true } },
   variants: {
@@ -77,6 +86,7 @@ const variantInclude = {
 } satisfies Prisma.ProductVariantInclude;
 
 const detailInclude = {
+  ...summaryInclude,
   category: { select: { id: true, name: true } },
   brand: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
@@ -932,6 +942,9 @@ export class ProductsService {
               max: Decimal.max(...prices).toFixed(2),
             }
           : null,
+      tags: row.tags,
+      specCount: row._count.specs,
+      carePlans: row.carePlans.map((c) => c.carePlan),
       deletedAt: row.deletedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -960,7 +973,6 @@ export class ProductsService {
       headline: row.headline,
       shortDescription: row.shortDescription,
       description: row.description,
-      tags: row.tags,
       weight: row.weight,
       dimensions: row.dimensions,
       materials: row.materials,

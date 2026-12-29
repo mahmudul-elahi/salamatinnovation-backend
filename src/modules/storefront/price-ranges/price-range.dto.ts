@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { MAX_LIMIT } from '../../../common/pagination/pagination.dto.js';
 import { UPDATE_DTO_OPTIONS } from '../../../common/validation/optional-not-null.js';
 import { IsMoney } from '../../../common/validation/money.js';
 import { toBoolean } from '../../catalog/dto/catalog-fields.js';
@@ -33,8 +34,7 @@ export class CreatePriceRangeDto {
     type: String,
     nullable: true,
     example: '20000.00',
-    description:
-      'Included; null means "and above". Ranges may touch (0–500, 500–1000) but not overlap.',
+    description: 'Included; null means "and above". Ranges may overlap.',
   })
   @IsOptional()
   @IsMoney()
@@ -65,6 +65,18 @@ export class PriceRangeQueryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_LIMIT,
+    description: 'At most this many; default all (the list has no pages)',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_LIMIT)
+  limit?: number;
 }
 
 export class PriceRangeDto {

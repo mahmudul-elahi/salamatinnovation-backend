@@ -22,6 +22,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import { toBoolean } from '../../catalog/dto/catalog-fields.js';
 import { IsMoney } from '../../../common/validation/money.js';
 import { IsOptionalNotNull } from '../../../common/validation/optional-not-null.js';
 import {
@@ -34,6 +35,13 @@ import { BranchRefDto, StockVariantDto, UserRefDto } from './common.dto.js';
 export const MAX_SERIALS = 500;
 /** Serial labels in one PDF made at once. */
 export const MAX_INSTANT_SERIAL_LABELS = 100;
+
+const SERIAL_SORT_FIELDS = [
+  'updatedAt',
+  'createdAt',
+  'serial',
+  'lastPrintedAt',
+] as const;
 
 const trimEach = ({ value }: { value: unknown }) =>
   Array.isArray(value)
@@ -63,6 +71,29 @@ export class SerialListQueryDto extends PaginationDto {
   @IsOptional()
   @IsEnum(SerialStatus)
   status?: SerialStatus;
+
+  @ApiPropertyOptional({
+    description: 'true: labels printed at least once; false: never printed',
+  })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  isPrinted?: boolean;
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Recorded from' })
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @ApiPropertyOptional({ format: 'date-time', description: 'Recorded until' })
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @ApiPropertyOptional({ enum: SERIAL_SORT_FIELDS, default: 'updatedAt' })
+  @IsOptional()
+  @IsIn(SERIAL_SORT_FIELDS)
+  override sortBy?: (typeof SERIAL_SORT_FIELDS)[number] = undefined;
 }
 
 export class SerialUnitDto {

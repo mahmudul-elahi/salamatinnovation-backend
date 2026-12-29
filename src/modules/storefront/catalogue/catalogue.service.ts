@@ -20,9 +20,11 @@ import { CategoriesService } from '../../catalog/services/categories.service.js'
 import { ReviewsService } from '../../cms/reviews.service.js';
 import { InventoryEvent } from '../../inventory/inventory.events.js';
 import { OrderCatalog } from '../../orders/services/order-catalog.service.js';
+import { companyToday, givesGifts } from '../../product-content/gift-window.js';
 import { SeoService } from '../../product-content/services/seo.service.js';
 import type { PublicCouponDto } from '../../promotions/dto/coupon.dto.js';
 import { CouponsService } from '../../promotions/services/coupons.service.js';
+import { SettingsService } from '../../settings/settings.service.js';
 import { type CatalogueProduct, findProducts } from './catalogue.js';
 import type {
   BrandCardDto,
@@ -79,6 +81,7 @@ export class Catalogue {
     private readonly seo: SeoService,
     private readonly coupons: CouponsService,
     private readonly reviews: ReviewsService,
+    private readonly settings: SettingsService,
   ) {}
 
   @OnEvent(CatalogEvent.ProductChanged)
@@ -161,8 +164,9 @@ export class Catalogue {
     });
     if (!row) throw new NotFoundException('Product not found.');
     const ids = row.variants.map((v) => v.id);
-    const [prices, stock, reviews, seo, trail, coupon, all] = await Promise.all(
-      [
+    const [today, prices, stock, reviews, seo, trail, coupon, all] =
+      await Promise.all([
+        companyToday(this.settings),
         this.pricing.forVariants(ids),
         this.stock.available(ids),
         this.reviews.rating({ productId: row.id }),
@@ -170,8 +174,7 @@ export class Catalogue {
         this.trail(row.categoryId),
         this.coupon(row),
         this.products(),
-      ],
-    );
+      ]);
     const variants = row.variants.flatMap((variant): ShopVariantDto[] => {
       const price = prices.get(variant.id);
       if (!price) return [];
@@ -253,23 +256,24 @@ export class Catalogue {
         ...carePlan,
         percent: moneyText(carePlan.percent)!,
       })),
-      gifts: row.giftRule?.isActive
-        ? row.giftRule.items.flatMap((item) => {
-            const choice = item.variantId
-              ? item.product.variants.filter((v) => v.id === item.variantId)
-              : item.product.variants;
-            if (item.product.deletedAt || choice.length === 0) return [];
-            return [
-              {
-                productId: item.product.id,
-                name: item.product.name,
-                quantity: item.quantity,
-                imageUrl: this.images.url(item.product.thumbnailFileId),
-                variants: choice,
-              },
-            ];
-          })
-        : [],
+      gifts:
+        row.giftRule && givesGifts(row.giftRule, today)
+          ? row.giftRule.items.flatMap((item) => {
+              const choice = item.variantId
+                ? item.product.variants.filter((v) => v.id === item.variantId)
+                : item.product.variants;
+              if (item.product.deletedAt || choice.length === 0) return [];
+              return [
+                {
+                  productId: item.product.id,
+                  name: item.product.name,
+                  quantity: item.quantity,
+                  imageUrl: this.images.url(item.product.thumbnailFileId),
+                  variants: choice,
+                },
+              ];
+            })
+          : [],
       reviews,
       coupon,
       seo: seo.effective,
@@ -605,6 +609,8 @@ const productInclude = {
   giftRule: {
     select: {
       isActive: true,
+      startDate: true,
+      endDate: true,
       items: {
         select: {
           quantity: true,

@@ -30,6 +30,9 @@ model Account {
   /// Made by the app; cannot be changed or removed by hand.
   isSystem        Boolean        @default(false)
   isActive        Boolean        @default(true)
+  /// A deleted expense or income category whose deleted entries still stand
+  /// in the journal: hidden from the lists, kept for the books.
+  deletedAt       DateTime?
   /// Logo of an expense or income category.
   logoFileId      String?        @unique
   logo            File?          @relation("AccountLogo", fields: [logoFileId], references: [id], onDelete: SetNull)

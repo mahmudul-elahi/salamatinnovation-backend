@@ -95,14 +95,27 @@ export class SerialsService {
       variantId: query.variantId,
       ...(query.productId && { variant: { productId: query.productId } }),
       status: query.status,
+      ...(query.isPrinted !== undefined && {
+        printCount: query.isPrinted ? { gt: 0 } : 0,
+      }),
+      createdAt: {
+        gte: query.from ? new Date(query.from) : undefined,
+        lte: query.to ? new Date(query.to) : undefined,
+      },
       ...(search && { serial: { contains: normalizeSerial(search) } }),
     };
     const order = query.sortOrder === 'asc' ? 'asc' : 'desc';
+    const sortBy = query.sortBy ?? 'updatedAt';
     const [rows, total] = await Promise.all([
       this.prisma.serialUnit.findMany({
         where,
         include: unitInclude,
-        orderBy: [{ updatedAt: order }, { serial: 'asc' }],
+        orderBy: [
+          sortBy === 'lastPrintedAt'
+            ? { lastPrintedAt: { sort: order, nulls: 'last' } }
+            : { [sortBy]: order },
+          { serial: 'asc' },
+        ],
         skip: query.skip,
         take: query.limit,
       }),

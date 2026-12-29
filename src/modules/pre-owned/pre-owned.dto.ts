@@ -24,7 +24,10 @@ import {
   Min,
 } from 'class-validator';
 import type { PaginatedResult } from '../../common/pagination/paginated-result.interface.js';
-import { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import {
+  PaginationDto,
+  ShopPaginationDto,
+} from '../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../common/pagination/pagination-meta.dto.js';
 import { IsMoney } from '../../common/validation/money.js';
 import {
@@ -183,7 +186,7 @@ export class PreOwnedQueryDto extends PaginationDto {
 const toList = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.split(',').filter(Boolean) : value;
 
-export class ShopPreOwnedQueryDto extends PaginationDto {
+export class ShopPreOwnedQueryDto extends ShopPaginationDto {
   @ApiPropertyOptional({ description: 'Devices of one product' })
   @IsOptional()
   @IsString()

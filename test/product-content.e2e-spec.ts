@@ -911,6 +911,40 @@ describe('Product content: specs, SEO, media, care plans, gifts, barcodes (e2e)'
         .expect(200);
     });
 
+    it('are given only between their dates, both days included', async () => {
+      const day = (offset: number) =>
+        new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      const patch = (body: object) =>
+        http()
+          .patch(`/api/gift-rules/${ids.giftRule}`)
+          .set(as('admin'))
+          .send(body);
+      const byProduct = () =>
+        http().get(`/api/gift-rules/by-product/${ids.phone}`).set(as('admin'));
+
+      const later = await patch({ startDate: day(3), endDate: day(9) });
+      expect(later.status, JSON.stringify(later.body)).toBe(200);
+      expect(data(later)).toMatchObject({
+        startDate: day(3),
+        endDate: day(9),
+        isActive: true,
+        isRunning: false,
+      });
+      expect((await byProduct()).status).toBe(404);
+
+      const running = await patch({ startDate: day(-3) });
+      expect(data(running)).toMatchObject({ endDate: day(9), isRunning: true });
+      expect((await byProduct()).status).toBe(200);
+
+      expect((await patch({ endDate: day(-9) })).status).toBe(400);
+      const open = await patch({ startDate: null, endDate: null });
+      expect(data(open)).toMatchObject({
+        startDate: null,
+        endDate: null,
+        isRunning: true,
+      });
+    });
+
     it('keep a gifted variant from being deleted', async () => {
       const res = await http()
         .patch(`/api/products/${ids.charger}`)

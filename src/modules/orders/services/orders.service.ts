@@ -485,8 +485,25 @@ export class OrdersService {
         this.catalog.price([{ ...request, carePlanId }], options),
         this.catalog.price([{ ...request, giftVariantId }], options),
       ]);
+      // The price asked for, else today's for another variant, else the agreed one.
+      const agreed = swapped ? withCare[0] : item;
+      const price = {
+        unitPrice: decimal(dto.unitPrice ?? agreed.unitPrice),
+        unitDiscount: decimal(dto.unitDiscount ?? agreed.unitDiscount),
+      };
+      if (price.unitDiscount.gt(price.unitPrice)) {
+        throw new BadRequestException(
+          'unitDiscount cannot be more than unitPrice.',
+        );
+      }
       const line = {
         ...withCare[0],
+        ...price,
+        ...orderLine({
+          quantity: request.quantity,
+          ...price,
+          carePercent: withCare[0].carePercent,
+        }),
         gift: withGift[0].problem ? null : withGift[0].gift,
       };
       if (swapped) {
@@ -510,14 +527,15 @@ export class OrdersService {
               };
         const amounts = orderLine({
           quantity: request.quantity,
-          unitPrice: decimal(item.unitPrice),
-          unitDiscount: decimal(item.unitDiscount),
+          ...price,
           carePercent: care.carePercent,
         });
         await tx.orderItem.update({
           where: { id: itemId },
           data: {
             quantity: request.quantity,
+            unitPrice: price.unitPrice.toFixed(4),
+            unitDiscount: price.unitDiscount.toFixed(4),
             carePlanId: care.carePlanId,
             carePlanName: care.carePlanName,
             carePercent: care.carePercent.toFixed(4),

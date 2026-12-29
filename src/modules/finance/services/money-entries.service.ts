@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
   type OnModuleInit,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -99,6 +100,8 @@ type AttachmentRow = Prisma.MoneyEntryAttachmentGetPayload<{
 
 /** What creating and editing take, whatever the kind. */
 export interface MoneyEntryInput {
+  /** Edits only: the branch it moves to. */
+  branchId?: string;
   title: string;
   amount: string;
   date?: string;
@@ -449,9 +452,14 @@ export class MoneyEntriesService implements OnModuleInit {
     input: Partial<MoneyEntryInput>,
   ): Promise<MoneyEntryDetailDto> {
     const current = await this.load(scope, kind, id);
+    const branchId = input.branchId ?? current.branchId;
+    if (!scope.canAccess(branchId)) {
+      throw new ForbiddenException('You do not work in this branch.');
+    }
+    if (branchId !== current.branchId) await this.checkBranch(branchId);
     const draft = await this.draft(
       kind,
-      current.branchId,
+      branchId,
       {
         title: input.title ?? current.title,
         note: input.note === undefined ? current.note : input.note,
@@ -470,6 +478,7 @@ export class MoneyEntriesService implements OnModuleInit {
       current,
     );
     const moneyChanged =
+      draft.branchId !== current.branchId ||
       !draft.amount.eq(current.amount.toString()) ||
       draft.date.getTime() !== current.date.getTime() ||
       (draft.categoryId ?? current.accountId) !== current.accountId ||
@@ -478,7 +487,7 @@ export class MoneyEntriesService implements OnModuleInit {
       (draft.method?.id ?? null) !== current.paymentMethodId;
 
     await this.prisma.$transaction(async (tx) => {
-      const locked = await this.lock(tx, current, [draft.contactId]);
+      const locked = await this.lock(tx, current, draft);
       if (!moneyChanged) {
         const saved = await tx.moneyEntry.update({
           where: { id },
@@ -493,7 +502,7 @@ export class MoneyEntriesService implements OnModuleInit {
       const posted = await this.post(tx, user, draft, locked.number, id);
       const saved = await tx.moneyEntry.update({
         where: { id },
-        data: columns(draft, posted),
+        data: { ...columns(draft, posted), branchId: draft.branchId },
         include,
       });
       await this.record(tx, AuditAction.UPDATED, locked, saved);
@@ -737,7 +746,7 @@ export class MoneyEntriesService implements OnModuleInit {
     let method: Draft['method'] = null;
     if (methodId) {
       method =
-        methodId === current?.paymentMethodId
+        methodId === current?.paymentMethodId && branchId === current.branchId
           ? await this.prisma.paymentMethod.findUniqueOrThrow({
               where: { id: methodId },
               select: { id: true, directorId: true },
@@ -773,6 +782,16 @@ export class MoneyEntriesService implements OnModuleInit {
       contactId,
       method,
     };
+  }
+
+  private async checkBranch(id: string): Promise<void> {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id },
+      select: { isActive: true },
+    });
+    if (!branch?.isActive) {
+      throw new BadRequestException('This branch is not active.');
+    }
   }
 
   private async checkCategory(kind: CategoryKind, id: string): Promise<void> {
@@ -867,15 +886,19 @@ export class MoneyEntriesService implements OnModuleInit {
   private async lock(
     tx: Tx,
     current: MoneyEntryRow,
-    alsoContacts: (string | null)[] = [],
+    next?: Pick<Draft, 'contactId' | 'branchId'>,
   ): Promise<MoneyEntryRow> {
-    const contacts = [current.contactId, ...alsoContacts].filter(
-      (id): id is string => id !== null,
+    const ledgers = new Map(
+      [current, ...(next ? [next] : [])].flatMap(({ contactId, branchId }) =>
+        contactId
+          ? [[`${contactId}:${branchId}`, { contactId, branchId }] as const]
+          : [],
+      ),
     );
-    for (const id of [...new Set(contacts)].sort((a, b) =>
+    for (const [, { contactId, branchId }] of [...ledgers].sort(([a], [b]) =>
       a.localeCompare(b),
     )) {
-      await lockContact(tx, id, current.branchId);
+      await lockContact(tx, contactId, branchId);
     }
     await tx.$queryRaw`SELECT id FROM money_entries WHERE id = ${current.id} FOR UPDATE`;
     const row = await this.row(current.kind, current.id, tx);

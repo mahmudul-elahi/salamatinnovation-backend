@@ -10,8 +10,8 @@ import {
 } from 'class-validator';
 
 // bcrypt only uses the first 72 bytes of a password.
-const PASSWORD_MIN = 8;
-const PASSWORD_MAX = 72;
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 72;
 
 export class ChangePasswordDto {
   @ApiProperty({ example: 'CurrentPassword123!' })

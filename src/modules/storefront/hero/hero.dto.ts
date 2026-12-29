@@ -27,6 +27,7 @@ import {
   HeroVariant,
 } from '@prisma/client';
 import { enumCountsProperty } from '../../../common/openapi/enum-counts.js';
+import { MAX_LIMIT } from '../../../common/pagination/pagination.dto.js';
 import { UPDATE_DTO_OPTIONS } from '../../../common/validation/optional-not-null.js';
 import { UserRefDto } from '../../inventory/dto/common.dto.js';
 import { DISPLAY_STATUSES, type DisplayStatus } from './hero-rules.js';
@@ -178,6 +179,18 @@ export class HeroCampaignQueryDto {
   @IsString()
   @MaxLength(120)
   search?: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_LIMIT,
+    description: 'At most this many; default all (the list has no pages)',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_LIMIT)
+  limit?: number;
 }
 
 export class CreateHeroSnapshotDto {

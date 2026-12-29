@@ -113,6 +113,7 @@ export const DEMO_ROLES = [
       'sales:export',
       'orders:read',
       'orders:write',
+      'orders:price',
       'orders:delete',
       'orders:status',
       'orders:approve',

@@ -110,6 +110,7 @@ export class DayClosingsService {
     return createPaginatedResult(
       rows.map((row) => ({
         ...toDto(row),
+        branch: row.branch,
         difference: row.counts
           .reduce(
             (sum, c) =>
@@ -136,6 +137,38 @@ export class DayClosingsService {
     if (!scope.canAccess(id)) {
       throw new ForbiddenException('You do not work in this branch.');
     }
+    return { branchId: id, date: await this.dateOf(day) };
+  }
+
+  /** As `target()`, to read: every branch the user works in when none is chosen. */
+  async readTarget(
+    scope: BranchScope,
+    branchId: string | undefined,
+    day: string,
+  ): Promise<{ branchIds: string[]; date: Date }> {
+    if (branchId ?? scope.branchId) {
+      const one = await this.target(scope, branchId, day);
+      return { branchIds: [one.branchId], date: one.date };
+    }
+    const date = await this.dateOf(day);
+    const branches = await this.prisma.branch.findMany({
+      where: {
+        ...(scope.accessible !== 'all' && {
+          id: { in: [...scope.accessible] },
+        }),
+        // A closed branch counts on days it still traded.
+        OR: [{ isActive: true }, { journalEntries: { some: { date } } }],
+      },
+      select: { id: true },
+      orderBy: { name: 'asc' },
+    });
+    if (branches.length === 0) {
+      throw new ForbiddenException('You do not work in any branch.');
+    }
+    return { branchIds: branches.map((b) => b.id), date };
+  }
+
+  private async dateOf(day: string): Promise<Date> {
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
       Number.isNaN(Date.parse(`${day}T00:00:00Z`)) ||
@@ -143,7 +176,21 @@ export class DayClosingsService {
     ) {
       throw new BadRequestException('date must be a real date, YYYY-MM-DD.');
     }
-    return { branchId: id, date: await this.support.documentDate(day) };
+    return this.support.documentDate(day);
+  }
+
+  /** A day of one branch, or of several added up. */
+  async read(branchIds: readonly string[], date: Date): Promise<DayDto> {
+    if (branchIds.length === 1) return this.day(branchIds[0]!, date);
+    const [days, documents] = await Promise.all([
+      Promise.all(branchIds.map((id) => this.day(id, date))),
+      documentTotals(
+        this.prisma,
+        { from: date, to: date },
+        { all: false, ids: [...branchIds] },
+      ),
+    ]);
+    return { ...addDays(days), documents };
   }
 
   async day(branchId: string, date: Date): Promise<DayDto> {
@@ -194,7 +241,6 @@ export class DayClosingsService {
       ...(row
         ? toDto(row)
         : {
-            branch,
             date: toCalendarDate(date),
             status: DayClosingStatus.OPEN,
             note: null,
@@ -203,6 +249,14 @@ export class DayClosingsService {
             approvedBy: null,
             approvedAt: null,
           }),
+      branch,
+      branches: [
+        {
+          branch,
+          status: row?.status ?? DayClosingStatus.OPEN,
+          lockedThrough: locked && toCalendarDate(locked),
+        },
+      ],
       lockedThrough: locked && toCalendarDate(locked),
       isLocked: locked !== null && date <= locked,
       changedSinceCount: row !== null && changed(row, balances),
@@ -482,7 +536,6 @@ function changed(row: Row, balances: Balance[]): boolean {
 }
 
 const toDto = (row: Row) => ({
-  branch: row.branch,
   date: toCalendarDate(row.date),
   status: row.status,
   note: row.note,
@@ -539,4 +592,102 @@ function tendersOf(
     ] as const;
   });
   return Object.fromEntries(entries) as unknown as DayTendersDto;
+}
+
+/** Amounts added up; null when none is known. */
+const plus = (values: (string | null)[]): string | null => {
+  const known = values.filter((v) => v !== null);
+  return known.length === 0
+    ? null
+    : moneyText(known.reduce((sum, v) => sum.plus(v), new Decimal(0)))!;
+};
+
+/** Rows that belong together, by key, in the order they first appear. */
+function groupBy<T>(rows: T[], key: (row: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
+  }
+  return [...groups.values()];
+}
+
+/** The days of several branches as one, to read (all but the documents). */
+export function addDays(days: DayDto[]): Omit<DayDto, 'documents'> {
+  const order = [
+    DayClosingStatus.OPEN,
+    DayClosingStatus.SUBMITTED,
+    DayClosingStatus.LOCKED,
+  ];
+  const locks = days.map((d) => d.lockedThrough);
+  const notes = days.flatMap((d) => (d.cashNotes ? [d.cashNotes] : []));
+  const tender = (key: keyof DayTendersDto) => {
+    const all = days.map((d) => d.tenders[key]);
+    return {
+      expected: plus(all.map((t) => t.expected))!,
+      counted: plus(all.map((t) => t.counted)),
+      difference: plus(all.map((t) => t.difference)),
+    };
+  };
+  const methods = groupBy(
+    days.flatMap((d) => d.methods),
+    (m) => m.paymentMethod.id,
+  ).map((same) => ({
+    paymentMethod: same[0]!.paymentMethod,
+    opening: plus(same.map((m) => m.opening))!,
+    moneyIn: plus(same.map((m) => m.moneyIn))!,
+    moneyOut: plus(same.map((m) => m.moneyOut))!,
+    expected: plus(same.map((m) => m.expected))!,
+    counted: plus(same.map((m) => m.counted)),
+    difference: plus(same.map((m) => m.difference)),
+  }));
+  return {
+    branch: null,
+    branches: days.flatMap((d) => d.branches),
+    date: days[0]!.date,
+    status: order.find((s) => days.some((d) => d.status === s))!,
+    note: null,
+    preparedBy: null,
+    preparedAt: null,
+    approvedBy: null,
+    approvedAt: null,
+    lockedThrough: locks.includes(null)
+      ? null
+      : locks.reduce((a, b) => (a! < b! ? a : b))!,
+    isLocked: days.every((d) => d.isLocked),
+    changedSinceCount: days.some((d) => d.changedSinceCount),
+    methods,
+    tenders: Object.fromEntries(
+      TENDERS.map(([key, type]) => [
+        key,
+        {
+          ...tender(key),
+          methodCount: methods.filter((m) => m.paymentMethod.type === type)
+            .length,
+        },
+      ]),
+    ) as unknown as DayTendersDto,
+    cashNotes:
+      notes.length === 0
+        ? null
+        : (Object.fromEntries(
+            groupBy(
+              notes.flatMap((n) => Object.entries(n)),
+              ([note]) => note,
+            ).map((same) => [
+              same[0]![0],
+              same.reduce((sum, [, pieces]) => sum + (pieces ?? 0), 0),
+            ]),
+          ) as CashNotes),
+    flows: groupBy(
+      days.flatMap((d) => d.flows),
+      (f) => f.type,
+    ).map((same) => ({
+      type: same[0]!.type,
+      label: same[0]!.label,
+      moneyIn: plus(same.map((f) => f.moneyIn))!,
+      moneyOut: plus(same.map((f) => f.moneyOut))!,
+    })),
+  };
 }

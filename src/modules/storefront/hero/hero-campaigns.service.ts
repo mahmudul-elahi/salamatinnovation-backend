@@ -96,11 +96,13 @@ export class HeroCampaignsService {
       all.filter((item) => statuses.includes(item.displayStatus)).length;
     const search = query.search?.toLowerCase();
     return {
-      items: all.filter(
-        (item) =>
-          (!query.status || item.status === query.status) &&
-          (!search || item.name.toLowerCase().includes(search)),
-      ),
+      items: all
+        .filter(
+          (item) =>
+            (!query.status || item.status === query.status) &&
+            (!search || item.name.toLowerCase().includes(search)),
+        )
+        .slice(0, query.limit),
       liveCampaignId: live?.id ?? null,
       kpis: {
         active: count(['LIVE', 'PUBLISHED']),

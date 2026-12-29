@@ -850,6 +850,11 @@ export const PERMISSIONS = [
       'Change orders before approval (lines, address, delivery charge) and re-check online payments',
   },
   {
+    name: 'orders:price',
+    module: 'orders',
+    description: 'Change the price and discount of order lines before approval',
+  },
+  {
     name: 'orders:delete',
     module: 'orders',
     description: 'Delete orders no money was received for',

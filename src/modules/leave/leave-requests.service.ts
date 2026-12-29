@@ -45,8 +45,8 @@ import {
   HrAttachmentsService,
 } from '../communications/hr-attachments.service.js';
 import {
-  accessScope,
   listScope,
+  ownOrAccessible,
   searchFilter,
 } from '../employees/services/employees.service.js';
 import { AllowancesService } from './allowances.service.js';
@@ -505,12 +505,7 @@ export class LeaveRequestsService {
     const row = await this.prisma.leaveRequest.findFirst({
       where: {
         id,
-        OR: [
-          { employeeId: actor.id },
-          ...(hasPermission(actor, 'leave:read')
-            ? [{ employee: accessScope(scope) }]
-            : []),
-        ],
+        ...ownOrAccessible(actor.id, scope, hasPermission(actor, 'leave:read')),
       },
       include,
     });

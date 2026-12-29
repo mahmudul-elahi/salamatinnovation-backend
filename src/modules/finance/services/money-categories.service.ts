@@ -64,6 +64,7 @@ export class MoneyCategoriesService {
     const search = query.search?.trim();
     const where: Prisma.AccountWhereInput = {
       parent: { systemKey: GROUPS[kind].group },
+      deletedAt: null,
       ...(search && { name: { contains: search, mode: 'insensitive' } }),
     };
     const [rows, total] = await Promise.all([
@@ -134,25 +135,41 @@ export class MoneyCategoriesService {
     return this.toDto(row);
   }
 
-  /** Only while nothing was ever booked to it (Laravel deleted its expenses too). */
+  /**
+   * Refused while entries stand on it. The journal keeps the lines of deleted
+   * entries (booked and reversed), so a category that had some is hidden, not
+   * removed.
+   */
   async remove(kind: CategoryKind, id: string): Promise<void> {
     const current = await this.load(kind, id);
-    try {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.account.delete({ where: { id } });
-        await this.record(tx, AuditAction.DELETED, current, null);
-      });
-    } catch (err) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        (err.code === 'P2003' || err.code === 'P2014')
-      ) {
+    await this.prisma.$transaction(async (tx) => {
+      // Locked, so nothing is booked to it between the check and the delete.
+      await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${id} FOR UPDATE`;
+      const [entries, deleted, [{ balance }]] = await Promise.all([
+        tx.moneyEntry.count({ where: { accountId: id, deletedAt: null } }),
+        tx.moneyEntry.count({
+          where: { accountId: id, deletedAt: { not: null } },
+        }),
+        tx.$queryRaw<{ balance: string | null }[]>`
+          SELECT SUM(debit - credit)::text AS balance
+          FROM journal_lines WHERE "accountId" = ${id}`,
+      ]);
+      // A balance without entries comes from the journal, booked by hand.
+      if (entries > 0 || Number(balance ?? 0) !== 0) {
         throw new ConflictException(
           `Entries were booked to ${current.name}; close it instead (isActive: false).`,
         );
       }
-      throw err;
-    }
+      if (deleted > 0 || balance !== null) {
+        await tx.account.update({
+          where: { id },
+          data: { isActive: false, deletedAt: new Date(), logoFileId: null },
+        });
+      } else {
+        await tx.account.delete({ where: { id } });
+      }
+      await this.record(tx, AuditAction.DELETED, current, null);
+    });
     await this.images.delete(current.logoFileId);
   }
 
@@ -202,7 +219,11 @@ export class MoneyCategoriesService {
 
   private async load(kind: CategoryKind, id: string): Promise<Row> {
     const row = await this.prisma.account.findFirst({
-      where: { id, parent: { systemKey: GROUPS[kind].group } },
+      where: {
+        id,
+        parent: { systemKey: GROUPS[kind].group },
+        deletedAt: null,
+      },
       include,
     });
     if (!row) throw new NotFoundException('Category not found.');
@@ -219,6 +240,7 @@ export class MoneyCategoriesService {
     const taken = await tx.account.findFirst({
       where: {
         parentId,
+        deletedAt: null,
         name: { equals: name, mode: 'insensitive' },
         NOT: exceptId ? { id: exceptId } : undefined,
       },

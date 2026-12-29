@@ -27,7 +27,7 @@ import {
 } from '@nestjs/swagger';
 import { OfferType } from '@prisma/client';
 import { Public } from '../../common/decorators/public.decorator.js';
-import { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import { ShopPaginationDto } from '../../common/pagination/pagination.dto.js';
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import {
   PublicImageUpload,
@@ -132,7 +132,7 @@ export class StorefrontPromotionsController {
   @Get('pre-owned/models')
   @ApiOperation({ summary: 'Products with used devices available, most first' })
   @ApiOkResponse({ type: PreOwnedModelListDto })
-  listModels(@Query() query: PaginationDto) {
+  listModels(@Query() query: ShopPaginationDto) {
     return this.devices.models(query);
   }
 
@@ -182,14 +182,17 @@ export class CustomerPromotionsController {
     summary: 'My points and tier, from orders of this account',
   })
   @ApiOkResponse({ type: LoyaltyDto })
-  points(@CurrentCustomer() { id }: Customer, @Query() query: PaginationDto) {
+  points(
+    @CurrentCustomer() { id }: Customer,
+    @Query() query: ShopPaginationDto,
+  ) {
     return this.loyalty.history({ accountId: id }, query);
   }
 
   @Get('sell-requests')
   @ApiOperation({ summary: 'Devices I offered to sell' })
   @ApiOkResponse({ type: SellRequestListDto })
-  list(@CurrentCustomer() { id }: Customer, @Query() query: PaginationDto) {
+  list(@CurrentCustomer() { id }: Customer, @Query() query: ShopPaginationDto) {
     return this.requests.mine(id, query);
   }
 

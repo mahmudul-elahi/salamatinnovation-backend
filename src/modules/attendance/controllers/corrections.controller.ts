@@ -137,7 +137,11 @@ export class CorrectionsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Withdraw a waiting request' })
+  @ApiOperation({
+    summary: 'Withdraw a waiting request',
+    description:
+      'Your own; those of others with attendance:read and attendance:delete (or attendance:write).',
+  })
   @ApiNoContentResponse()
   @ApiNotFoundResponse(NOT_FOUND)
   @ApiConflictResponse(DECIDED)

@@ -193,7 +193,23 @@ export class OrderItemInputDto {
 export class UpdateOrderItemDto extends PartialType(
   OmitType(OrderItemInputDto, ['preOwnedId'] as const),
   UPDATE_DTO_OPTIONS,
-) {}
+) {
+  @ApiPropertyOptional({
+    example: '1500.00',
+    description: 'The price of one, before the discount (needs orders:price)',
+  })
+  @IsOptionalNotNull()
+  @IsMoney()
+  unitPrice?: string;
+
+  @ApiPropertyOptional({
+    example: '50.00',
+    description: 'Off each one, at most the price (needs orders:price)',
+  })
+  @IsOptionalNotNull()
+  @IsMoney()
+  unitDiscount?: string;
+}
 
 export class OrderActionDto {
   @ApiProperty({ enum: ORDER_ACTIONS })
@@ -275,13 +291,18 @@ export class ApprovedItemDto {
 }
 
 export class ApproveOrderDto {
-  @ApiProperty({ type: [ApprovedItemDto], description: 'Every line' })
+  @ApiPropertyOptional({
+    type: [ApprovedItemDto],
+    description:
+      "Every line. Leave out to take the oldest units, gifts included, from the branch the order's goods are set aside in (else the selected branch)",
+  })
+  @IsOptionalNotNull()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => ApprovedItemDto)
-  items!: ApprovedItemDto[];
+  items?: ApprovedItemDto[];
 
   @ApiPropertyOptional({
     description:

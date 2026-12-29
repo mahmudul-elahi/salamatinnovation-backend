@@ -14,7 +14,10 @@ import { DocumentSequenceService } from '../../src/modules/document-sequences/do
 import { orderLine, orderTotals } from '../../src/modules/orders/order-math.js';
 import type { SettingsService } from '../../src/modules/settings/settings.service.js';
 
-/** Laravel's OrderConfirmationOptionSeeder: name, colour. */
+/**
+ * Laravel's OrderConfirmationOptionSeeder (name, colour), and where an order
+ * came from.
+ */
 const OPTIONS: Record<OrderConfirmationOptionType, [string, string][]> = {
   ADVANCE_MEDIA: [
     ['Bkash 22', 'pink'],
@@ -47,20 +50,39 @@ const OPTIONS: Record<OrderConfirmationOptionType, [string, string][]> = {
     ['AJR', 'indigo'],
     ['Own Delivery', 'teal'],
   ],
+  ORDER_MEDIA: [
+    ['Phone Call', 'primary'],
+    ['WhatsApp', 'success'],
+    ['Messenger', 'info'],
+    ['Website', 'indigo'],
+    ['Walk-in', 'teal'],
+  ],
+  CHANNEL: [
+    ['Facebook', 'primary'],
+    ['Instagram', 'pink'],
+    ['Google', 'orange'],
+    ['Referral', 'purple'],
+  ],
 };
 
-/** The order confirmation form's choices, unless there are some already. */
+/** The order confirmation form's choices, for each type that has none yet. */
 export async function seedOrderOptions(prisma: PrismaClient): Promise<void> {
-  if ((await prisma.orderConfirmationOption.count()) > 0) return;
+  const present = await prisma.orderConfirmationOption.findMany({
+    distinct: ['type'],
+    select: { type: true },
+  });
+  const types = new Set<string>(present.map((row) => row.type));
   await prisma.orderConfirmationOption.createMany({
-    data: Object.entries(OPTIONS).flatMap(([type, options]) =>
-      options.map(([name, color], i) => ({
-        type: type as OrderConfirmationOptionType,
-        name,
-        color,
-        sortOrder: i + 1,
-      })),
-    ),
+    data: Object.entries(OPTIONS)
+      .filter(([type]) => !types.has(type))
+      .flatMap(([type, options]) =>
+        options.map(([name, color], i) => ({
+          type: type as OrderConfirmationOptionType,
+          name,
+          color,
+          sortOrder: i + 1,
+        })),
+      ),
   });
 }
 

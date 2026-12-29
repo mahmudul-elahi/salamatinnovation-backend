@@ -208,8 +208,10 @@ model EmployeeAddress {
   kind       AddressKind
   /// House, road, village: the address lines.
   address    String
-  /// Thana / upazila or area.
+  /// Area or post office; before thana had its own column, the thana.
   area       String?
+  /// Thana / upazila.
+  thana      String?
   district   String?
   country    String?
   postalCode String?
@@ -276,6 +278,8 @@ model EmployeeJobHistory {
   startDate   DateTime       @db.Date
   /// Last day of this value; null while it is current.
   endDate     DateTime?      @db.Date
+  /// Why it changed.
+  remarks     String?        @db.VarChar(1000)
   /// Null for rows written by migrations and the seed.
   createdById String?
   createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)

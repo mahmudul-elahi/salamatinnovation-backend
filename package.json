@@ -18,6 +18,7 @@
     "start:worker:dev": "nest start --watch --entryFile worker",
     "start:worker:prod": "node dist/worker",
     "openapi:export": "node dist/openapi-export",
+    "files:check": "node dist/files-check",
     "lint": "oxlint --type-aware src/ test/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",

@@ -523,10 +523,11 @@ export class ContactsController {
   }
 
   private async detail(row: ContactRow): Promise<ContactDetailDto> {
-    const [dto, invoiceAddress] = await Promise.all([
+    const [dto, invoiceAddress, isEmailVerified] = await Promise.all([
       this.contacts.toDto(row),
       this.details.invoiceAddress(row),
+      this.details.isEmailVerified(row),
     ]);
-    return { ...dto, invoiceAddress };
+    return { ...dto, invoiceAddress, isEmailVerified };
   }
 }

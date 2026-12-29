@@ -303,6 +303,18 @@ export class ContactDetailsService {
    * own address; else its default saved address; else the latest saved
    * one; else nothing.
    */
+  async isEmailVerified(row: ContactRow): Promise<boolean | null> {
+    if (!row.email) return null;
+    const verified = await this.prisma.customerAccount.count({
+      where: {
+        contactId: row.id,
+        email: row.email.toLowerCase(),
+        emailVerifiedAt: { not: null },
+      },
+    });
+    return verified > 0;
+  }
+
   async invoiceAddress(row: ContactRow): Promise<string> {
     const own = await this.geo.addressLine({ ...row, street: row.address });
     if (own) return own;

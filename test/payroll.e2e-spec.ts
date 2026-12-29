@@ -287,6 +287,31 @@ describe('Payroll (e2e)', () => {
         components: [{ componentId, amount: '10', base: 'PERCENT_GROSS' }],
       });
     await ok(gross(bonus.id), 400);
+
+    // The values are shared by every payrun: put back what was there.
+    type Value = { componentId: string; amount: string | null; base?: string };
+    type Component = { id: string; amount: string | null; base?: string };
+    const list = (await ok(send('get', 'pay-components', 'manager'))) as {
+      items: Component[];
+    };
+    const before = list.items.map(({ id, amount, base }) => ({
+      componentId: id,
+      amount,
+      base,
+    }));
+    const save = async (values: Value[]) => {
+      const { items } = (await ok(
+        send('put', 'pay-components/values', 'manager', { values }),
+      )) as { items: Component[] };
+      return items.find((row) => row.id === tax.id)!.amount;
+    };
+    const others = before.filter((v) => v.componentId !== tax.id);
+    expect(await save([...others, { componentId: tax.id, amount: '0' }])).toBe(
+      '0.00',
+    );
+    expect(await save([...others, { componentId: tax.id, amount: null }])).toBe(
+      null,
+    );
     const draft = await ok(gross(tax.id), 201);
     const [made] = await slips(draft.id);
     expect(made).toMatchObject({

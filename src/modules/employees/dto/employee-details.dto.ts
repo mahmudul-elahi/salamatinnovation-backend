@@ -178,14 +178,25 @@ export class AddressDto {
 
   @ApiPropertyOptional({
     ...NULLABLE_TEXT,
-    example: 'Gulshan',
-    description: 'Thana / upazila or area',
+    example: 'Block C',
+    description: 'Area or post office',
   })
   @Transform(trimToNull)
   @IsOptional()
   @IsString()
   @MaxLength(100)
   area?: string | null;
+
+  @ApiPropertyOptional({
+    ...NULLABLE_TEXT,
+    example: 'Gulshan',
+    description: 'Thana / upazila',
+  })
+  @Transform(trimToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  thana?: string | null;
 
   @ApiPropertyOptional({ ...NULLABLE_TEXT, example: 'Dhaka' })
   @Transform(trimToNull)
@@ -365,6 +376,18 @@ export class AddJobChangeDto {
   @Matches(DAY, { message: 'startDate must be YYYY-MM-DD' })
   @IsISO8601({ strict: true }, { message: 'startDate must be a real date' })
   startDate?: string;
+
+  @ApiPropertyOptional({
+    ...NULLABLE_TEXT,
+    maxLength: 1000,
+    example: 'Yearly review',
+    description: 'Why it changed',
+  })
+  @Transform(trimToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string | null;
 }
 
 export class JobHistoryEntryDto {
@@ -392,6 +415,7 @@ export class JobHistoryEntryDto {
     description: 'Last day; null for the current value',
   })
   endDate!: string | null;
+  @ApiPropertyOptional(NULLABLE_TEXT) remarks!: string | null;
   @ApiProperty() isCurrent!: boolean;
   @ApiPropertyOptional({
     type: PersonRefDto,

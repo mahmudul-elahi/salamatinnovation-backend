@@ -14,6 +14,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttler.storage.js';
+import { FilesCleanupJob } from '../src/modules/files/files-cleanup.job.js';
 import { ACTIVE_IDS_CACHE_KEY } from '../src/modules/branches/branches.service.js';
 import { FilesService } from '../src/modules/files/files.service.js';
 
@@ -294,6 +295,34 @@ describe('Finance: expenses, income, directors, cash transfers (e2e)', () => {
       );
       expect((await del(`expense-categories/${spare.id}`)).status).toBe(204);
     });
+
+    it('delete once their only entries are deleted; the journal stays', async () => {
+      const make = async () =>
+        data(await post('expense-categories', { name: `${tag} Once` }));
+      const once = await make();
+      const expense = data(
+        await post('expenses', {
+          title: 'Once',
+          categoryId: once.id,
+          amount: '70',
+          paymentMethodId: ids.cashA,
+        }),
+      );
+      const path = `expense-categories/${once.id}`;
+      expect((await del(path)).status).toBe(409);
+      expect((await del(`expenses/${expense.id}`)).status).toBe(204);
+      expect((await del(path)).status).toBe(204);
+      expect((await get(path)).status).toBe(404);
+      const { items } = data(await get('accounts'));
+      expect(items.some((a: { id: string }) => a.id === once.id)).toBe(false);
+      expect(
+        await prisma.journalLine.count({ where: { accountId: once.id } }),
+      ).toBe(2);
+      // Its name is free again.
+      const again = await make();
+      expect(again.id).toEqual(expect.any(String));
+      expect((await del(`expense-categories/${again.id}`)).status).toBe(204);
+    });
   });
 
   describe('expenses', () => {
@@ -341,6 +370,39 @@ describe('Finance: expenses, income, directors, cash transfers (e2e)', () => {
       expect((await get(`expenses/${expense.id}`)).status).toBe(404);
       balance = await balances(ids.a);
       expect(balance({ id: ids.rent })).toBe('0.00');
+    });
+
+    it('move to another branch, books included', async () => {
+      const created = await post('expenses', {
+        title: 'Wrong branch',
+        categoryId: ids.rent,
+        amount: '90',
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const { id } = data(created);
+      const spent = async (branchId: string) =>
+        (
+          await prisma.journalLine.findMany({
+            where: {
+              accountId: ids.rent,
+              entry: { branchId, reference: data(created).number },
+            },
+          })
+        ).reduce((sum, l) => sum + Number(l.debit) - Number(l.credit), 0);
+      const from = data(created).branch.id as string;
+      const to = from === ids.a ? ids.b : ids.a;
+      const moved = await patch(`expenses/${id}`, { branchId: to });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      expect(data(moved)).toMatchObject({
+        branch: { id: to },
+        amount: '90.00',
+      });
+      expect([await spent(from), await spent(to)]).toEqual([0, 90]);
+      const nowhere = await patch(`expenses/${id}`, {
+        branchId: '00000000-0000-4000-8000-000000000000',
+      });
+      expect(nowhere.status).toBe(400);
+      expect((await del(`expenses/${id}`)).status).toBe(204);
     });
 
     it('can be left due without a supplier and paid in parts', async () => {
@@ -655,6 +717,24 @@ describe('Finance: expenses, income, directors, cash transfers (e2e)', () => {
       const { id } = data(created);
       const renamed = await patch(`directors/${id}`, { title: 'Chairman' });
       expect(data(renamed).title).toBe('Chairman');
+
+      const login = (password: string) =>
+        http()
+          .post('/api/auth/login')
+          .send({ email: `${tag}-new@example.com`, password });
+      const chosen = 'Chosen@12345';
+      expect(
+        (await patch(`directors/${id}`, { password: 'short' })).status,
+      ).toBe(400);
+      const changed = await patch(`directors/${id}`, { password: chosen });
+      expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+      expect(JSON.stringify(changed.body)).not.toContain(chosen);
+      expect((await login(chosen)).status).toBe(200);
+      const logged = await prisma.auditLog.findMany({
+        where: { entityId: id },
+      });
+      expect(logged.map((row) => row.action)).toContain('PASSWORD_RESET');
+      expect(JSON.stringify(logged)).not.toContain(chosen);
       expect((await del(`directors/${id}`)).status).toBe(204);
       expect((await get(`directors/${id}`)).status).toBe(404);
     });
@@ -698,6 +778,17 @@ describe('Finance: expenses, income, directors, cash transfers (e2e)', () => {
         .attach('file', PNG, { filename: 'me.png', contentType: 'image/png' });
       expect(set.status, JSON.stringify(set.body)).toBe(200);
       expect(data(set).photoUrl).toEqual(expect.any(String));
+      // The nightly cleanup leaves it alone.
+      const { photoFileId } = await prisma.user.findUniqueOrThrow({
+        where: { id: ids.director },
+      });
+      await prisma.file.update({
+        where: { id: photoFileId! },
+        data: { createdAt: new Date(Date.now() - 3 * 86_400_000) },
+      });
+      expect(await app.get(FilesCleanupJob).unusedFileIds()).not.toContain(
+        photoFileId,
+      );
       const removed = await http()
         .delete(`/api/directors/${ids.director}/photo`)
         .set(as('admin'));

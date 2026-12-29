@@ -744,6 +744,47 @@ describe('Dashboard, profit and closing (e2e)', () => {
       (await ok(`day-closings/${today}`, { branchId: ids.b })).isLocked,
     ).toBe(false);
 
+    // Without a branch: all of them added up, to read only.
+    const allRes = await get(`day-closings/${today}`);
+    expect(allRes.status, JSON.stringify(allRes.body)).toBe(200);
+    const all = data(allRes);
+    expect(all).toMatchObject({
+      branch: null,
+      status: 'OPEN',
+      isLocked: false,
+      lockedThrough: null,
+    });
+    expect(
+      all.branches.filter((b: { branch: { id: string } }) =>
+        [ids.a, ids.b].includes(b.branch.id),
+      ),
+    ).toMatchObject([
+      { branch: { id: ids.a }, status: 'LOCKED', lockedThrough: today },
+      { branch: { id: ids.b }, status: 'OPEN', lockedThrough: null },
+    ]);
+    const one = await ok(`day-closings/${today}`);
+    const cashOf = (d: typeof one) =>
+      d.methods.find(
+        (m: { paymentMethod: { id: string } }) =>
+          m.paymentMethod.id === ids.cashA,
+      );
+    expect(cashOf(all)).toEqual(cashOf(one));
+    expect(all.documents.sales.count).toBeGreaterThanOrEqual(
+      one.documents.sales.count,
+    );
+    expect(
+      (
+        await http()
+          .put(`/api/day-closings/${today}`)
+          .set(as('admin'))
+          .send({ counts: [] })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await http().get(`/api/day-closings/${today}/z-report`).set(as('admin')))
+        .status,
+    ).toBe(200);
+
     const pdf = await http()
       .get(`/api/day-closings/${today}/z-report`)
       .set(admin)

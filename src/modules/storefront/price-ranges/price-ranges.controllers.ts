@@ -35,8 +35,7 @@ import { PriceRangesService } from './price-ranges.service.js';
 import { IdempotentRoute } from '../../../common/decorators/idempotent-route.decorator.js';
 
 const ID_PARAM = { name: 'id', description: 'Price range ID' };
-const BOUNDS =
-  'maxPrice not above minPrice, or a range that overlaps another (ranges may touch: 0–500 and 500–1000).';
+const BOUNDS = 'maxPrice not above minPrice.';
 
 @ApiTags('Price ranges')
 @ApiBearerAuth()

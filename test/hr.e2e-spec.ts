@@ -434,6 +434,15 @@ describe('Leave, communications and assets (e2e)', () => {
       const own = await ok(ask({ startDate: free[2] }, 'manager'), 201);
       await ok(review(own.id, 'APPROVED'), 403);
       await ok(send('get', `leave-requests/${own.id}`, 'worker'), 404);
+      // Full access finds, decides and deletes everyone's (DATA-HR-7).
+      const one = `leave-requests/${own.id}`;
+      expect(await ok(send('get', one, 'admin'))).toMatchObject({ id: own.id });
+      const decide = (status: string) =>
+        send('patch', `${one}/status`, 'admin', { status });
+      await ok(decide('REJECTED'));
+      await ok(decide('PENDING'));
+      await ok(send('delete', one, 'admin'), 204);
+      await ok(send('get', one, 'manager'), 404);
     });
   });
 

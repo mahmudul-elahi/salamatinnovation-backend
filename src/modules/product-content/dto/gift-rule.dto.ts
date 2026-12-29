@@ -19,6 +19,7 @@ import {
   IsOptionalNotNull,
   UPDATE_DTO_OPTIONS,
 } from '../../../common/validation/optional-not-null.js';
+import { IsDay } from '../../accounting/dto/common.dto.js';
 import { toBoolean } from '../../catalog/dto/catalog-fields.js';
 
 export class GiftItemInputDto {
@@ -52,6 +53,26 @@ export class CreateGiftRuleDto {
   @IsOptionalNotNull()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2026-12-01',
+    description: 'First day the gifts are given; null: from now on',
+  })
+  @IsOptional()
+  @IsDay('startDate')
+  startDate?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2026-12-31',
+    description: 'Last day the gifts are given; null: no end',
+  })
+  @IsOptional()
+  @IsDay('endDate')
+  endDate?: string | null;
 
   @ApiProperty({ type: [GiftItemInputDto], description: 'The gifts, in order' })
   @IsArray()
@@ -131,6 +152,15 @@ export class GiftRuleDto {
 
   @ApiProperty()
   isActive!: boolean;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-01' })
+  startDate!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-31' })
+  endDate!: string | null;
+
+  @ApiProperty({ description: 'Given today: active, and within its days' })
+  isRunning!: boolean;
 
   @ApiProperty({ type: [GiftItemDto] })
   items!: GiftItemDto[];

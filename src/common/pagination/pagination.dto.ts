@@ -11,14 +11,14 @@ import {
 } from 'class-validator';
 import type { SortOrder } from './order-by.js';
 
-/** The usual largest page. */
-export const MAX_LIMIT = 100;
-/** The largest page of the lists that allow more (screens that page on the client). */
-export const MAX_LARGE_LIMIT = 1000;
+/** The largest page of a list for staff (many screens page on the client). */
+export const MAX_LIMIT = 1000;
+/** The largest page of a storefront list, which anyone can ask for. */
+export const MAX_SHOP_LIMIT = 100;
 
 /**
  * `limit` at most what the query's `maxLimit()` allows, so a list can allow
- * more without redeclaring the field (class-validator would keep the
+ * less without redeclaring the field (class-validator would keep the
  * parent's rule too).
  */
 const WithinMaxLimit = () =>
@@ -33,7 +33,9 @@ const WithinMaxLimit = () =>
   });
 
 function maxLimitOf(object: unknown): number {
-  return object instanceof PaginationDto ? object.maxLimit() : MAX_LIMIT;
+  // A mapped type (IntersectionType) copies the fields but not the methods;
+  // the only ones are storefront queries.
+  return object instanceof PaginationDto ? object.maxLimit() : MAX_SHOP_LIMIT;
 }
 
 export class PaginationDto {
@@ -72,7 +74,7 @@ export class PaginationDto {
   @IsOptional()
   sortOrder: SortOrder = 'desc';
 
-  /** The largest `limit` this list takes; lists that allow more override it. */
+  /** The largest `limit` this list takes. */
   maxLimit(): number {
     return MAX_LIMIT;
   }
@@ -82,11 +84,12 @@ export class PaginationDto {
   }
 }
 
-/** Documents `limit` on a list that takes up to `MAX_LARGE_LIMIT` rows. */
-export const LargeLimit = (description?: string) =>
-  ApiPropertyOptional({
-    default: 20,
-    minimum: 1,
-    maximum: MAX_LARGE_LIMIT,
-    description,
-  });
+/** Pages of a storefront list. */
+export class ShopPaginationDto extends PaginationDto {
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: MAX_SHOP_LIMIT })
+  override limit: number = 20;
+
+  override maxLimit(): number {
+    return MAX_SHOP_LIMIT;
+  }
+}

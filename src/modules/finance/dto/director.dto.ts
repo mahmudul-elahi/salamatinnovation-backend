@@ -10,19 +10,17 @@ import {
   IsUUID,
   Matches,
   MaxLength,
+  MinLength,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  LargeLimit,
-  MAX_LARGE_LIMIT,
-  PaginationDto,
-} from '../../../common/pagination/pagination.dto.js';
+import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 import type { PaginatedResult } from '../../../common/pagination/paginated-result.interface.js';
 import {
   IsOptionalNotNull,
   UPDATE_DTO_OPTIONS,
 } from '../../../common/validation/optional-not-null.js';
+import { PASSWORD_MAX, PASSWORD_MIN } from '../../auth/dto/password.dto.js';
 import { CreateUserAccountDto } from '../../accounts/dto/user-account.dto.js';
 import {
   BranchRefDto,
@@ -59,6 +57,18 @@ export class CreateDirectorDto extends OmitType(CreateUserAccountDto, [
   @IsNotEmpty()
   @MaxLength(100)
   title!: string;
+
+  @ApiPropertyOptional({
+    minLength: PASSWORD_MIN,
+    maxLength: PASSWORD_MAX,
+    description:
+      'Their sign-in password. Without one, a new director gets an email with a link to set it. Changing it signs them out everywhere; your own is changed with POST /auth/change-password.',
+  })
+  @IsOptionalNotNull()
+  @IsString()
+  @MinLength(PASSWORD_MIN)
+  @MaxLength(PASSWORD_MAX)
+  password?: string;
 }
 
 export class UpdateDirectorDto extends PartialType(
@@ -80,13 +90,6 @@ export class DirectorBranchesDto {
 }
 
 export class DirectorListQueryDto extends PaginationDto {
-  @LargeLimit()
-  override limit: number = 20;
-
-  override maxLimit(): number {
-    return MAX_LARGE_LIMIT;
-  }
-
   @ApiPropertyOptional({
     description:
       'Totals of one branch; default the selected one, else every branch you work in',
@@ -146,13 +149,6 @@ export class DirectorBranchBalanceDto extends DirectorTotalsDto {
 }
 
 export class DirectorMovementQueryDto extends PeriodQueryDto {
-  @LargeLimit()
-  override limit: number = 20;
-
-  override maxLimit(): number {
-    return MAX_LARGE_LIMIT;
-  }
-
   @ApiPropertyOptional({ description: 'One director' })
   @IsOptional()
   @IsUUID()

@@ -12,7 +12,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import { ShopPaginationDto } from '../../../common/pagination/pagination.dto.js';
 import { BooleanQuery } from '../../cms/dto/fields.js';
 import { RatingSummaryDto } from '../../cms/dto/reviews.dto.js';
 import { SeoFieldsDto } from '../../product-content/dto/seo.dto.js';
@@ -74,7 +74,7 @@ export class ProductCardListDto {
   brands!: ShopRefDto[];
 }
 
-export class CatalogueQueryDto extends PaginationDto {
+export class CatalogueQueryDto extends ShopPaginationDto {
   @ApiPropertyOptional({ description: 'A slug; with everything under it' })
   @IsOptional()
   @IsString()

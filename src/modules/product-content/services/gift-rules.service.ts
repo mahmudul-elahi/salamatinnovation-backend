@@ -10,6 +10,10 @@ import {
   createPaginatedResult,
   type PaginatedResult,
 } from '../../../common/pagination/paginated-result.interface.js';
+import {
+  fromCalendarDate,
+  toCalendarDate,
+} from '../../../common/time/calendar-date.js';
 import { moneyText } from '../../../common/validation/money.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
@@ -23,6 +27,8 @@ import type {
   GiftRuleListQueryDto,
   UpdateGiftRuleDto,
 } from '../dto/gift-rule.dto.js';
+import { SettingsService } from '../../settings/settings.service.js';
+import { companyToday, givesGifts } from '../gift-window.js';
 
 const productRef = { select: { id: true, name: true } } as const;
 
@@ -56,6 +62,7 @@ export class GiftRulesService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly variantUsage: VariantUsageRegistry,
+    private readonly settings: SettingsService,
   ) {}
 
   onModuleInit(): void {
@@ -88,7 +95,8 @@ export class GiftRulesService implements OnModuleInit {
         product: { name: { contains: search, mode: 'insensitive' } },
       }),
     };
-    const [rows, total] = await Promise.all([
+    const [today, rows, total] = await Promise.all([
+      companyToday(this.settings),
       this.prisma.giftRule.findMany({
         where,
         include,
@@ -99,7 +107,7 @@ export class GiftRulesService implements OnModuleInit {
       this.prisma.giftRule.count({ where }),
     ]);
     return createPaginatedResult(
-      rows.map(toDto),
+      rows.map((row) => toDto(row, today)),
       total,
       query.page,
       query.limit,
@@ -107,22 +115,25 @@ export class GiftRulesService implements OnModuleInit {
   }
 
   async findById(id: string): Promise<GiftRuleDto> {
-    return toDto(await this.load(id));
+    return this.toDto(await this.load(id));
   }
 
-  /** The active gifts of a product (Laravel gift-products-by-product), or 404. */
+  /** The gifts a product comes with today (Laravel gift-products-by-product), or 404. */
   async forProduct(productId: string): Promise<GiftRuleDto> {
     const row = await this.prisma.giftRule.findFirst({
       where: { productId, isActive: true, product: { deletedAt: null } },
       include,
     });
-    if (!row) {
+    const today = await companyToday(this.settings);
+    if (!row || !givesGifts(row, today)) {
       throw new NotFoundException('No active gift found for this product.');
     }
-    return toDto(row);
+    return toDto(row, today);
   }
 
   async create(dto: CreateGiftRuleDto): Promise<GiftRuleDto> {
+    const dates = giftDates(dto);
+    checkDates(dates.startDate ?? null, dates.endDate ?? null);
     await this.checkProduct(dto.productId);
     await this.checkItems(dto.items);
     const row = await this.unique(() =>
@@ -131,6 +142,7 @@ export class GiftRulesService implements OnModuleInit {
           data: {
             productId: dto.productId,
             isActive: dto.isActive ?? true,
+            ...dates,
             items: { create: itemData(dto.items) },
           },
           include,
@@ -148,11 +160,16 @@ export class GiftRulesService implements OnModuleInit {
         return created;
       }),
     );
-    return toDto(row);
+    return this.toDto(row);
   }
 
   async update(id: string, dto: UpdateGiftRuleDto): Promise<GiftRuleDto> {
     const current = await this.load(id);
+    const dates = giftDates(dto);
+    checkDates(
+      dates.startDate === undefined ? current.startDate : dates.startDate,
+      dates.endDate === undefined ? current.endDate : dates.endDate,
+    );
     if (dto.productId && dto.productId !== current.productId) {
       await this.checkProduct(dto.productId);
     }
@@ -167,6 +184,7 @@ export class GiftRulesService implements OnModuleInit {
           data: {
             productId: dto.productId,
             isActive: dto.isActive,
+            ...dates,
             ...(dto.items && { items: { create: itemData(dto.items) } }),
           },
           include,
@@ -175,7 +193,7 @@ export class GiftRulesService implements OnModuleInit {
         return updated;
       }),
     );
-    return toDto(row);
+    return this.toDto(row);
   }
 
   async setStatus(id: string, isActive: boolean): Promise<GiftRuleDto> {
@@ -189,7 +207,7 @@ export class GiftRulesService implements OnModuleInit {
       await this.record(tx, current, updated);
       return updated;
     });
-    return toDto(row);
+    return this.toDto(row);
   }
 
   /** Refused once orders gave its gifts (steps 18 and 25). */
@@ -217,6 +235,10 @@ export class GiftRulesService implements OnModuleInit {
       }
       throw err;
     }
+  }
+
+  private async toDto(row: Row): Promise<GiftRuleDto> {
+    return toDto(row, await companyToday(this.settings));
   }
 
   private async record(
@@ -321,11 +343,32 @@ function itemData(items: GiftItemInputDto[]) {
   }));
 }
 
-function toDto(row: Row): GiftRuleDto {
+/** The days sent, as DATE columns hold them; undefined ones stay as they are. */
+function giftDates(dto: {
+  startDate?: string | null;
+  endDate?: string | null;
+}): { startDate?: Date | null; endDate?: Date | null } {
+  const day = (value?: string | null) =>
+    value ? fromCalendarDate(value) : value === undefined ? undefined : null;
+  return { startDate: day(dto.startDate), endDate: day(dto.endDate) };
+}
+
+function checkDates(startDate: Date | null, endDate: Date | null): void {
+  if (startDate && endDate && endDate < startDate) {
+    throw new BadRequestException('endDate cannot be before startDate.');
+  }
+}
+
+const dayText = (date: Date | null) => date && toCalendarDate(date);
+
+function toDto(row: Row, today: Date): GiftRuleDto {
   return {
     id: row.id,
     product: row.product,
     isActive: row.isActive,
+    startDate: dayText(row.startDate),
+    endDate: dayText(row.endDate),
+    isRunning: givesGifts(row, today),
     items: row.items.map((item) => ({
       id: item.id,
       product: item.product,
@@ -346,6 +389,8 @@ function snapshot(row: Row): AuditSnapshot {
   return {
     product: row.product.name,
     isActive: row.isActive ? 'Yes' : 'No',
+    startDate: dayText(row.startDate),
+    endDate: dayText(row.endDate),
     gifts: row.items.map(
       (item) =>
         `${item.quantity} x ${item.product.name}${item.variant ? ` ${item.variant.name || item.variant.sku}` : ' (any variant)'}`,

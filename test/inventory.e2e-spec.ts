@@ -1061,6 +1061,28 @@ describe('Inventory: stock, serials, transfers, adjustments (e2e)', () => {
       }
     });
 
+    it('filters units by printed labels and date, and sorts them', async () => {
+      const list = async (query: object) => {
+        const res = await http()
+          .get('/api/serials')
+          .query({ search: TAG, limit: 1000, ...query })
+          .set(as('admin'));
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return data(res).items as { serial: string; printCount: number }[];
+      };
+      const all = await list({ sortBy: 'serial', sortOrder: 'asc' });
+      const serials = all.map((u) => u.serial);
+      expect(serials).toEqual([...serials].sort());
+      const [printed, fresh] = await Promise.all([
+        list({ isPrinted: true }),
+        list({ isPrinted: false, sortBy: 'lastPrintedAt' }),
+      ]);
+      expect(printed.every((u) => u.printCount > 0)).toBe(true);
+      expect(fresh.every((u) => u.printCount === 0)).toBe(true);
+      expect(printed.length + fresh.length).toBe(all.length);
+      expect(await list({ to: '2020-01-01T00:00:00Z' })).toEqual([]);
+    });
+
     it('lists units and the history of all of them', async () => {
       const units = await http()
         .get('/api/serials')
@@ -1093,6 +1115,36 @@ describe('Inventory: stock, serials, transfers, adjustments (e2e)', () => {
         Array.isArray(data(serials)) ? data(serials) : data(serials).items
       ) as { serial: string }[];
       expect(found.map((u) => u.serial).sort()).toEqual([S(1), S(2)]);
+
+      // Without a branch, the counts of every branch are added up.
+      const variants = async (branchId?: string) => {
+        const res = await http()
+          .get('/api/lookups/stock-variants')
+          .query({ search: TAG, inStock: 'true', branchId })
+          .set(as('admin'));
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return data(res).items as {
+          id: string;
+          variantId: string;
+          sku: string;
+          quantity: number;
+          mrp: string | null;
+        }[];
+      };
+      const [all, inA, inB] = await Promise.all([
+        variants(),
+        variants(ids.a),
+        variants(ids.b),
+      ]);
+      expect(all.length).toBeGreaterThan(0);
+      for (const item of all) {
+        const held = [...inA, ...inB].filter((v) => v.id === item.id);
+        expect(item).toMatchObject({
+          variantId: item.id,
+          quantity: held.reduce((sum, v) => sum + v.quantity, 0),
+        });
+        expect(item).toHaveProperty('mrp');
+      }
       const branches = await http()
         .get('/api/lookups/stock-branches')
         .query({ search: TAG })

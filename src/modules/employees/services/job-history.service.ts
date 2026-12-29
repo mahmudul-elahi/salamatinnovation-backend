@@ -177,6 +177,7 @@ export class JobHistoryService {
     value: JobValue | null,
     startDate: Date,
     actorId: string | null,
+    remarks: string | null = null,
   ): Promise<void> {
     const current = await this.currentRow(tx, employeeId, type);
 
@@ -209,7 +210,7 @@ export class JobHistoryService {
       case 'correct':
         await tx.employeeJobHistory.update({
           where: { id: plan.rowId },
-          data: { ...value, createdById: actorId },
+          data: { ...value, remarks, createdById: actorId },
         });
         return;
       case 'reopen':
@@ -229,7 +230,14 @@ export class JobHistoryService {
         break;
     }
     await tx.employeeJobHistory.create({
-      data: { employeeId, type, ...value, startDate, createdById: actorId },
+      data: {
+        employeeId,
+        type,
+        ...value,
+        startDate,
+        remarks,
+        createdById: actorId,
+      },
     });
   }
 
@@ -288,6 +296,7 @@ export class JobHistoryService {
           amount: row.amount ? row.amount.toFixed(2) : null,
           startDate: toCalendarDate(row.startDate),
           endDate: row.endDate ? toCalendarDate(row.endDate) : null,
+          remarks: row.remarks,
           isCurrent: row.endDate === null,
           recordedBy: row.createdBy,
           createdAt: row.createdAt,

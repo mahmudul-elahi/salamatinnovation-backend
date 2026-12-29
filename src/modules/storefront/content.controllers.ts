@@ -32,7 +32,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator.js';
-import { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import { ShopPaginationDto } from '../../common/pagination/pagination.dto.js';
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import {
   PublicImageUpload,
@@ -131,7 +131,7 @@ export class CatalogueController {
   @ApiOperation({ summary: 'Approved reviews of a product' })
   @ApiOkResponse({ type: ShopReviewListDto })
   @ApiNotFoundResponse()
-  reviews(@Param('slug') slug: string, @Query() query: PaginationDto) {
+  reviews(@Param('slug') slug: string, @Query() query: ShopPaginationDto) {
     return this.catalogue.productReviews(slug, query);
   }
 
@@ -264,7 +264,7 @@ export class SiteContentController {
   @Get('outlets')
   @ApiOperation({ summary: 'Our shops' })
   @ApiOkResponse({ type: listOf(OutletDto) })
-  outlets(@Query() query: PaginationDto) {
+  outlets(@Query() query: ShopPaginationDto) {
     return this.site.outlets(query);
   }
 
@@ -279,7 +279,7 @@ export class SiteContentController {
   @Get('careers')
   @ApiOperation({ summary: 'Job openings' })
   @ApiOkResponse({ type: listOf(CareerDto) })
-  careers(@Query() query: PaginationDto) {
+  careers(@Query() query: ShopPaginationDto) {
     return this.site.careers(query);
   }
 
@@ -338,7 +338,7 @@ export class SiteContentController {
   @Get('vlogs')
   @ApiOperation({ summary: 'Vlogs' })
   @ApiOkResponse({ type: listOf(VlogDto) })
-  vlogs(@Query() query: PaginationDto) {
+  vlogs(@Query() query: ShopPaginationDto) {
     return this.site.vlogs(query);
   }
 
@@ -373,14 +373,17 @@ export class CustomerReviewsController {
   @Get('delivered-items')
   @ApiOperation({ summary: 'What I received, with my review of it' })
   @ApiOkResponse({ type: ReviewableItemListDto })
-  items(@CurrentCustomer() { id }: Customer, @Query() query: PaginationDto) {
+  items(
+    @CurrentCustomer() { id }: Customer,
+    @Query() query: ShopPaginationDto,
+  ) {
     return this.reviews.reviewable(id, query);
   }
 
   @Get('reviews')
   @ApiOperation({ summary: 'My reviews' })
   @ApiOkResponse({ type: MyReviewListDto })
-  mine(@CurrentCustomer() { id }: Customer, @Query() query: PaginationDto) {
+  mine(@CurrentCustomer() { id }: Customer, @Query() query: ShopPaginationDto) {
     return this.reviews.mine(id, query);
   }
 

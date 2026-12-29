@@ -9,12 +9,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
-import {
-  LargeLimit,
-  MAX_LARGE_LIMIT,
-  MAX_LIMIT,
-  PaginationDto,
-} from '../../../common/pagination/pagination.dto.js';
+import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
 import {
   BranchRefDto,
   ContactRefDto,
@@ -160,13 +155,6 @@ export const CONTACT_ROLES = ['customer', 'supplier'] as const;
 export const BALANCE_SIDES = ['debit', 'credit'] as const;
 
 export class LedgerListQueryDto extends PaginationDto {
-  @LargeLimit()
-  override limit: number = 20;
-
-  override maxLimit(): number {
-    return MAX_LARGE_LIMIT;
-  }
-
   @ApiPropertyOptional({ description: 'One branch (else as usual)' })
   @IsOptional()
   @IsUUID()
@@ -313,13 +301,6 @@ export class DueListDto {
 }
 
 export class TransactionListQueryDto extends PeriodQueryDto {
-  @LargeLimit()
-  override limit: number = 20;
-
-  override maxLimit(): number {
-    return MAX_LARGE_LIMIT;
-  }
-
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

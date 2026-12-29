@@ -6,10 +6,12 @@ import {
 } from '@nestjs/common';
 import { type Prisma, SerialStatus } from '@prisma/client';
 import { isUUID } from 'class-validator';
+import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { BranchScope } from '../branches/branch-scope.js';
 import type { LookupItem, LookupRequest } from '../lookups/lookup-kind.js';
 import { LookupRegistry } from '../lookups/lookup.registry.js';
+import { StockVariantLookupItemDto } from './dto/stock-lookups.dto.js';
 import { normalizeSerial } from './ledger/serials.js';
 
 const STATUSES = Object.values(SerialStatus);
@@ -115,16 +117,20 @@ export class InventoryLookups implements OnModuleInit {
       {
         kind: 'stock-variants',
         description:
-          "Variants with the branch's count (branchId, else the selected one): for transfers and adjustments by quantity",
+          "Variants with the branch's count (branchId, else the selected one, else every branch you work in): for transfers and adjustments by quantity",
         permission: 'inventory:read',
+        item: StockVariantLookupItemDto,
         filters: {
           branchId: 'Branch ID',
           inStock: 'true: only variants the branch holds',
           tracking: 'NONE or SERIAL',
         },
         find: async (request) => {
-          const branchId = requiredBranch(request, 'branchId');
-          const { search, limit, ids, filters } = request;
+          const { search, limit, ids, filters, scope } = request;
+          const one = filters['branchId'] ?? scope.branchId;
+          const held: Prisma.StockLevelWhereInput = one
+            ? { branchId: checkBranch(scope, one, 'branchId') }
+            : scope.where();
           const tracking = filters['tracking'];
           if (
             tracking !== undefined &&
@@ -140,7 +146,7 @@ export class InventoryLookups implements OnModuleInit {
                 ...(tracking && { tracking: tracking as 'NONE' | 'SERIAL' }),
               },
               ...(filters['inStock'] === 'true' && {
-                stockLevels: { some: { branchId, quantity: { gt: 0 } } },
+                stockLevels: { some: { ...held, quantity: { gt: 0 } } },
               }),
               ...(ids
                 ? { id: { in: ids } }
@@ -158,7 +164,8 @@ export class InventoryLookups implements OnModuleInit {
               sku: true,
               name: true,
               product: { select: { id: true, name: true, tracking: true } },
-              stockLevels: { where: { branchId }, select: { quantity: true } },
+              stockLevels: { where: held, select: { quantity: true } },
+              price: { select: { maxRetailPrice: true } },
             },
             orderBy: [{ product: { name: 'asc' } }, { sortOrder: 'asc' }],
             take: limit,
@@ -171,7 +178,9 @@ export class InventoryLookups implements OnModuleInit {
             productId: row.product.id,
             productName: row.product.name,
             tracking: row.product.tracking,
-            quantity: row.stockLevels[0]?.quantity ?? 0,
+            variantId: row.id,
+            quantity: row.stockLevels.reduce((sum, s) => sum + s.quantity, 0),
+            mrp: moneyText(row.price?.maxRetailPrice),
           }));
         },
       },

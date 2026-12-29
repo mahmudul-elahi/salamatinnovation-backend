@@ -9,6 +9,10 @@ import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { LookupItem, LookupRequest } from '../lookups/lookup-kind.js';
 import { LookupRegistry } from '../lookups/lookup.registry.js';
+import {
+  PurchaseReturnLookupItemDto,
+  PurchaseVariantLookupItemDto,
+} from './dto/purchase-lookups.dto.js';
 import { returnable } from './services/purchase-returns.service.js';
 
 const contains = (search: string) =>
@@ -32,6 +36,7 @@ export class PurchasesLookups implements OnModuleInit {
         description:
           'Variants to buy, with the price last paid for each (lastPrice, null if never bought)',
         permission: 'purchases:write',
+        item: PurchaseVariantLookupItemDto,
         find: (request) => this.variants(request),
       },
       {
@@ -40,6 +45,7 @@ export class PurchasesLookups implements OnModuleInit {
           'Purchase lines the selected branch can send back: units in stock there, and quantities it bought',
         permission: 'purchase_returns:write',
         filters: { supplierId: 'Bought from this supplier' },
+        item: PurchaseReturnLookupItemDto,
         find: (request) => this.returnable(request),
       },
     );
@@ -84,6 +90,7 @@ export class PurchasesLookups implements OnModuleInit {
     });
     return rows.map((row) => ({
       id: row.id,
+      variantId: row.id,
       label: `${row.product.name}${row.name ? ` ${row.name}` : ''} (${row.sku})`,
       sku: row.sku,
       variantName: row.name,
@@ -150,14 +157,14 @@ export class PurchasesLookups implements OnModuleInit {
             id: true,
             sku: true,
             name: true,
-            product: { select: { name: true } },
+            product: { select: { id: true, name: true, tracking: true } },
           },
         },
         purchase: {
           select: {
             id: true,
             number: true,
-            supplier: { select: { id: true, name: true } },
+            supplier: { select: { id: true, name: true, phone: true } },
           },
         },
       },
@@ -177,8 +184,10 @@ export class PurchasesLookups implements OnModuleInit {
       serial: row.serialUnit?.serial ?? null,
       variantId: row.variant.id,
       sku: row.variant.sku,
-      productName: row.variant.product.name,
       variantName: row.variant.name,
+      productId: row.variant.product.id,
+      productName: row.variant.product.name,
+      tracking: row.variant.product.tracking,
       unitPrice: moneyText(row.unitPrice),
       available: row.quantity - row.returnedQty,
       purchaseId: row.purchase.id,

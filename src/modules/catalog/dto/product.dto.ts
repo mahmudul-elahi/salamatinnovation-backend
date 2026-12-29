@@ -603,6 +603,15 @@ export class ProductDto {
   })
   sellingPrice!: PriceSpanDto | null;
 
+  @ApiProperty({ type: [String] })
+  tags!: string[];
+
+  @ApiProperty({ description: 'Specifications filled in' })
+  specCount!: number;
+
+  @ApiProperty({ type: [RefDto], description: 'In their order' })
+  carePlans!: RefDto[];
+
   @ApiProperty({ type: Date, nullable: true })
   deletedAt!: Date | null;
 
@@ -704,9 +713,6 @@ export class ProductDetailDto extends ProductDto {
 
   @ApiProperty({ type: String, nullable: true })
   description!: string | null;
-
-  @ApiProperty({ type: [String] })
-  tags!: string[];
 
   @ApiProperty({ type: String, nullable: true })
   weight!: string | null;

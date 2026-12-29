@@ -42,7 +42,7 @@ import {
 import { BypassTransform } from '../../common/decorators/bypass-transform.decorator.js';
 import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
-import { PaginationDto } from '../../common/pagination/pagination.dto.js';
+import { ShopPaginationDto } from '../../common/pagination/pagination.dto.js';
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import {
@@ -492,7 +492,10 @@ export class CustomerController {
   @Get('orders')
   @ApiOperation({ summary: 'My orders, newest first' })
   @ApiOkResponse({ type: CustomerOrderListDto })
-  orders(@CurrentCustomer() customer: Customer, @Query() query: PaginationDto) {
+  orders(
+    @CurrentCustomer() customer: Customer,
+    @Query() query: ShopPaginationDto,
+  ) {
     return this.shop.list(customer.id, query);
   }
 

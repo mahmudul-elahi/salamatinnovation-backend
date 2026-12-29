@@ -19,7 +19,7 @@ const params = z
 
 type Params = z.infer<typeof params>;
 interface Job {
-  branchId: string;
+  branchIds: string[];
   date: string;
 }
 
@@ -30,7 +30,7 @@ const STATUS = {
   LOCKED: 'Locked',
 };
 
-/** `day-closings.z-report`: a branch's day on paper, to sign. */
+/** `day-closings.z-report`: a day on paper, to sign: a branch's, or all of them added up. */
 @Injectable()
 export class ZReportDocument
   implements DocumentKind<Params, Job>, OnModuleInit
@@ -52,18 +52,18 @@ export class ZReportDocument
   }
 
   async prepare({ params: request, scope }: DocumentRequest<Params>) {
-    const { branchId } = await this.closings.target(
+    const { branchIds } = await this.closings.readTarget(
       scope,
       request.branchId,
       request.date,
     );
-    return { branchId, date: request.date };
+    return { branchIds, date: request.date };
   }
 
   async generate({
-    params: { branchId, date },
+    params: { branchIds, date },
   }: DocumentContext<Job>): Promise<GeneratedDocument> {
-    const day = await this.closings.day(branchId, fromCalendarDate(date));
+    const day = await this.closings.read(branchIds, fromCalendarDate(date));
     const format = await this.layout.formatter();
     const amount = (value: string | null) =>
       value === null ? '-' : format.number(value, 2);
@@ -88,7 +88,7 @@ export class ZReportDocument
     const { documents: d, cashNotes } = day;
     const content: Content[] = [
       {
-        text: `${day.branch.name} · ${STATUS[day.status]}${day.changedSinceCount ? ' · Money moved after the count' : ''}`,
+        text: `${day.branch?.name ?? `All branches (${day.branches.length})`} · ${STATUS[day.status]}${day.changedSinceCount ? ' · Money moved after the count' : ''}`,
         color: MUTED,
       },
       heading('Payment methods'),
@@ -160,11 +160,11 @@ export class ZReportDocument
       },
     ];
     return {
-      fileName: `z-report-${day.branch.code}-${date}`,
+      fileName: `z-report-${day.branch?.code ?? 'all'}-${date}`,
       buffer: await this.layout.render({
         title: 'Closing report',
         subtitle: format.date(fromCalendarDate(date), { calendar: true }),
-        branchId,
+        branchId: day.branch?.id,
         content,
       }),
     };

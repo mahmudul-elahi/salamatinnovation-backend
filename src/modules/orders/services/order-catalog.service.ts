@@ -10,6 +10,7 @@ import {
 } from '../../pre-owned/pre-owned.rules.js';
 import { GeoService } from '../../geo/geo.service.js';
 import { stockVariantSelect } from '../../inventory/dto/common.dto.js';
+import { companyToday, givesGifts } from '../../product-content/gift-window.js';
 import { DELIVERY_SETTINGS } from '../../settings/definitions/orders.settings.js';
 import { SettingsService } from '../../settings/settings.service.js';
 import { orderLine } from '../order-math.js';
@@ -58,6 +59,8 @@ const select = {
       giftRule: {
         select: {
           isActive: true,
+          startDate: true,
+          endDate: true,
           items: { select: { productId: true, variantId: true } },
         },
       },
@@ -121,7 +124,8 @@ export class OrderCatalog {
     const ids = lines.map((l) => l.variantId);
     const giftIds = lines.flatMap((l) => l.giftVariantId ?? []);
     const deviceIds = lines.flatMap((l) => l.preOwnedId ?? []);
-    const [rows, prices, stock, devices, free] = await Promise.all([
+    const [today, rows, prices, stock, devices, free] = await Promise.all([
+      companyToday(this.settings),
       this.prisma.productVariant.findMany({
         where: { id: { in: [...new Set([...ids, ...giftIds])] } },
         select,
@@ -185,7 +189,7 @@ export class OrderCatalog {
                       gift &&
                       (device
                         ? isDeviceGift(device, gift)
-                        : isGiftOf(variant, gift))
+                        : isGiftOf(variant, gift, today))
                     )
                   ? `${name}: this gift is not offered.`
                   : null);
@@ -329,10 +333,11 @@ const isDeviceGift = (
   device.gifts.some((g) => g.variantId === gift.id);
 
 /** A variant the product's gift set-up names, or any of a named product. */
-function isGiftOf(variant: Variant, gift: Variant): boolean {
+function isGiftOf(variant: Variant, gift: Variant, today: Date): boolean {
   const rule = variant.product.giftRule;
   return Boolean(
-    rule?.isActive &&
+    rule &&
+    givesGifts(rule, today) &&
     gift.isActive &&
     !gift.product.deletedAt &&
     rule.items.some((item) =>

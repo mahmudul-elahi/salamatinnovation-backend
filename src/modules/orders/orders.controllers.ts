@@ -11,6 +11,7 @@ import {
   Post,
   Put,
   Query,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -27,6 +28,7 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { OrderConfirmationOptionType } from '@prisma/client';
+import { hasPermission } from '../../common/authorization/can-grant.js';
 import { BypassTransform } from '../../common/decorators/bypass-transform.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { IdempotentRoute } from '../../common/decorators/idempotent-route.decorator.js';
@@ -158,17 +160,24 @@ export class OrdersController {
   @Patch(':id/items/:itemId')
   @RequirePermissions('orders:read', 'orders:write')
   @ApiOperation({
-    summary: "Change a line's variant, quantity, care plan or gift",
+    summary: "Change a line's variant, quantity, price, care plan or gift",
     description:
-      "Another variant gets today's price; otherwise the price stays.",
+      "Another variant gets today's price; otherwise the price stays. Sending unitPrice or unitDiscount also needs orders:price.",
   })
   @ApiOkResponse({ type: OrderDetailDto })
   @ApiConflictResponse(TOO_LATE)
   updateItem(
+    @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() dto: UpdateOrderItemDto,
   ) {
+    if (
+      (dto.unitPrice !== undefined || dto.unitDiscount !== undefined) &&
+      !hasPermission(user, 'orders:price')
+    ) {
+      throw new ForbiddenException('Changing a price needs orders:price.');
+    }
     return this.orders.updateItem(id, itemId, dto);
   }
 
@@ -225,7 +234,7 @@ export class OrdersController {
   @ApiOperation({
     summary: 'Choose the units: the order becomes a sale',
     description:
-      'One sale per branch the units leave from. Money already received becomes payments of the sales (needs payments:receive).',
+      'Send {} to take the oldest units of the branch the order is set aside in. One sale per branch the units leave from. Money already received becomes payments of the sales (needs payments:receive).',
   })
   @ApiOkResponse({ type: OrderDetailDto })
   @ApiBadRequestResponse({ description: 'Units missing or wrong.' })

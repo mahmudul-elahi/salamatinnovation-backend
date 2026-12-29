@@ -120,6 +120,11 @@ export class AccountsService implements OnApplicationBootstrap {
       asOf: query.asOf ?? null,
       items: accounts
         .filter((a) => !query.type || a.type === query.type)
+        // A deleted category shows only for days it still has a balance on.
+        .filter((a) => {
+          const sum = own.get(a.id);
+          return !a.deletedAt || (sum && !sum.debit.eq(sum.credit));
+        })
         .map((a) => toDto(a, totals.get(a.id))),
       totals: { debit: text(debit), credit: text(credit) },
     };

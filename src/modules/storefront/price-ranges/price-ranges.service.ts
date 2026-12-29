@@ -25,8 +25,8 @@ const ORDER = [
 ] satisfies Prisma.PriceRangeOrderByWithRelationInput[];
 
 /**
- * The price filter chips of the storefronts (shared by every store). Ranges
- * may touch but not overlap; each shows how many products it holds now.
+ * The price filter chips of the storefronts (shared by every store). They are
+ * only filters, so they may overlap; each shows how many products it holds.
  */
 @Injectable()
 export class PriceRangesService {
@@ -40,6 +40,7 @@ export class PriceRangesService {
     const rows = await this.prisma.priceRange.findMany({
       where: { isActive: query.isActive },
       orderBy: ORDER,
+      take: query.limit,
     });
     return this.withCounts(rows);
   }
@@ -74,8 +75,8 @@ export class PriceRangesService {
       isActive: dto.isActive ?? true,
       sortOrder: dto.sortOrder ?? 0,
     };
-    const row = await this.inTransaction(async (tx) => {
-      await this.checkBounds(tx, data, null);
+    const row = await this.prisma.$transaction(async (tx) => {
+      this.checkBounds(data);
       const created = await tx.priceRange.create({ data });
       await this.audit.record(
         {
@@ -93,7 +94,7 @@ export class PriceRangesService {
   }
 
   async update(id: string, dto: UpdatePriceRangeDto): Promise<PriceRangeDto> {
-    await this.inTransaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const current = await this.load(id, tx);
       const next = {
         minPrice: dto.minPrice ?? current.minPrice.toString(),
@@ -102,7 +103,7 @@ export class PriceRangesService {
             ? (current.maxPrice?.toString() ?? null)
             : dto.maxPrice,
       };
-      await this.checkBounds(tx, next, id);
+      this.checkBounds(next);
       const updated = await tx.priceRange.update({
         where: { id },
         data: {
@@ -129,7 +130,7 @@ export class PriceRangesService {
   }
 
   async remove(id: string): Promise<void> {
-    await this.inTransaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const current = await this.load(id, tx);
       await tx.priceRange.delete({ where: { id } });
       await this.audit.record(
@@ -147,55 +148,15 @@ export class PriceRangesService {
 
   // ----------------------------------------------------------------- helpers
 
-  /**
-   * Serializable, so two saves at once cannot both pass the overlap check;
-   * the loser is retried once and then sees the winner's range.
-   */
-  private async inTransaction<T>(
-    work: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<T> {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await this.prisma.$transaction(work, {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        });
-      } catch (err) {
-        const conflict =
-          err instanceof Prisma.PrismaClientKnownRequestError &&
-          err.code === 'P2034';
-        if (!conflict || attempt >= 2) throw err;
-      }
-    }
-  }
-
-  /** The maximum is above the minimum, and no other range overlaps. */
-  private async checkBounds(
-    tx: Prisma.TransactionClient,
-    range: { minPrice: string; maxPrice: string | null },
-    ownId: string | null,
-  ): Promise<void> {
-    const min = new Decimal(range.minPrice);
-    const max = range.maxPrice === null ? null : new Decimal(range.maxPrice);
-    if (max && max.lte(min)) {
+  private checkBounds(range: {
+    minPrice: string;
+    maxPrice: string | null;
+  }): void {
+    if (
+      range.maxPrice !== null &&
+      new Decimal(range.maxPrice).lte(range.minPrice)
+    ) {
       throw new BadRequestException('maxPrice must be above minPrice.');
-    }
-    const others = await tx.priceRange.findMany({
-      where: ownId ? { id: { not: ownId } } : {},
-      select: { label: true, minPrice: true, maxPrice: true },
-    });
-    const clash = others.find((other) => {
-      const otherMin = new Decimal(other.minPrice.toString());
-      const otherMax =
-        other.maxPrice === null ? null : new Decimal(other.maxPrice.toString());
-      // Touching ends (one's max is the other's min) are allowed.
-      const startsBeforeOtherEnds = otherMax === null || min.lt(otherMax);
-      const endsAfterOtherStarts = max === null || max.gt(otherMin);
-      return startsBeforeOtherEnds && endsAfterOtherStarts;
-    });
-    if (clash) {
-      throw new BadRequestException(
-        `The range overlaps "${clash.label}" (${moneyText(clash.minPrice)}–${moneyText(clash.maxPrice) ?? 'and above'}).`,
-      );
     }
   }
 

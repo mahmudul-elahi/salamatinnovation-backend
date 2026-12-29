@@ -25,7 +25,7 @@ import {
   Client,
   type ClientInfo,
 } from '../../../common/decorators/client-info.decorator.js';
-import { AUTH_THROTTLE } from '../auth.constants.js';
+import { AUTH_THROTTLE, REFRESH_THROTTLE } from '../auth.constants.js';
 import { AuthService } from '../services/auth.service.js';
 import { LoginDto, RefreshTokenDto } from '../dto/login.dto.js';
 import {
@@ -66,13 +66,13 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Throttle(REFRESH_THROTTLE)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Exchange a refresh token for a new token pair',
     description:
-      'Refresh tokens are single use: store the new refreshToken from the response.',
+      'Refresh tokens are single use: store the new refreshToken from the response. At most 60 a minute per login session; over that 429 with Retry-After (seconds).',
   })
   @ApiOkResponse({ type: TokenPairDto })
   refresh(@Body() dto: RefreshTokenDto) {
