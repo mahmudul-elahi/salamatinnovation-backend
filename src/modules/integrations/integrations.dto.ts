@@ -1,5 +1,14 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { WebhookDeliveryStatus, WebhookEndpointStatus } from '@prisma/client';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
+import {
+  ApiClientEnvironment,
+  WebhookDeliveryStatus,
+  WebhookEndpointStatus,
+} from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -18,7 +27,10 @@ import {
 import { PERMISSION_NAMES } from '../../common/constants/permissions.constants.js';
 import { PaginationMetaDto } from '../../common/pagination/pagination-meta.dto.js';
 import { PaginationDto } from '../../common/pagination/pagination.dto.js';
-import { UPDATE_DTO_OPTIONS } from '../../common/validation/optional-not-null.js';
+import {
+  IsOptionalNotNull,
+  UPDATE_DTO_OPTIONS,
+} from '../../common/validation/optional-not-null.js';
 import { BranchSummaryDto } from '../branches/dto/branch.dto.js';
 import { UserRefDto } from '../inventory/dto/common.dto.js';
 import { WEBHOOK_EVENT_NAMES } from './webhook-events.js';
@@ -215,10 +227,21 @@ export class CreateApiClientDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   branchIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: ApiClientEnvironment,
+    enumName: 'ApiClientEnvironment',
+    default: ApiClientEnvironment.PRODUCTION,
+    description:
+      'A SANDBOX key reads the same live data its permissions allow, but every change is refused (403 SANDBOX_READ_ONLY). Fixed afterwards: make a new key to go to production.',
+  })
+  @IsOptionalNotNull()
+  @IsEnum(ApiClientEnvironment)
+  environment?: ApiClientEnvironment;
 }
 
 export class UpdateApiClientDto extends PartialType(
-  CreateApiClientDto,
+  OmitType(CreateApiClientDto, ['environment']),
   UPDATE_DTO_OPTIONS,
 ) {}
 
@@ -233,6 +256,11 @@ export class ApiClientDto {
   @ApiProperty({ type: [String], enum: PERMISSION_NAMES })
   permissions!: string[];
   @ApiProperty({ type: [BranchSummaryDto] }) branches!: BranchSummaryDto[];
+  @ApiProperty({
+    enum: ApiClientEnvironment,
+    enumName: 'ApiClientEnvironment',
+  })
+  environment!: ApiClientEnvironment;
   @ApiProperty({ enum: ['ACTIVE', 'REVOKED'] }) status!: 'ACTIVE' | 'REVOKED';
   @ApiProperty({
     type: Date,

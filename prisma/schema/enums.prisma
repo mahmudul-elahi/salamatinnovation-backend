@@ -463,6 +463,8 @@ enum SystemAccount {
   SALARIES
   /// Approved payslips not paid yet.
   SALARIES_PAYABLE
+  /// VAT owed to the government, split off in manual entries.
+  VAT_PAYABLE
 }
 
 /// What a money entry records (step 16).
@@ -544,6 +546,13 @@ enum WarrantyRequestStatus {
   /// Laravel "approved".
   RESOLVED
   REJECTED
+}
+
+/// Whether an employee has a place at an event.
+enum RsvpStatus {
+  GOING
+  /// It was full; the first in line gets the next free place.
+  WAITING
 }
 
 enum ReviewStatus {

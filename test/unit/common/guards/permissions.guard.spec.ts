@@ -27,11 +27,12 @@ const userWith = (permissions: string[], isSuperAdmin = false) => ({
 function contextFor(
   handler: keyof TestController,
   user?: unknown,
+  method = 'GET',
 ): ExecutionContext {
   return {
     getHandler: () => TestController.prototype[handler],
     getClass: () => TestController,
-    switchToHttp: () => ({ getRequest: () => ({ user }) }),
+    switchToHttp: () => ({ getRequest: () => ({ user, method }) }),
   } as unknown as ExecutionContext;
 }
 
@@ -40,6 +41,16 @@ describe('PermissionsGuard', () => {
 
   it('allows routes without permission metadata', () => {
     expect(guard.canActivate(contextFor('open'))).toBe(true);
+  });
+
+  it('lets a sandbox key read and change nothing', () => {
+    const user = { ...userWith(['employees:read']), readOnly: true };
+    expect(guard.canActivate(contextFor('open', user))).toBe(true);
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      expect(() => guard.canActivate(contextFor('open', user, method))).toThrow(
+        'sandbox key',
+      );
+    }
   });
 
   it('requires every listed permission', () => {

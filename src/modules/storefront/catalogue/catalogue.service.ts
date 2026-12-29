@@ -18,6 +18,7 @@ import type { CategoryTreeNodeDto } from '../../catalog/dto/category.dto.js';
 import { PricingService } from '../../catalog/pricing/pricing.service.js';
 import { CategoriesService } from '../../catalog/services/categories.service.js';
 import { ReviewsService } from '../../cms/reviews.service.js';
+import { FilesService } from '../../files/files.service.js';
 import { InventoryEvent } from '../../inventory/inventory.events.js';
 import { OrderCatalog } from '../../orders/services/order-catalog.service.js';
 import { companyToday, givesGifts } from '../../product-content/gift-window.js';
@@ -82,6 +83,7 @@ export class Catalogue {
     private readonly coupons: CouponsService,
     private readonly reviews: ReviewsService,
     private readonly settings: SettingsService,
+    private readonly files: FilesService,
   ) {}
 
   @OnEvent(CatalogEvent.ProductChanged)
@@ -234,7 +236,9 @@ export class Catalogue {
       isUnofficial: row.isUnofficial,
       hasOfficialWarranty: row.hasOfficialWarranty,
       warrantyDays: row.warrantyDays,
-      warrantyText: row.warrantyText,
+      warrantyText: row.sharedWarrantyText?.isActive
+        ? row.sharedWarrantyText.text
+        : row.warrantyText,
       serviceWarranty: row.serviceWarranty,
       purchasePoint: row.purchasePoint,
       bookingAmount: moneyText(row.bookingAmount),
@@ -247,7 +251,7 @@ export class Catalogue {
         isPrimary: image.isPrimary,
       })),
       videos: row.videos.map((video) => ({
-        url: video.url,
+        url: video.file ? this.files.publicUrl(video.file) : video.url!,
         title: video.title,
         valueId: video.attributeValueId,
       })),
@@ -565,6 +569,7 @@ export class Catalogue {
 const productInclude = {
   brand: ref,
   category: ref,
+  sharedWarrantyText: { select: { text: true, isActive: true } },
   variants: {
     where: { isActive: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -588,7 +593,10 @@ const productInclude = {
     },
   },
   images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
-  videos: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] },
+  videos: {
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    include: { file: { select: { id: true, mimeType: true } } },
+  },
   specs: {
     select: {
       details: true,

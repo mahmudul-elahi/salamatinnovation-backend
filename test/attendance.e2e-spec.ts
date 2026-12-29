@@ -442,6 +442,82 @@ describe('Attendance (e2e)', () => {
     });
   });
 
+  describe('shift swaps', () => {
+    it('are asked, approved and worked, and can be taken back', async () => {
+      const evening = await prisma.workShift.create({
+        data: {
+          name: `${tag} Evening`,
+          startTime: new Date('1970-01-01T14:00:00Z'),
+          endTime: new Date('1970-01-01T22:00:00Z'),
+        },
+      });
+      const usual = (userId: string, workShiftId: string | null) =>
+        prisma.employee.update({ where: { userId }, data: { workShiftId } });
+      await usual(ids.worker, ids.shift);
+      await usual(ids.manager, evening.id);
+      // On time for their own shift, long before the other's.
+      const entered = await ok(
+        send('post', 'attendance', 'admin', {
+          employeeId: ids.worker,
+          date: day(9),
+          sessions: [{ in: '10:20', out: '18:00' }],
+        }),
+        201,
+      );
+      expect(entered.behavior).toBe('LATE');
+      const ask = (who: Who, body: object = {}) =>
+        send('post', 'shift-swaps', who, {
+          date: day(9),
+          otherEmployeeId: ids.manager,
+          reason: 'A wedding',
+          ...body,
+        });
+      const swap = await ok(ask('worker'), 201);
+      expect(swap).toMatchObject({
+        status: 'PENDING',
+        employeeShift: { id: ids.shift, startTime: '10:00' },
+        otherShift: { id: evening.id, startTime: '14:00' },
+      });
+      await ok(ask('worker'), 409);
+      await ok(ask('worker', { otherEmployeeId: ids.worker }), 400);
+      expect(
+        (await ok(send('get', 'shift-swaps/me', 'worker'))).items,
+      ).toHaveLength(1);
+      await ok(send('get', 'shift-swaps', 'worker'), 403);
+      const seen = async (who: Who) =>
+        (await ok(send('get', `shift-swaps?search=${tag}`, who))).items.length;
+      expect(await seen('manager')).toBe(1);
+      expect(await seen('admin')).toBe(1);
+      expect(await seen('outsider')).toBe(0);
+      await ok(send('post', `shift-swaps/${swap.id}/approve`, 'worker'), 403);
+
+      // Nobody decides on a swap of their own.
+      await ok(send('post', `shift-swaps/${swap.id}/approve`, 'manager'), 403);
+      expect(
+        await ok(
+          send('post', `shift-swaps/${swap.id}/approve`, 'admin', {
+            comment: 'Fine',
+          }),
+        ),
+      ).toMatchObject({ status: 'APPROVED', comment: 'Fine' });
+
+      // The day is measured against the other's shift.
+      const worked = () => ok(send('get', `attendance/${entered.id}`, 'admin'));
+      expect((await worked()).behavior).toBe('EARLY');
+      await ok(send('delete', `shift-swaps/${swap.id}`, 'worker'), 409);
+      expect(
+        await ok(send('post', `shift-swaps/${swap.id}/reject`, 'admin')),
+      ).toMatchObject({ status: 'REJECTED' });
+      expect((await worked()).behavior).toBe('LATE');
+
+      const second = await ok(ask('worker'), 201);
+      await ok(send('delete', `shift-swaps/${second.id}`, 'worker'), 204);
+      await prisma.shiftSwap.deleteMany({ where: { employeeId: ids.worker } });
+      await usual(ids.worker, null);
+      await usual(ids.manager, null);
+    });
+  });
+
   describe('corrections', () => {
     const review = (id: string, status: string, who: Who = 'manager') =>
       send('patch', `attendance-corrections/${id}/status`, who, {

@@ -142,6 +142,15 @@ export class CreateCouponDto {
 
   @TargetIds('Used devices for sale (GET /pre-owned)')
   preOwnedIds?: string[];
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'For every used device, the ones added later too. Other targets can be added to it.',
+  })
+  @IsOptionalNotNull()
+  @IsBoolean()
+  allPreOwned?: boolean;
 }
 
 export class UpdateCouponDto extends PartialType(
@@ -161,12 +170,14 @@ export const COUPON_TARGET_TYPES = [
   'CATEGORY',
   'BRAND',
   'PRE_OWNED',
+  'ALL_PRE_OWNED',
 ] as const;
 
 export class CouponTargetDto {
   @ApiProperty({ enum: COUPON_TARGET_TYPES })
   type!: (typeof COUPON_TARGET_TYPES)[number];
-  @ApiProperty() id!: string;
+  @ApiProperty({ description: 'For ALL_PRE_OWNED: "ALL_PRE_OWNED"' })
+  id!: string;
   @ApiProperty() name!: string;
 }
 
@@ -202,6 +213,7 @@ export class CouponDto extends PublicCouponDto {
   state!: CouponState;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() isPublic!: boolean;
+  @ApiProperty({ description: 'For every used device' }) allPreOwned!: boolean;
   @ApiProperty({ enum: SalesChannel, enumName: 'SalesChannel', isArray: true })
   channels!: SalesChannel[];
   @ApiProperty({ type: Number, nullable: true }) usageLimit!: number | null;

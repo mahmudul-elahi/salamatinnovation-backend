@@ -404,6 +404,34 @@ describe('Promotions and used devices (e2e)', () => {
       );
     });
 
+    it('can be for every used device', async () => {
+      const row = await coupon('used', { allPreOwned: true });
+      expect(row).toMatchObject({
+        allPreOwned: true,
+        targets: [{ type: 'ALL_PRE_OWNED', id: 'ALL_PRE_OWNED' }],
+      });
+      const quote = await ok(
+        send(
+          'post',
+          'storefront/quote',
+          {
+            items: [{ variantId: ids.cover, quantity: 1 }],
+            couponCode: row.code,
+          },
+          null,
+        ),
+      );
+      expect(quote.couponDiscount).toBe('0.00');
+      expect(
+        await ok(
+          send('patch', `coupons/${row.id}`, {
+            allPreOwned: false,
+            categoryIds: [ids.category],
+          }),
+        ),
+      ).toMatchObject({ allPreOwned: false });
+    });
+
     it('quotes, orders, follows the lines, and limits each customer', async () => {
       const row = await coupon('cat', {
         minPurchase: '1400',

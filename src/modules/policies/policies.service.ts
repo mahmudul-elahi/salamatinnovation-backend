@@ -10,8 +10,10 @@ import { AuditService, type AuditSnapshot } from '../audit/audit.service.js';
 import {
   POLICY_KEY_PATTERN,
   type PolicyDto,
+  type PolicyKeyDto,
   type UpsertPolicyDto,
 } from './dto/policy.dto.js';
+import { POLICY_KEYS } from './policy-keys.js';
 
 interface Storefront {
   id: string;
@@ -44,6 +46,28 @@ export class PoliciesService {
     return rows.map((row) => toDto(row, storefront));
   }
 
+  /** The standard keys, then the others in use. */
+  async keys(): Promise<PolicyKeyDto[]> {
+    const rows = await this.prisma.policyText.findMany({
+      select: { key: true, title: true, branchId: true },
+      orderBy: [{ key: 'asc' }, { branchId: 'asc' }],
+    });
+    const shared = new Set(
+      rows.filter((r) => r.branchId === SHARED).map((r) => r.key),
+    );
+    const standard = new Set<string>(POLICY_KEYS.map((p) => p.key));
+    const others = new Map<string, string>();
+    for (const row of rows) {
+      if (!standard.has(row.key) && !others.has(row.key)) {
+        others.set(row.key, row.title);
+      }
+    }
+    return [
+      ...POLICY_KEYS.map((p) => ({ ...p, isStandard: true })),
+      ...[...others].map(([key, title]) => ({ key, title, isStandard: false })),
+    ].map((p) => ({ ...p, hasText: shared.has(p.key) }));
+  }
+
   async get(key: string, storefrontId?: string): Promise<PolicyDto> {
     const storefront = await this.storefront(storefrontId);
     const row = await this.prisma.policyText.findUnique({
@@ -59,7 +83,7 @@ export class PoliciesService {
     dto: UpsertPolicyDto,
     actorId: string,
   ): Promise<PolicyDto> {
-    if (!POLICY_KEY_PATTERN.test(key) || key.length > 100) {
+    if (!POLICY_KEY_PATTERN.test(key) || key.length > 100 || key === 'keys') {
       throw new BadRequestException(
         'The key must be lowercase words joined by hyphens, e.g. return-policy (at most 100 characters).',
       );
@@ -166,6 +190,8 @@ export class PoliciesService {
 
 /** "return-policy" → "Return Policy" (as Laravel named its widgets). */
 export function titleFromKey(key: string): string {
+  const standard = POLICY_KEYS.find((p) => p.key === key);
+  if (standard) return standard.title;
   return key
     .split('-')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))

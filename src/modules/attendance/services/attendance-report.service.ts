@@ -35,6 +35,7 @@ import {
   employeeRef,
   hoursOf,
   shiftOptions,
+  swappedHours,
   type Worker,
   worked,
   workerSelect,
@@ -182,6 +183,12 @@ export class AttendanceReportService {
       days[0],
       days.at(-1)!,
     );
+    const swapped = await this.support.swapped(
+      this.prisma,
+      workers.map((w) => w.userId),
+      days[0],
+      days.at(-1)!,
+    );
     const byWorker = new Map<string, Map<string, WorkedDay>>();
     for (const row of rows) {
       const own = byWorker.get(row.employeeId) ?? new Map<string, WorkedDay>();
@@ -210,6 +217,7 @@ export class AttendanceReportService {
           worker.userId,
           monthDays(days, {
             shift: hoursOf(shiftOptions(worker)[0] ?? null),
+            swapped: swappedHours(swapped.get(worker.userId)),
             worked: ownDays,
             away: away.get(worker.userId),
             joined: toCalendarDate(worker.joiningDate),

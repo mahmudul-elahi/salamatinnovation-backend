@@ -130,6 +130,63 @@ export class ReconcileDto {
   reconciled: boolean = true;
 }
 
+const STATEMENT_STATUSES = ['MATCHED', 'MISMATCH', 'MISSING'] as const;
+
+export class BankStatementUploadDto {
+  @ApiProperty({ description: 'The bank account: a BANK payment method' })
+  @IsUUID()
+  bankMethodId!: string;
+}
+
+export class BankStatementLineDto {
+  @ApiProperty({ example: '2026-12-08' }) date!: string;
+  @ApiProperty() description!: string;
+  @ApiProperty({ example: '-1500.00', description: 'Below 0: money out' })
+  bankAmount!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '-1500.00',
+    description: 'What our books say; null when MISSING',
+  })
+  systemAmount!: string | null;
+  @ApiProperty({ enum: STATEMENT_STATUSES })
+  status!: (typeof STATEMENT_STATUSES)[number];
+  @ApiProperty({
+    type: EntryRefDto,
+    nullable: true,
+    description: 'The journal entry it was matched with',
+  })
+  journalEntry!: EntryRefDto | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Its bank record, when it has one: POST /bank-records/reconcile takes it',
+  })
+  bankRecordId!: string | null;
+  @ApiProperty({ description: 'The bank record is reconciled already' })
+  isReconciled!: boolean;
+}
+
+export class BankStatementPeriodDto {
+  @ApiProperty({ example: '2026-12-01' }) from!: string;
+  @ApiProperty({ example: '2026-12-31' }) to!: string;
+}
+
+export class BankStatementDto {
+  @ApiProperty({
+    type: BankStatementPeriodDto,
+    description: 'First and last day of the lines',
+  })
+  period!: BankStatementPeriodDto;
+  @ApiProperty() matched!: number;
+  @ApiProperty() mismatched!: number;
+  @ApiProperty({ description: 'On the statement, not in our books' })
+  missing!: number;
+  @ApiProperty({ type: [BankStatementLineDto] }) lines!: BankStatementLineDto[];
+}
+
 export class ReconciledDto {
   @ApiProperty({ description: 'How many changed' }) changed!: number;
 }

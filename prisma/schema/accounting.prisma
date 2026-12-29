@@ -113,6 +113,8 @@ model JournalLine {
   date            DateTime       @db.Date
   debit           Decimal        @default(0) @db.Decimal(15, 4)
   credit          Decimal        @default(0) @db.Decimal(15, 4)
+  /// What this line is for, when typed (manual entries).
+  description     String?        @db.VarChar(500)
   sortOrder       Int            @default(0)
 
   @@index([entryId])

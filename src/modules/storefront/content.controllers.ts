@@ -46,7 +46,7 @@ import {
   NewsDto,
   OutletDto,
   SitePageDto,
-  VlogDto,
+  SiteVlogDto,
 } from '../cms/dto/content.dto.js';
 import { ApplyForJobDto, SendMessageDto } from '../cms/dto/inbox.dto.js';
 import {
@@ -90,7 +90,7 @@ import {
 } from './content.dto.js';
 import { type Customer, CurrentCustomer, CustomerGuard } from './customer.js';
 import { SiteContent } from './site-content.service.js';
-import { PUBLIC_THROTTLE } from './storefront.constants.js';
+import { PUBLIC_THROTTLE, VIEW_THROTTLE } from './storefront.constants.js';
 
 const CV_BYTES = 2 * 1024 * 1024;
 
@@ -217,6 +217,18 @@ export class SiteContentController {
     return this.site.faqs(store);
   }
 
+  @Post('faqs/:id/view')
+  @HttpCode(204)
+  @Throttle(VIEW_THROTTLE)
+  @ApiOperation({
+    summary: 'Count a view of an FAQ',
+    description: 'Call it when a visitor opens the answer.',
+  })
+  @ApiNoContentResponse()
+  faqViewed(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.site.faqViewed(id);
+  }
+
   @Get('news')
   @ApiOperation({ summary: 'News' })
   @ApiOkResponse({ type: listOf(NewsDto) })
@@ -337,7 +349,7 @@ export class SiteContentController {
 
   @Get('vlogs')
   @ApiOperation({ summary: 'Vlogs' })
-  @ApiOkResponse({ type: listOf(VlogDto) })
+  @ApiOkResponse({ type: listOf(SiteVlogDto) })
   vlogs(@Query() query: ShopPaginationDto) {
     return this.site.vlogs(query);
   }

@@ -113,3 +113,36 @@ model AttendanceMark {
   @@id([employeeId, date])
   @@map("attendance_marks")
 }
+
+/// Two employees working each other's shift for a day. Each can be in one
+/// waiting or approved swap a day.
+model ShiftSwap {
+  id              String       @id @default(uuid())
+  date            DateTime     @db.Date
+  employeeId      String
+  employee        Employee     @relation("ShiftSwapEmployee", fields: [employeeId], references: [userId], onDelete: Cascade)
+  /// The usual shift of each when it was asked; approval gives it to the other.
+  employeeShiftId String
+  employeeShift   WorkShift    @relation("ShiftSwapEmployeeShift", fields: [employeeShiftId], references: [id], onDelete: Restrict)
+  otherEmployeeId String
+  otherEmployee   Employee     @relation("ShiftSwapOther", fields: [otherEmployeeId], references: [userId], onDelete: Cascade)
+  otherShiftId    String
+  otherShift      WorkShift    @relation("ShiftSwapOtherShift", fields: [otherShiftId], references: [id], onDelete: Restrict)
+  reason          String       @db.VarChar(1000)
+  status          ReviewStatus @default(PENDING)
+  comment         String?      @db.VarChar(1000)
+  requestedById   String?
+  requestedBy     User?        @relation("ShiftSwapRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  reviewedById    String?
+  reviewedBy      User?        @relation("ShiftSwapReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([employeeId, date])
+  @@index([otherEmployeeId, date])
+  @@index([status, createdAt])
+  @@index([employeeShiftId])
+  @@index([otherShiftId])
+  @@map("shift_swaps")
+}

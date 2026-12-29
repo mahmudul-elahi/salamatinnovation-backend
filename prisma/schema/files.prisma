@@ -11,6 +11,8 @@ model FileFolder {
   parent      FileFolder?  @relation("FileFolderTree", fields: [parentId], references: [id], onDelete: Restrict)
   children    FileFolder[] @relation("FileFolderTree")
   isLocked    Boolean      @default(false)
+  /// bcrypt hash of its PIN: entering it opens the folder for the session.
+  pinHash     String?
   files       File[]
   createdById String?
   createdBy   User?        @relation("FileFolderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -78,6 +80,10 @@ model File {
   productThumbnail      Product?              @relation("ProductThumbnail")
   productImage          ProductImage?         @relation("ProductImageFile")
   accountLogo           Account?              @relation("AccountLogo")
+  productVideos         ProductVideo[]
+  attributeValueImage   AttributeValue?       @relation("AttributeValueImage")
+  carePlanImage         CarePlan?             @relation("CarePlanImage")
+  branchLogo            Branch?               @relation("BranchLogo")
   moneyEntryAttachment  MoneyEntryAttachment?
   purchaseBill          Purchase?             @relation("PurchaseBill")
   purchaseReturnBill    PurchaseReturn?       @relation("PurchaseReturnBill")

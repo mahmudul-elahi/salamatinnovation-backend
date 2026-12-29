@@ -369,6 +369,52 @@ describe('Files (e2e)', () => {
       expect(data(admin).items).toHaveLength(1);
     });
 
+    it('opens with its PIN, for that session, until the PIN changes', async () => {
+      const pin = (method: 'put' | 'delete', who: 'admin' | 'manager') =>
+        http()[method](`/api/file-folders/${hr}/pin`).set(auth(who));
+      const unlock = (value: string) =>
+        http()
+          .post(`/api/file-folders/${hr}/unlock`)
+          .set(auth('manager'))
+          .send({ pin: value });
+      const list = () =>
+        http().get(`/api/files?folderId=${contracts}`).set(auth('manager'));
+
+      expect((await unlock('1234')).status).toBe(409);
+      expect((await pin('put', 'manager').send({ pin: '1234' })).status).toBe(
+        403,
+      );
+      expect((await pin('put', 'admin').send({ pin: '12' })).status).toBe(400);
+      const set = await pin('put', 'admin').send({ pin: '1234' });
+      expect(set.status).toBe(200);
+      expect(data(set)).toMatchObject({ hasPin: true });
+      expect(JSON.stringify(set.body)).not.toContain('pinHash');
+
+      const wrong = await unlock('9999');
+      expect(wrong.status).toBe(403);
+      expect(wrong.body).toMatchObject({ code: 'WRONG_PIN', attemptsLeft: 4 });
+      expect((await list()).status).toBe(403);
+      expect((await unlock('1234')).status).toBe(200);
+      expect((await list()).status).toBe(200);
+      expect(
+        (await http().get(`/api/files/${fileInside}`).set(auth('manager')))
+          .status,
+      ).toBe(200);
+
+      // A new PIN closes it for those who entered the old one.
+      await pin('put', 'admin').send({ pin: '5678' });
+      expect((await list()).status).toBe(403);
+
+      const tries: number[] = [];
+      for (let i = 0; i < 6; i++) tries.push((await unlock('0000')).status);
+      expect(tries.at(-1)).toBe(429);
+      expect((await unlock('5678')).status).toBe(429);
+
+      const removed = await pin('delete', 'admin');
+      expect(removed.status).toBeLessThan(300);
+      expect((await unlock('5678')).status).toBe(409);
+    });
+
     it('refuses to move a folder into itself', async () => {
       const res = await http()
         .patch(`/api/file-folders/${hr}`)

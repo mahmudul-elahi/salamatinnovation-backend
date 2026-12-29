@@ -16,6 +16,15 @@ export const MAX_LIMIT = 1000;
 /** The largest page of a storefront list, which anyone can ask for. */
 export const MAX_SHOP_LIMIT = 100;
 
+const LIST_LIMITS = new WeakMap<object, number>();
+
+/** The largest `limit` of a list query made with PickType or the like. */
+export const ListLimit =
+  (max: number): ClassDecorator =>
+  (target) => {
+    LIST_LIMITS.set(target, max);
+  };
+
 /**
  * `limit` at most what the query's `maxLimit()` allows, so a list can allow
  * less without redeclaring the field (class-validator would keep the
@@ -33,9 +42,11 @@ const WithinMaxLimit = () =>
   });
 
 function maxLimitOf(object: unknown): number {
-  // A mapped type (IntersectionType) copies the fields but not the methods;
-  // the only ones are storefront queries.
-  return object instanceof PaginationDto ? object.maxLimit() : MAX_SHOP_LIMIT;
+  // A mapped type (PickType, OmitType, IntersectionType) copies the fields
+  // but not the methods, so it names its limit with @ListLimit().
+  if (object instanceof PaginationDto) return object.maxLimit();
+  const type = (object as object | undefined)?.constructor;
+  return (type && LIST_LIMITS.get(type)) ?? MAX_SHOP_LIMIT;
 }
 
 export class PaginationDto {

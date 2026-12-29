@@ -11,6 +11,9 @@ import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttl
 import { AuditEntity } from '../src/modules/audit/audit.constants.js';
 import { AuditService } from '../src/modules/audit/audit.service.js';
 import { WebhookDispatcher } from '../src/modules/integrations/webhook-dispatcher.service.js';
+import { InventoryLedger } from '../src/modules/inventory/ledger/inventory-ledger.service.js';
+import { INVENTORY_SETTINGS } from '../src/modules/settings/definitions/inventory.settings.js';
+import { SettingsService } from '../src/modules/settings/settings.service.js';
 import { WebhookSender } from '../src/modules/integrations/webhook-sender.js';
 import { verifyWebhookSignature } from '../src/modules/integrations/webhook-signature.js';
 import { MAX_CONSECUTIVE_FAILURES } from '../src/modules/integrations/webhooks.queue.js';
@@ -240,6 +243,46 @@ describe('Integrations (e2e)', { timeout: 30_000 }, () => {
       expect(JSON.stringify(roles.body)).not.toContain(client.clientId);
     });
 
+    it('a sandbox key reads, and changes nothing', async () => {
+      const made = await http()
+        .post('/api/api-clients')
+        .set(as(tokens.admin))
+        .send({
+          name: `${tag} sandbox`,
+          permissions: ['webhooks:manage'],
+          environment: 'SANDBOX',
+        });
+      expect(data(made)).toMatchObject({ environment: 'SANDBOX' });
+      const { clientId, clientSecret } = data(made);
+      const { accessToken } = data(
+        await http()
+          .post('/api/auth/client-token')
+          .send({ clientId, clientSecret }),
+      );
+      expect(
+        (await http().get('/api/webhook-endpoints').set(as(accessToken)))
+          .status,
+      ).toBe(200);
+      const write = await http()
+        .post('/api/webhook-endpoints')
+        .set(as(accessToken))
+        .send({ name: `${tag} no`, url: okUrl, events: ['*'] });
+      expect(write.status).toBe(403);
+      expect(write.body.code).toBe('SANDBOX_READ_ONLY');
+
+      // Fixed once made.
+      const change = await http()
+        .patch(`/api/api-clients/${data(made).id}`)
+        .set(as(tokens.admin))
+        .send({ environment: 'PRODUCTION' });
+      expect(change.status).toBe(400);
+      const list = await http().get('/api/api-clients').set(as(tokens.admin));
+      expect(
+        data(list).items.find((c: { id: string }) => c.id === client.id)
+          .environment,
+      ).toBe('PRODUCTION');
+    });
+
     it('rotating ends the old secret and its tokens', async () => {
       const res = await http()
         .post(`/api/api-clients/${client.id}/rotate`)
@@ -392,6 +435,66 @@ describe('Integrations (e2e)', { timeout: 30_000 }, () => {
         }),
       ).toBe(0);
       expect(sent.some((s) => s.body.includes(contactId))).toBe(false);
+    });
+
+    it('says when stock falls to the low count, once', async () => {
+      const made = await http()
+        .post('/api/webhook-endpoints')
+        .set(as(tokens.admin))
+        .send({
+          name: `${tag} stock`,
+          url: okUrl,
+          events: ['inventory.low_stock', 'closing.reconciled'],
+        });
+      ids.endpoints.push(data(made).id);
+      const { lowStockThreshold: low } = await app
+        .get(SettingsService)
+        .get(INVENTORY_SETTINGS);
+      const variant = await prisma.productVariant.findFirstOrThrow({
+        where: { product: { tracking: 'NONE' } },
+      });
+      const branch = await prisma.branch.findFirstOrThrow();
+      const undo = new Error('undo');
+      const work = prisma.$transaction(async (tx) => {
+        const level = await tx.stockLevel.findUnique({
+          where: {
+            branchId_variantId: { branchId: branch.id, variantId: variant.id },
+          },
+        });
+        const post = async (kind: 'in' | 'out', quantity: number) => {
+          const line = {
+            branchId: branch.id,
+            variantId: variant.id,
+            quantity,
+          };
+          await app
+            .get(InventoryLedger)
+            .post(tx, { type: 'TEST', id: tag, userId: null }, [
+              kind === 'in'
+                ? { ...line, kind, reason: 'FOUND', unitCost: null }
+                : { ...line, kind, reason: 'DAMAGE' },
+            ]);
+          return tx.webhookOutbox.findMany({
+            where: { event: 'inventory.low_stock' },
+          });
+        };
+        const have = level?.quantity ?? 0;
+        expect(await post('in', low + 5)).toHaveLength(0);
+        // Down to one above the count, then onto it, then below.
+        expect(await post('out', have + 4)).toHaveLength(0);
+        expect(await post('out', 1)).toMatchObject([
+          {
+            data: {
+              branchId: branch.id,
+              variantIds: [variant.id],
+              threshold: low,
+            },
+          },
+        ]);
+        expect(await post('out', 1)).toHaveLength(1);
+        throw undo;
+      });
+      await expect(work).rejects.toBe(undo);
     });
 
     it('stops a failing endpoint at the limit, and resumes it', async () => {

@@ -26,6 +26,7 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import type { RequestUser } from '../../common/types/authenticated-user.js';
 import {
   PolicyDto,
+  PolicyKeyListDto,
   PolicyListDto,
   PolicyOwnerQueryDto,
   UpsertPolicyDto,
@@ -54,6 +55,18 @@ export class PoliciesController {
   @ApiOkResponse({ type: PolicyListDto })
   async list(@Query() query: PolicyOwnerQueryDto): Promise<PolicyListDto> {
     return { items: await this.policies.list(query.storefrontId) };
+  }
+
+  @Get('keys')
+  @RequirePermissions('policies:read')
+  @ApiOperation({
+    summary: 'The policy keys',
+    description:
+      'The standard keys the shops link to, written or not, then any other key in use.',
+  })
+  @ApiOkResponse({ type: PolicyKeyListDto })
+  async keys(): Promise<PolicyKeyListDto> {
+    return { items: await this.policies.keys() };
   }
 
   @Get(':key')

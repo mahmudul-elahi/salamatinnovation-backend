@@ -52,7 +52,6 @@ import {
   employeeRef,
   employeeRefSelect,
   hoursOf,
-  shiftOptions,
   type Worker,
 } from './attendance-support.js';
 
@@ -271,7 +270,9 @@ export class CorrectionsService {
     let dayId = day?.id;
     const branch = day ? day.branch : (worker.user.branches[0]?.branch ?? null);
     const zone = await this.support.zoneOf(branch);
-    const shift = day ? day.workShift : (shiftOptions(worker)[0] ?? null);
+    const shift = day
+      ? day.workShift
+      : await this.support.shiftOn(tx, worker, date);
     if (session || row.inAt) {
       const times = {
         inAt: row.inAt ?? session!.inAt,
@@ -405,7 +406,9 @@ export class CorrectionsService {
       throw new BadRequestException('Send the new in or out time.');
     }
     const branch = day ? day.branch : (worker.user.branches[0]?.branch ?? null);
-    const shift = day ? day.workShift : (shiftOptions(worker)[0] ?? null);
+    const shift = day
+      ? day.workShift
+      : await this.support.shiftOn(tx, worker, date);
     const { inAt, outAt } = typedTimes(
       hoursOf(shift),
       date,

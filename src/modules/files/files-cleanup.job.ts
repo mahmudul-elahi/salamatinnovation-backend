@@ -128,6 +128,12 @@ export class FilesCleanupJob {
                               WHERE f."id" IN (x."logoFileId"))
               AND NOT EXISTS (SELECT 1 FROM "vlogs" x
                               WHERE f."id" IN (x."thumbnailFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "branches" x
+                              WHERE f."id" IN (x."logoFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "attribute_values" x
+                              WHERE f."id" IN (x."imageFileId"))
+              AND NOT EXISTS (SELECT 1 FROM "care_plans" x
+                              WHERE f."id" IN (x."imageFileId"))
               AND NOT EXISTS (SELECT 1 FROM "customer_accounts" x
                               WHERE f."id" IN (x."photoFileId")))
         )

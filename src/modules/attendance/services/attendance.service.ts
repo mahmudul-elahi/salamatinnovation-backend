@@ -50,7 +50,6 @@ import {
   employeeRef,
   employeeRefSelect,
   hoursOf,
-  shiftOptions,
   type ShiftRow,
 } from './attendance-support.js';
 import { PunchesService } from './punches.service.js';
@@ -129,7 +128,7 @@ export class AttendanceService {
     }
     const shift = dto.workShiftId
       ? await this.shift(dto.workShiftId)
-      : (shiftOptions(worker)[0] ?? null);
+      : await this.support.shiftOn(this.prisma, worker, dto.date);
     const branch =
       worker.user.branches.find((b) => b.branch.id === scope.branchId)
         ?.branch ??

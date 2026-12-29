@@ -16,6 +16,7 @@ const target = (ids: Partial<CouponTargetIds>): CouponTargetIds => ({
   categoryId: null,
   brandId: null,
   preOwnedId: null,
+  allPreOwned: false,
   ...ids,
 });
 const line = (amount: number, more: Partial<CouponLine> = {}): CouponLine => ({

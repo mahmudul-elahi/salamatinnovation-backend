@@ -13,6 +13,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
+import { IsOptionalNotNull } from '../../../common/validation/optional-not-null.js';
 import { IsMoney } from '../../../common/validation/money.js';
 import {
   BranchRefDto,
@@ -237,6 +238,18 @@ export class JournalLineInputDto {
   @IsOptional()
   @IsMoney()
   credit?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 500,
+    example: 'Shop rent, December',
+  })
+  @IsOptional()
+  @Transform(toNote)
+  @IsString()
+  @MaxLength(500)
+  description?: string | null;
 }
 
 export class CreateJournalDto {
@@ -254,12 +267,34 @@ export class CreateJournalDto {
   @MaxLength(1000)
   memo!: string;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 40,
+    example: 'CHK-99201',
+    description: 'Cheque, slip or transaction number; found by search',
+  })
+  @IsOptional()
+  @Transform(toNote)
+  @IsString()
+  @MaxLength(40)
+  reference?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'The payment method the money went through. The server then adds the last line: what the other lines leave over, on the account of this method. Without it the lines must balance themselves.',
+  })
+  @IsOptionalNotNull()
+  @IsUUID()
+  paymentMethodId?: string;
+
   @ApiProperty({
     type: [JournalLineInputDto],
-    description: 'Each a debit or a credit; debits must equal credits',
+    description:
+      'Each a debit or a credit; debits must equal credits, unless paymentMethodId is sent (then one line is enough). To split off VAT, add a line on the account with systemKey VAT_PAYABLE.',
   })
   @IsArray()
-  @ArrayMinSize(2)
+  @ArrayMinSize(1)
   @ArrayMaxSize(MAX_JOURNAL_LINES)
   @ValidateNested({ each: true })
   @Type(() => JournalLineInputDto)
@@ -325,6 +360,9 @@ export class JournalLineDto {
 
   @ApiProperty({ example: '0.00' })
   credit!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  description!: string | null;
 }
 
 export class JournalEntryDto {

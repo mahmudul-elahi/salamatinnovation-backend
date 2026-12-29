@@ -20,6 +20,8 @@ model Branch {
   email          String?
   /// IANA time zone used to show local times, e.g. "Asia/Dhaka".
   timezone       String
+  logoFileId     String?               @unique
+  logo           File?                 @relation("BranchLogo", fields: [logoFileId], references: [id], onDelete: SetNull)
   isActive       Boolean               @default(true)
   users          UserBranch[]
   paymentMethods PaymentMethodBranch[]

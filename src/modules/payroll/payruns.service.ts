@@ -40,6 +40,7 @@ import {
   AttendanceSupport,
   hoursOf,
   shiftOptions,
+  swappedHours,
   workerSelect,
 } from '../attendance/services/attendance-support.js';
 import { AuditEntity } from '../audit/audit.constants.js';
@@ -171,6 +172,13 @@ export class PayrunsService {
     const attended = await this.attended(staff, period);
     const away = await loadAwayDays(this.prisma, staff, period.from, period.to);
 
+    const swapped = await this.attendance.swapped(
+      this.prisma,
+      staff.map((w) => w.userId),
+      period.from,
+      period.to,
+    );
+
     const pay = (worker: Staff): PayResult | SkipReason => {
       const salary = salaryOn(worker, period.to);
       if (!salary?.gt(0)) return 'NO_SALARY';
@@ -178,6 +186,7 @@ export class PayrunsService {
       return calculatePay({
         days: payDays(days, {
           shift: hoursOf(shiftOptions(worker)[0] ?? null),
+          swapped: swappedHours(swapped.get(worker.userId)),
           attended: attended.get(worker.userId) ?? new Map<string, Attended>(),
           away: away.get(worker.userId)!,
           joined: toCalendarDate(worker.joiningDate),

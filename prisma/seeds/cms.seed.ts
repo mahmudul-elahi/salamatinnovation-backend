@@ -132,6 +132,9 @@ export async function seedCms(prisma: PrismaClient): Promise<void> {
         heading: 'A new shop in Dhanmondi',
         slug: 'a-new-shop-in-dhanmondi',
         description: '<p>Visit us from next week.</p>',
+        metaTitle: 'New Salamat shop in Dhanmondi',
+        metaDescription:
+          'Phones, tablets and repairs: our Dhanmondi shop opens next week.',
       },
     });
   }

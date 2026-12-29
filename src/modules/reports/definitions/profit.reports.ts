@@ -61,7 +61,7 @@ const refundsPaid = refunds('sale_return_settlements');
  * so the sums are the gross profit of the period. Goods returned faulty
  * bring no cost back. A back-order has no cost until it is bought.
  */
-function profitLines({ filters: f, branches }: ReportInput): Prisma.Sql {
+export function profitLines({ filters: f, branches }: ReportInput): Prisma.Sql {
   const documents = (methods: Prisma.Sql, seller: string) =>
     where(
       Prisma.sql`d."deletedAt" IS NULL`,

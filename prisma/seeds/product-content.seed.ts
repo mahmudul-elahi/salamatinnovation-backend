@@ -54,16 +54,73 @@ const PRODUCT_SPECS: Record<string, [string, string, string][]> = {
   ],
 };
 
+const WARRANTY_TEXTS = [
+  'One year official warranty. Bring the box, the invoice and the phone to any service centre of the brand.',
+  'Seven days replacement for a factory fault, then one year free service. Physical and liquid damage are not covered.',
+];
+
+const LABEL_DESIGNS = [
+  {
+    name: 'Shelf label 38 x 25 mm',
+    widthMm: '38',
+    heightMm: '25',
+    isDefault: true,
+    fields: [
+      { key: 'PRODUCT', x: 1, y: 1, width: 36, height: 6, fontSize: 7 },
+      { key: 'BARCODE', x: 2, y: 8, width: 34, height: 9 },
+      { key: 'CODE', x: 2, y: 17, width: 20, height: 4, fontSize: 6 },
+      {
+        key: 'PRICE',
+        x: 22,
+        y: 17,
+        width: 15,
+        height: 6,
+        fontSize: 9,
+        bold: true,
+        align: 'RIGHT',
+      },
+    ],
+  },
+  {
+    name: 'Box label 50 x 30 mm',
+    widthMm: '50',
+    heightMm: '30',
+    isDefault: false,
+    fields: [
+      { key: 'COMPANY', x: 1, y: 1, width: 48, height: 4, fontSize: 7 },
+      { key: 'PRODUCT', x: 1, y: 6, width: 48, height: 5, fontSize: 8 },
+      { key: 'VARIANT', x: 1, y: 11, width: 48, height: 4, fontSize: 7 },
+      { key: 'BARCODE', x: 3, y: 16, width: 44, height: 9 },
+      { key: 'SERIAL', x: 3, y: 25, width: 44, height: 4, fontSize: 7 },
+    ],
+  },
+];
+
 /** Phones offer these care plans. */
 const PHONE_SLUGS = ['samsung-galaxy-s24', 'iphone-15', 'xiaomi-redmi-note-13'];
 
 /**
  * Demo product content for local development: care plans, specification
- * groups, the specification tables of two phones, and a free charger with
- * the Galaxy S24. Create-if-missing: edits are left alone.
+ * groups, the specification tables of two phones, a free charger with the
+ * Galaxy S24, warranty texts and barcode label designs. Create-if-missing: edits are left alone.
  */
 export async function seedProductContent(prisma: PrismaClient): Promise<void> {
   console.log('[SEED] Seeding demo product content...');
+
+  if ((await prisma.warrantyText.count()) === 0) {
+    const [phones] = await Promise.all(
+      WARRANTY_TEXTS.map((text) =>
+        prisma.warrantyText.create({ data: { text } }),
+      ),
+    );
+    await prisma.product.updateMany({
+      where: { slug: { in: PHONE_SLUGS }, warrantyTextId: null },
+      data: { warrantyTextId: phones.id },
+    });
+  }
+  if ((await prisma.barcodeLabelDesign.count()) === 0) {
+    await prisma.barcodeLabelDesign.createMany({ data: LABEL_DESIGNS });
+  }
 
   const carePlanIds: string[] = [];
   for (const plan of CARE_PLANS) {

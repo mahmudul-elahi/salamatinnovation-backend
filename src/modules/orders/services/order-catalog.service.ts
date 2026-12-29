@@ -230,7 +230,8 @@ export class OrderCatalog {
   }
 
   /**
-   * New units in stock over every active branch, less what is set aside.
+   * New units in stock over every active branch, less what is set aside;
+   * none of a variant whose stock switch is off.
    */
   async available(variantIds: readonly string[]): Promise<Map<string, number>> {
     const variantId = { in: [...variantIds] };
@@ -238,7 +239,7 @@ export class OrderCatalog {
     const [levels, reserved, used] = await Promise.all([
       this.prisma.stockLevel.groupBy({
         by: ['variantId'],
-        where: { variantId, branch },
+        where: { variantId, branch, variant: { isInStock: true } },
         _sum: { quantity: true },
       }),
       this.prisma.stockReservation.groupBy({

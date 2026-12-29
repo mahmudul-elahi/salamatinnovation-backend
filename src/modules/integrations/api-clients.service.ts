@@ -137,6 +137,7 @@ export class ApiClientsService {
       const created = await tx.apiClient.create({
         data: {
           name: dto.name,
+          environment: dto.environment,
           clientId,
           secretHash: sha256(clientSecret),
           userId: user.id,
@@ -401,6 +402,7 @@ function snapshot(row: ClientRow) {
   return {
     name: row.name,
     clientId: row.clientId,
+    environment: row.environment,
     permissions: permissionsOf(row).join(', '),
     branches: row.user.branches.map((b) => b.branch.code).join(', '),
   };
@@ -411,6 +413,7 @@ function clientDto(row: ClientRow): ApiClientDto {
     id: row.id,
     name: row.name,
     clientId: row.clientId,
+    environment: row.environment,
     permissions: permissionsOf(row),
     branches: row.user.branches.map((b) => b.branch),
     status: row.revokedAt ? 'REVOKED' : 'ACTIVE',

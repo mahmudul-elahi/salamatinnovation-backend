@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -32,6 +33,7 @@ import type {
   AnnouncementStatus,
   CreateAnnouncementDto,
   OwnAnnouncementDto,
+  RemindedDto,
   UpdateAnnouncementDto,
 } from './dto/communications.dto.js';
 import {
@@ -53,6 +55,9 @@ const include = {
   },
 } satisfies Prisma.AnnouncementInclude;
 type Row = Prisma.AnnouncementGetPayload<{ include: typeof include }>;
+
+/** Between two reminders of an announcement. */
+const REMIND_EVERY_MS = 60 * 60_000;
 
 @Injectable()
 export class AnnouncementsService {
@@ -84,8 +89,9 @@ export class AnnouncementsService {
       }),
       this.prisma.announcement.count({ where }),
     ]);
+    const staff = await this.staff();
     return createPaginatedResult(
-      await Promise.all(rows.map((row) => this.toDto(row, today))),
+      await Promise.all(rows.map((row) => this.toDto(row, today, staff))),
       total,
       query.page,
       query.limit,
@@ -124,6 +130,67 @@ export class AnnouncementsService {
       data: [{ announcementId: id, employeeId }],
       skipDuplicates: true,
     });
+  }
+
+  /** Tells those who have not confirmed yet again. */
+  async remind(id: string): Promise<RemindedDto> {
+    const row = await this.load(id);
+    if (!row.acknowledgementRequired) {
+      throw new ConflictException(
+        'This announcement does not ask to be confirmed.',
+      );
+    }
+    if (statusOf(row, await this.today()) !== 'LIVE') {
+      throw new ConflictException('Only a live announcement can be reminded.');
+    }
+    const confirmed = new Set(
+      row.acknowledgements.map((a) => a.employee.userId),
+    );
+    const waiting = (
+      await audienceIds(
+        this.prisma,
+        row.departments.map((d) => d.id),
+      )
+    ).filter((employeeId) => !confirmed.has(employeeId));
+    if (waiting.length === 0) return { reminded: 0 };
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      // Two clicks at once remind once.
+      const { count } = await tx.announcement.updateMany({
+        where: {
+          id,
+          OR: [
+            { remindedAt: null },
+            { remindedAt: { lte: new Date(now.getTime() - REMIND_EVERY_MS) } },
+          ],
+        },
+        data: { remindedAt: now },
+      });
+      if (count === 0) {
+        throw new ConflictException({
+          message: 'They were reminded less than an hour ago.',
+          code: 'REMINDED_RECENTLY',
+        });
+      }
+      await this.audit.record(
+        {
+          entityType: AuditEntity.Announcement,
+          entityId: id,
+          entityLabel: row.title,
+          action: AuditAction.UPDATED,
+          before: { remindedAt: row.remindedAt?.toISOString() ?? null },
+          after: { remindedAt: now.toISOString(), reminded: waiting.length },
+        },
+        tx,
+      );
+    });
+    await this.notifications.notify(waiting, {
+      type: 'announcements.reminder',
+      title: `Reminder: ${row.title}`,
+      body: 'Please confirm that you have read it.',
+      data: { announcementId: id, priority: row.priority },
+    });
+    return { reminded: waiting.length };
   }
 
   create(userId: string, dto: CreateAnnouncementDto): Promise<AnnouncementDto> {
@@ -300,7 +367,25 @@ export class AnnouncementsService {
     };
   }
 
-  private async toDto(row: Row, today: Date): Promise<AnnouncementDto> {
+  /** Active employees by department. */
+  private async staff(): Promise<Map<string, number>> {
+    const rows = await this.prisma.employee.groupBy({
+      by: ['departmentId'],
+      where: { user: { isActive: true, deletedAt: null } },
+      _count: true,
+    });
+    return new Map(rows.map((r) => [r.departmentId, r._count]));
+  }
+
+  private async toDto(
+    row: Row,
+    today: Date,
+    staff?: Map<string, number>,
+  ): Promise<AnnouncementDto> {
+    const counts = staff ?? (await this.staff());
+    const departmentIds = row.departments.length
+      ? row.departments.map((d) => d.id)
+      : [...counts.keys()];
     return {
       ...(await this.common(row)),
       state: row.state,
@@ -311,6 +396,11 @@ export class AnnouncementsService {
         name: a.employee.user.name,
         at: a.createdAt,
       })),
+      audienceCount: departmentIds.reduce(
+        (sum, id) => sum + (counts.get(id) ?? 0),
+        0,
+      ),
+      remindedAt: row.remindedAt,
       createdAt: row.createdAt,
     };
   }

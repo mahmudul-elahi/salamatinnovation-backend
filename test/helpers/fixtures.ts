@@ -24,6 +24,7 @@ export function makeUser(
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+    apiClient: null,
     role: {
       id: 'role-1',
       name: 'Store Manager',

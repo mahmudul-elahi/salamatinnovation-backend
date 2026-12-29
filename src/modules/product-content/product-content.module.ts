@@ -7,6 +7,10 @@ import {
   CarePlansController,
   ProductCarePlansController,
 } from './controllers/care-plans.controller.js';
+import { LabelDesignsController } from './controllers/label-designs.controller.js';
+import { WarrantyTextsController } from './controllers/warranty-texts.controller.js';
+import { LabelDesignsService } from './barcodes/label-designs.service.js';
+import { WarrantyTextsService } from './services/warranty-texts.service.js';
 import { GiftRulesController } from './controllers/gift-rules.controller.js';
 import { ProductMediaController } from './controllers/product-media.controller.js';
 import { SeoController } from './controllers/seo.controller.js';
@@ -43,6 +47,8 @@ import { SpecGroupsService } from './services/spec-groups.service.js';
     ProductCarePlansController,
     GiftRulesController,
     BarcodesController,
+    LabelDesignsController,
+    WarrantyTextsController,
   ],
   providers: [
     ProductContentSupport,
@@ -55,6 +61,8 @@ import { SpecGroupsService } from './services/spec-groups.service.js';
     CarePlansService,
     GiftRulesService,
     BarcodesService,
+    LabelDesignsService,
+    WarrantyTextsService,
     BarcodeLabelsDocument,
     ProductContentLookups,
   ],

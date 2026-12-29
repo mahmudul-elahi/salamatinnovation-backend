@@ -713,12 +713,71 @@ describe('Product content: specs, SEO, media, care plans, gifts, barcodes (e2e)'
       expect(data(removed).images).toHaveLength(2);
     });
 
+    it('shows an image on a value, for swatches', async () => {
+      const path = `/api/attributes/${ids.color}/values/${ids.blue}/image`;
+      const png = await sharp({
+        create: { width: 40, height: 40, channels: 3, background: '#00f' },
+      })
+        .png()
+        .toBuffer();
+      const valueOf = (res: request.Response) =>
+        data(res).values.find((v: { id: string }) => v.id === ids.blue);
+      const set = await http()
+        .put(path)
+        .set(as('admin'))
+        .attach('file', png, 'blue.png');
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(valueOf(set).imageUrl).toContain('/api/public/files/');
+      const removed = await http().delete(path).set(as('admin'));
+      expect(valueOf(removed).imageUrl).toBeNull();
+    });
+
     it('keeps colour values with images from being deleted', async () => {
       const res = await http()
         .patch(`/api/attributes/${ids.color}`)
         .set(as('admin'))
         .send({ values: [{ id: ids.black, value: 'Black' }] });
       expect(res.status).toBe(409);
+    });
+
+    it('takes a video of the media library', async () => {
+      const file = await prisma.file.create({
+        data: {
+          key: `test/${tag}.mp4`,
+          purpose: 'MEDIA',
+          kind: 'VIDEO',
+          status: 'READY',
+          originalName: 'tour.mp4',
+          mimeType: 'video/mp4',
+          size: 10,
+          isPublic: true,
+        },
+      });
+      const add = (body: object) =>
+        http()
+          .post(`/api/products/${ids.phone}/videos`)
+          .set(as('editor'))
+          .send(body);
+      const added = await add({ fileId: file.id, title: 'Tour' });
+      expect(added.status, JSON.stringify(added.body)).toBe(201);
+      const [video] = data(added).videos;
+      expect(video).toMatchObject({
+        fileId: file.id,
+        url: expect.stringContaining(`/api/public/files/${file.id}.mp4`),
+      });
+      expect((await add({})).status).toBe(400);
+      expect(
+        (await add({ fileId: file.id, url: 'https://youtu.be/a' })).status,
+      ).toBe(400);
+      expect((await add({ fileId: ids.phone })).status).toBeGreaterThan(399);
+      // In use, so the library keeps it.
+      expect(
+        (await http().delete(`/api/files/${file.id}`).set(as('admin'))).status,
+      ).toBe(409);
+      await http()
+        .delete(`/api/products/${ids.phone}/videos/${video.id}`)
+        .set(as('editor'));
+      await prisma.file.delete({ where: { id: file.id } });
     });
 
     it('reorders images and keeps video links', async () => {
@@ -762,6 +821,82 @@ describe('Product content: specs, SEO, media, care plans, gifts, barcodes (e2e)'
         orderBy: { createdAt: 'desc' },
       });
       expect(audit).not.toBeNull();
+    });
+  });
+
+  describe('shared texts and labels', () => {
+    it('a warranty text is written once and shown by its products', async () => {
+      const made = await http()
+        .post('/api/warranty-texts')
+        .set(as('admin'))
+        .send({ text: `${tag} One year.` });
+      expect(made.status).toBe(201);
+      const { id } = data(made);
+      const link = (warrantyTextId: string | null) =>
+        http()
+          .patch(`/api/products/${ids.phone}`)
+          .set(as('admin'))
+          .send({ warrantyTextId });
+      expect(data(await link(id))).toMatchObject({
+        warrantyTextId: id,
+        sharedWarrantyText: `${tag} One year.`,
+      });
+      await http()
+        .patch(`/api/warranty-texts/${id}`)
+        .set(as('admin'))
+        .send({ text: `${tag} Two years.` });
+      const phone = await http()
+        .get(`/api/products/${ids.phone}`)
+        .set(as('editor'));
+      expect(data(phone).sharedWarrantyText).toBe(`${tag} Two years.`);
+      const remove = () =>
+        http().delete(`/api/warranty-texts/${id}`).set(as('admin'));
+      expect((await remove()).status).toBe(409);
+      await link(null);
+      expect((await remove()).status).toBe(204);
+    });
+
+    it('label designs keep their fields inside the label; one is the default', async () => {
+      const before = await prisma.barcodeLabelDesign.findFirst({
+        where: { isDefault: true },
+      });
+      const add = (name: string, more: object = {}) =>
+        http()
+          .post('/api/barcode-label-designs')
+          .set(as('admin'))
+          .send({
+            name: `${tag} ${name}`,
+            widthMm: 40,
+            heightMm: 25,
+            fields: [{ key: 'BARCODE', x: 2, y: 2, width: 30, height: 10 }],
+            ...more,
+          });
+      const one = await add('one', { isDefault: true });
+      expect(one.status, JSON.stringify(one.body)).toBe(201);
+      const two = await add('two', { isDefault: true });
+      expect((await add('two')).status).toBe(409);
+      const wide = await add('wide', {
+        fields: [{ key: 'BARCODE', x: 20, y: 2, width: 30, height: 10 }],
+      });
+      expect(wide.status).toBe(400);
+      expect(
+        await prisma.barcodeLabelDesign.findMany({
+          where: { isDefault: true },
+          select: { id: true },
+        }),
+      ).toEqual([{ id: data(two).id }]);
+      for (const row of [one, two]) {
+        const gone = await http()
+          .delete(`/api/barcode-label-designs/${data(row).id}`)
+          .set(as('admin'));
+        expect(gone.status).toBe(204);
+      }
+      if (before) {
+        await prisma.barcodeLabelDesign.updateMany({
+          where: { id: before.id },
+          data: { isDefault: true },
+        });
+      }
     });
   });
 

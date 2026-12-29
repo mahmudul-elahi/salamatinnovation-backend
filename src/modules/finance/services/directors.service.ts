@@ -380,6 +380,7 @@ export class DirectorsService {
   // ------------------------------------------------------------------ writes
 
   /**
+   * For the super admin only, whatever permissions others hold.
    * The account (POST /users rules: role and branches within the actor's
    * reach, invitation by email), linked to the same branches for finance.
    */
@@ -388,6 +389,9 @@ export class DirectorsService {
     scope: BranchScope,
     { password, ...dto }: CreateDirectorDto,
   ): Promise<DirectorDto> {
+    if (!actor.isSuperAdmin) {
+      throw new ForbiddenException('Only the super admin may add a director.');
+    }
     const account = await this.accounts.create(
       actor,
       scope,

@@ -28,6 +28,8 @@ model CompanyEvent {
   state       PublishState @default(PUBLISHED)
   /// Most people who can join; null for no limit.
   capacity    Int?
+  /// What people can choose to eat; empty when no meal is served.
+  mealOptions String[]     @default([])
   departments Department[] @relation("event_departments")
   employees   Employee[]   @relation("event_employees")
   rsvps       EventRsvp[]
@@ -43,13 +45,17 @@ model CompanyEvent {
   @@map("company_events")
 }
 
-/// An employee who is coming.
+/// An employee who is coming, or waits for a place.
 model EventRsvp {
-  eventId    String
-  event      CompanyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  employeeId String
-  employee   Employee     @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
-  createdAt  DateTime     @default(now())
+  eventId     String
+  event       CompanyEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee     @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  status      RsvpStatus   @default(GOING)
+  mealChoice  String?      @db.VarChar(100)
+  /// When they scanned the code at the door.
+  checkedInAt DateTime?
+  createdAt   DateTime     @default(now())
 
   @@id([eventId, employeeId])
   @@index([employeeId])
@@ -71,6 +77,8 @@ model Announcement {
   attachments             HrAttachment[]
   /// When its audience was told: on the publish date.
   notifiedAt              DateTime?
+  /// When those who had not confirmed were last reminded.
+  remindedAt              DateTime?
   createdById             String?
   createdBy               User?                 @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt               DateTime              @default(now())

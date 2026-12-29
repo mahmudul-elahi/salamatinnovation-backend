@@ -24,6 +24,7 @@ import {
   type ImportContext,
   type ImportStep,
 } from '../lib/context.js';
+import { areaIdOf } from '../lib/areas.js';
 import { raiseSequence } from '../lib/sequences.js';
 
 type Row = Record<string, any>;
@@ -661,8 +662,8 @@ async function orders(ctx: ImportContext) {
       o.new_district_id && districts.has(Number(o.new_district_id))
         ? Number(o.new_district_id)
         : null;
-    const areaId =
-      o.area_id && areas.has(Number(o.area_id)) ? Number(o.area_id) : null;
+    const mergedId = areaIdOf(o.area_id);
+    const areaId = mergedId && areas.has(mergedId) ? mergedId : null;
     const couponCode = text(o.coupon_code, 50)?.toUpperCase() ?? null;
     const oldNumber = text(o.invoice_number, 100);
     const number = formatDocumentNumber('ORDER', o.id, day, 'Asia/Dhaka');

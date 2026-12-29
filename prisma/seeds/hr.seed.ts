@@ -91,6 +91,10 @@ export async function seedHr(prisma: PrismaClient): Promise<void> {
         endsAt: new Date(startsAt.getTime() + 2 * 3_600_000),
         location: 'Gulshan showroom',
         capacity: 20,
+        mealOptions: ['Chicken', 'Beef', 'Vegetarian'],
+        rsvps: cashier
+          ? { create: { employeeId: cashier.userId, mealChoice: 'Chicken' } }
+          : undefined,
         notifiedAt: new Date(),
         createdById: admin?.id,
       },

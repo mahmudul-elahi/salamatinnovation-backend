@@ -1,13 +1,18 @@
 import type { Prisma } from '@prisma/client';
 import type { PaginationDto } from '../../common/pagination/pagination.dto.js';
 import { AuditEntity } from '../audit/audit.constants.js';
-import type { ContentDef } from './content.js';
+import type { ContentDef, ContentRow } from './content.js';
 import * as Dto from './dto/content.dto.js';
 
 const ref = { select: { id: true, name: true } } as const;
 const slugRef = { select: { id: true, name: true, slug: true } } as const;
 const newest = [{ createdAt: 'desc' }];
 const inOrder = [{ sortOrder: 'asc' }, ...newest];
+const postCount = { _count: { select: { posts: true } } } as const;
+const withPostCount = (row: ContentRow) => ({
+  postCount: (row._count as { posts: number }).posts,
+  _count: undefined,
+});
 const byDate = [{ date: 'desc' }, ...newest];
 
 const ofStore = (query: PaginationDto) => ({
@@ -191,6 +196,8 @@ export const BLOG_CATEGORIES: ContentDef = {
   label: 'name',
   search: ['name'],
   orderBy: newest,
+  include: postCount,
+  extra: withPostCount,
   slug: 'unique',
 };
 
@@ -207,6 +214,8 @@ export const BLOG_TAGS: ContentDef = {
   label: 'name',
   search: ['name'],
   orderBy: newest,
+  include: postCount,
+  extra: withPostCount,
   slug: 'unique',
 };
 
@@ -404,6 +413,10 @@ export const VLOGS: ContentDef = {
   search: ['title'],
   orderBy: byDate,
   days: ['date'],
+  include: { createdBy: ref },
+  prepare(data, { current, actorId }) {
+    if (!current) data.createdById = actorId;
+  },
   images: {
     thumbnail: { field: 'thumbnailFileId', label: 'Thumbnail', maxEdge: 1280 },
   },

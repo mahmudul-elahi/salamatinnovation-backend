@@ -78,6 +78,13 @@ export const SYSTEM_ACCOUNTS: SystemAccountDefinition[] = [
     isGroup: false,
   },
   {
+    key: SystemAccount.VAT_PAYABLE,
+    code: '2500',
+    name: 'VAT payable',
+    type: AccountType.LIABILITY,
+    isGroup: false,
+  },
+  {
     key: SystemAccount.DIRECTORS,
     code: '3100',
     name: "Directors' current accounts",

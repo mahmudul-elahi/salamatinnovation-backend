@@ -127,6 +127,14 @@ export class AttributeValueDto {
   @ApiProperty({ type: String, nullable: true })
   colorHex!: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Public link; set with PUT /attributes/{id}/values/{valueId}/image',
+  })
+  imageUrl!: string | null;
+
   @ApiProperty()
   sortOrder!: number;
 

@@ -41,6 +41,11 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
     name: 'stock.changed',
     description: 'Stock moved: data has branchId and variantIds',
   },
+  {
+    name: 'inventory.low_stock',
+    description:
+      'Stock fell to the low-stock count (Settings, Inventory) or below: data has branchId, variantIds and threshold. Sent when it crosses the line, not again while it stays low',
+  },
   { name: 'contact.created', description: 'A customer or supplier was added' },
   { name: 'contact.updated', description: 'A contact changed' },
   {
@@ -49,6 +54,11 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   },
   { name: 'shipment.updated', description: 'A parcel’s status changed' },
   { name: 'payment.created', description: 'Money was received or paid' },
+  {
+    name: 'closing.reconciled',
+    description:
+      'A branch’s day was counted, approved and locked: data has id, branchId and date',
+  },
 ];
 
 export const WEBHOOK_EVENT_NAMES = WEBHOOK_EVENTS.map((e) => e.name);

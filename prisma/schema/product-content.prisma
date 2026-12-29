@@ -88,14 +88,18 @@ model ProductImage {
   @@map("product_images")
 }
 
-/// A video link (YouTube and the like), optionally for one colour.
+/// A video link (YouTube and the like) or an uploaded video (one of the two
+/// is set), optionally for one colour.
 model ProductVideo {
   id               String          @id @default(uuid())
   productId        String
   product          Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   attributeValueId String?
   attributeValue   AttributeValue? @relation(fields: [attributeValueId], references: [id], onDelete: Restrict)
-  url              String          @db.VarChar(1000)
+  url              String?         @db.VarChar(1000)
+  /// A video of the media library, instead of a link.
+  fileId           String?
+  file             File?           @relation(fields: [fileId], references: [id], onDelete: Restrict)
   title            String?         @db.VarChar(255)
   sortOrder        Int             @default(0)
   createdAt        DateTime        @default(now())
@@ -103,6 +107,7 @@ model ProductVideo {
 
   @@index([productId, sortOrder])
   @@index([attributeValueId])
+  @@index([fileId])
   @@map("product_videos")
 }
 
@@ -113,6 +118,8 @@ model CarePlan {
   name        String            @unique @db.VarChar(255)
   percent     Decimal           @db.Decimal(7, 4)
   description String?
+  imageFileId String?           @unique
+  image       File?             @relation("CarePlanImage", fields: [imageFileId], references: [id], onDelete: SetNull)
   isActive    Boolean           @default(true)
   products    ProductCarePlan[]
   saleItems   SaleItem[]

@@ -90,6 +90,7 @@ const detailInclude = {
   category: { select: { id: true, name: true } },
   brand: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
+  sharedWarrantyText: { select: { text: true } },
   attributes: {
     orderBy: { sortOrder: 'asc' },
     include: {
@@ -408,6 +409,7 @@ export class ProductsService {
               sku: item.sku,
               barcode: item.barcode,
               isPreorder: item.isPreorder,
+              isInStock: item.isInStock,
               isActive: item.isActive,
             },
           });
@@ -614,6 +616,7 @@ export class ProductsService {
           name: planned.name,
           sortOrder: planned.sortOrder,
           isPreorder: planned.input.isPreorder,
+          isInStock: planned.input.isInStock,
           isActive: planned.input.isActive,
         },
       });
@@ -687,6 +690,7 @@ export class ProductsService {
         signature: planned.signature,
         sortOrder: planned.sortOrder,
         isPreorder: planned.input.isPreorder ?? false,
+        isInStock: planned.input.isInStock ?? true,
         isActive: planned.input.isActive ?? true,
         values: {
           create: planned.input.attributeValueIds.map((attributeValueId) => ({
@@ -819,6 +823,13 @@ export class ProductsService {
         where: { id: dto.brandId },
       });
       if (!found) throw new BadRequestException('Brand not found.');
+    }
+    if (dto.warrantyTextId) {
+      const found = await this.prisma.warrantyText.findUnique({
+        where: { id: dto.warrantyTextId },
+        select: { id: true },
+      });
+      if (!found) throw new BadRequestException('Warranty text not found.');
     }
   }
 
@@ -979,6 +990,8 @@ export class ProductsService {
       otherInfo: row.otherInfo,
       warrantyDays: row.warrantyDays,
       warrantyText: row.warrantyText,
+      warrantyTextId: row.warrantyTextId,
+      sharedWarrantyText: row.sharedWarrantyText?.text ?? null,
       serviceWarranty: row.serviceWarranty,
       purchasePoint: row.purchasePoint,
       bookingAmount: moneyText(row.bookingAmount),
@@ -1024,6 +1037,7 @@ function productData(dto: ProductFields) {
     hasOfficialWarranty: dto.hasOfficialWarranty,
     warrantyDays: dto.warrantyDays,
     warrantyText: dto.warrantyText,
+    warrantyTextId: dto.warrantyTextId,
     serviceWarranty: dto.serviceWarranty,
     purchasePoint: dto.purchasePoint,
     bookingAmount: dto.bookingAmount,
@@ -1048,6 +1062,7 @@ function variantDto(
       colorHex: v.colorHex,
     })),
     isPreorder: row.isPreorder,
+    isInStock: row.isInStock,
     isActive: row.isActive,
     sortOrder: row.sortOrder,
     pricing: row.price
@@ -1078,6 +1093,7 @@ function snapshot(row: DetailRow): AuditSnapshot {
     isRefurbished: yesNo(row.isRefurbished),
     hasOfficialWarranty: yesNo(row.hasOfficialWarranty),
     warrantyDays: row.warrantyDays,
+    sharedWarrantyText: row.sharedWarrantyText?.text.slice(0, 300) ?? null,
     serviceWarranty: row.serviceWarranty,
     purchasePoint: row.purchasePoint,
     bookingAmount: moneyText(row.bookingAmount),
@@ -1093,6 +1109,7 @@ function variantSnapshot(row: VariantRow): AuditSnapshot {
     barcode: row.barcode,
     name: row.name,
     isPreorder: yesNo(row.isPreorder),
+    isInStock: yesNo(row.isInStock),
     isActive: yesNo(row.isActive),
     maxRetailPrice: price?.maxRetailPrice ?? null,
     retailPrice: price?.retailPrice ?? null,

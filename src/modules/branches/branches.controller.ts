@@ -1,12 +1,15 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  UploadedFile,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -19,6 +22,11 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
+import type { FileToUpload } from '../../common/types/file-to-upload.js';
+import {
+  PublicImageUpload,
+  publicImagePipe,
+} from '../../infrastructure/images/image-upload.decorator.js';
 import { BranchesService } from './branches.service.js';
 import {
   BranchDto,
@@ -82,5 +90,32 @@ export class BranchesController {
   @ApiConflictResponse({ description: 'The code is already in use.' })
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateBranchDto) {
     return this.branches.update(id, dto);
+  }
+
+  @Put(':id/logo')
+  @RequirePermissions('branches:write')
+  @PublicImageUpload('The logo')
+  @ApiOperation({
+    summary: "Set a branch's logo",
+    description: 'Replaces the previous one. Shrunk to fit 480px.',
+  })
+  @ApiParam({ name: 'id', description: 'Branch ID' })
+  @ApiOkResponse({ type: BranchDto })
+  @ApiNotFoundResponse({ description: 'No branch with this ID.' })
+  setLogo(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(publicImagePipe) file: FileToUpload,
+  ) {
+    return this.branches.setLogo(id, file.buffer);
+  }
+
+  @Delete(':id/logo')
+  @RequirePermissions('branches:write')
+  @ApiOperation({ summary: "Remove a branch's logo" })
+  @ApiParam({ name: 'id', description: 'Branch ID' })
+  @ApiOkResponse({ type: BranchDto })
+  @ApiNotFoundResponse({ description: 'No branch with this ID.' })
+  removeLogo(@Param('id', ParseUUIDPipe) id: string) {
+    return this.branches.setLogo(id, null);
   }
 }

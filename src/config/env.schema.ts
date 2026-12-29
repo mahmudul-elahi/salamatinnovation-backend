@@ -72,6 +72,18 @@ export const envSchema = z
       .optional()
       .transform((value) => value?.replace(/\/+$/, '')),
     /**
+     * The website page that shows a hero campaign from a preview link, with
+     * {id} where the campaign ID goes, e.g.
+     * https://shop.example.com/hero-preview/{id}. Unset: preview links have
+     * no page address.
+     */
+    HERO_PREVIEW_URL: z
+      .url()
+      .refine((value) => value.includes('{id}') || value.includes('%7Bid%7D'), {
+        message: 'HERO_PREVIEW_URL must contain {id}',
+      })
+      .optional(),
+    /**
      * The business's time zone: decides what "today" is for dated records
      * such as job history, and is the default for users who have not chosen
      * their own.

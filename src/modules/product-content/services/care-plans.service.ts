@@ -14,6 +14,8 @@ import { moneyText } from '../../../common/validation/money.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
+import { PublicImagesService } from '../../../infrastructure/images/public-images.service.js';
+import { imageChange, replaceImage } from '../../catalog/catalog-images.js';
 import { isInUse, isUniqueViolation } from '../../catalog/prisma-errors.js';
 import type {
   CarePlanDto,
@@ -27,6 +29,8 @@ const include = {
   _count: { select: { products: true } },
 } satisfies Prisma.CarePlanInclude;
 
+const IMAGE = { field: 'imageFileId', label: 'Image', maxEdge: 480 } as const;
+
 type Row = Prisma.CarePlanGetPayload<{ include: typeof include }>;
 
 /**
@@ -39,6 +43,7 @@ export class CarePlansService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly support: ProductContentSupport,
+    private readonly images: PublicImagesService,
   ) {}
 
   async list(
@@ -60,7 +65,7 @@ export class CarePlansService {
       this.prisma.carePlan.count({ where }),
     ]);
     return createPaginatedResult(
-      rows.map(toDto),
+      rows.map((row) => this.toDto(row)),
       total,
       query.page,
       query.limit,
@@ -68,7 +73,7 @@ export class CarePlansService {
   }
 
   async findById(id: string): Promise<CarePlanDto> {
-    return toDto(await this.load(id));
+    return this.toDto(await this.load(id));
   }
 
   async create(dto: CreateCarePlanDto): Promise<CarePlanDto> {
@@ -97,7 +102,7 @@ export class CarePlansService {
         return created;
       }),
     );
-    return toDto(row);
+    return this.toDto(row);
   }
 
   async update(id: string, dto: UpdateCarePlanDto): Promise<CarePlanDto> {
@@ -129,7 +134,7 @@ export class CarePlansService {
         return updated;
       }),
     );
-    return toDto(row);
+    return this.toDto(row);
   }
 
   /** Products stop offering it; refused once sales use it (step 18). */
@@ -157,6 +162,38 @@ export class CarePlansService {
       }
       throw err;
     }
+    await this.images.delete(current.imageFileId);
+  }
+
+  /** Sets the picture, or removes it (null). */
+  async setImage(id: string, buffer: Buffer | null): Promise<CarePlanDto> {
+    const current = await this.load(id);
+    const row = await replaceImage(
+      this.images,
+      IMAGE,
+      buffer,
+      current.imageFileId,
+      (imageFileId) =>
+        this.prisma.$transaction(async (tx) => {
+          const updated = await tx.carePlan.update({
+            where: { id },
+            data: { imageFileId },
+            include,
+          });
+          await this.audit.record(
+            {
+              entityType: AuditEntity.CarePlan,
+              entityId: id,
+              entityLabel: updated.name,
+              action: AuditAction.UPDATED,
+              ...imageChange(IMAGE.label, current.imageFileId, imageFileId),
+            },
+            tx,
+          );
+          return updated;
+        }),
+    );
+    return this.toDto(row);
   }
 
   async forProduct(productId: string): Promise<CarePlanDto[]> {
@@ -206,7 +243,21 @@ export class CarePlansService {
       include: { carePlan: { include } },
       orderBy: { sortOrder: 'asc' },
     });
-    return links.map((link) => toDto(link.carePlan));
+    return links.map((link) => this.toDto(link.carePlan));
+  }
+
+  private toDto(row: Row): CarePlanDto {
+    return {
+      id: row.id,
+      name: row.name,
+      percent: moneyText(row.percent)!,
+      description: row.description,
+      imageUrl: this.images.url(row.imageFileId),
+      isActive: row.isActive,
+      productCount: row._count.products,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
   }
 
   private async load(id: string): Promise<Row> {
@@ -249,19 +300,6 @@ async function planNames(
     orderBy: { sortOrder: 'asc' },
   });
   return links.map((link) => link.carePlan.name);
-}
-
-function toDto(row: Row): CarePlanDto {
-  return {
-    id: row.id,
-    name: row.name,
-    percent: moneyText(row.percent)!,
-    description: row.description,
-    isActive: row.isActive,
-    productCount: row._count.products,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
 }
 
 function snapshot(row: Row): AuditSnapshot {

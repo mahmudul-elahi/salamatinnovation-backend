@@ -179,6 +179,27 @@ export class CreateEventDto {
   @Max(100_000)
   capacity?: number | null;
 
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: 20,
+    example: ['Chicken', 'Beef', 'Vegetarian'],
+    description:
+      'What people can choose to eat; empty for no meal. Taking one away clears it from those who chose it',
+  })
+  @IsOptionalNotNull()
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value)
+      ? value.map((v) => (typeof v === 'string' ? v.trim() : v))
+      : value,
+  )
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  @MaxLength(100, { each: true })
+  mealOptions?: string[];
+
   @Ids('For these departments')
   departmentIds?: string[];
 
@@ -190,6 +211,53 @@ export class UpdateEventDto extends PartialType(
   CreateEventDto,
   UPDATE_DTO_OPTIONS,
 ) {}
+
+export class RsvpDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'One of mealOptions; send again to change it',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  mealChoice?: string | null;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'When the event is full, wait for a place instead of getting EVENT_FULL',
+  })
+  @IsOptionalNotNull()
+  @IsBoolean()
+  joinWaitingList?: boolean;
+}
+
+export class EventCheckInDto {
+  @ApiProperty({ description: 'What the QR code at the door holds' })
+  @IsString()
+  @MaxLength(200)
+  code!: string;
+}
+
+export class EventCheckInCodeDto {
+  @ApiProperty({
+    description:
+      'Put this text in the QR code; employees send it to POST /events/check-in',
+  })
+  code!: string;
+  @ApiProperty() eventId!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ description: 'Check-in opens 2 hours before the start' })
+  opensAt!: Date;
+  @ApiProperty({ description: 'and closes when the event ends' })
+  closesAt!: Date;
+}
+
+export class EventAttendeeDto extends NamedRefDto {
+  @ApiProperty({ type: String, nullable: true }) mealChoice!: string | null;
+  @ApiProperty({ type: Date, nullable: true }) checkedInAt!: Date | null;
+}
 
 export class OwnEventDto {
   @ApiProperty() id!: string;
@@ -206,10 +274,29 @@ export class OwnEventDto {
   description!: string | null;
   @ApiProperty({ type: Number, nullable: true }) capacity!: number | null;
   @ApiProperty({ description: 'How many are coming' }) goingCount!: number;
+  @ApiProperty({ description: 'How many wait for a place' })
+  waitingCount!: number;
+  @ApiProperty({ type: [String] }) mealOptions!: string[];
   @ApiProperty({ description: 'You are coming' }) going!: boolean;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Your place in the waiting list, 1 is next; null when not in it',
+  })
+  waitingPosition!: number | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Yours' })
+  mealChoice!: string | null;
+  @ApiProperty({ type: Date, nullable: true, description: 'You checked in' })
+  checkedInAt!: Date | null;
 }
 
-export class EventDto extends OmitType(OwnEventDto, ['going']) {
+export class EventDto extends OmitType(OwnEventDto, [
+  'going',
+  'waitingPosition',
+  'mealChoice',
+  'checkedInAt',
+]) {
   @ApiProperty({ enum: PublishState, enumName: 'PublishState' })
   state!: PublishState;
   @ApiProperty({
@@ -219,8 +306,13 @@ export class EventDto extends OmitType(OwnEventDto, ['going']) {
   status!: 'DRAFT' | 'LIVE' | 'ARCHIVED';
   @ApiProperty({ type: [NamedRefDto] }) departments!: NamedRefDto[];
   @ApiProperty({ type: [NamedRefDto] }) employees!: NamedRefDto[];
-  @ApiProperty({ type: [NamedRefDto], description: 'Who is coming' })
-  attendees!: NamedRefDto[];
+  @ApiProperty({ type: [EventAttendeeDto], description: 'Who is coming' })
+  attendees!: EventAttendeeDto[];
+  @ApiProperty({
+    type: [EventAttendeeDto],
+    description: 'Who waits for a place, first in line first',
+  })
+  waitingList!: EventAttendeeDto[];
   @ApiProperty() createdAt!: Date;
 }
 
@@ -342,7 +434,20 @@ export class AnnouncementDto extends OmitType(OwnAnnouncementDto, [
   @ApiProperty({ type: [NamedRefDto] }) departments!: NamedRefDto[];
   @ApiProperty({ type: [ReceiptDto], description: 'Who confirmed reading it' })
   acknowledgedBy!: ReceiptDto[];
+  @ApiProperty({ description: 'Active employees it is for' })
+  audienceCount!: number;
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When those who had not confirmed were last reminded',
+  })
+  remindedAt!: Date | null;
   @ApiProperty() createdAt!: Date;
+}
+
+export class RemindedDto {
+  @ApiProperty({ description: 'How many employees were told again' })
+  reminded!: number;
 }
 
 export class AnnouncementListDto {

@@ -10,7 +10,11 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  ListLimit,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 import type { PaginatedResult } from '../../../common/pagination/paginated-result.interface.js';
 import { AUDIT_ENTITY_TYPES } from '../audit.constants.js';
@@ -73,11 +77,13 @@ export class AuditLogListDto implements PaginatedResult<AuditLogDto> {
 }
 
 /** Paging only; for per-record history endpoints. */
+@ListLimit(MAX_LIMIT)
 export class AuditHistoryQueryDto extends PickType(PaginationDto, [
   'page',
   'limit',
 ] as const) {}
 
+@ListLimit(MAX_LIMIT)
 export class AuditLogQueryDto extends AuditHistoryQueryDto {
   @ApiPropertyOptional({ enum: AUDIT_ENTITY_TYPES })
   @IsOptional()

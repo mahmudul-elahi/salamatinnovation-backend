@@ -536,6 +536,57 @@ describe('Website content and catalogue (e2e)', () => {
     expect(await seen('')).toEqual([`${tag} all`]);
   });
 
+  it('hides a page that is off, and counts views of an answer', async () => {
+    const page = await ok(
+      send('post', 'cms/pages', {
+        title: `${tag} Off`,
+        slug: `${tag}-off`,
+        storefrontId: ids.store,
+        isActive: false,
+      }),
+      201,
+    );
+    const path = `storefront/pages/${tag}-off?store=${tag}`;
+    await refuse(call('get', path, null), 404);
+    await ok(send('patch', `cms/pages/${page.id}`, { isActive: true }));
+    await ok(call('get', path, null));
+
+    const category = await ok(
+      send('post', 'cms/faq-categories', { name: `${tag} Asked` }),
+      201,
+    );
+    const faq = await ok(
+      send('post', 'cms/faqs', {
+        question: `${tag} Why?`,
+        answer: '<p>So.</p>',
+        categoryId: category.id,
+      }),
+      201,
+    );
+    expect(faq.views).toBe(0);
+    await ok(send('post', `storefront/faqs/${faq.id}/view`, {}, null), 204);
+    expect((await ok(call('get', `cms/faqs/${faq.id}`))).views).toBe(1);
+
+    const news = await ok(
+      send('post', 'cms/news', {
+        heading: `${tag} Open`,
+        description: '<p>x</p>',
+        metaTitle: 'Open now',
+        metaDescription: 'Come in',
+      }),
+      201,
+    );
+    expect(news).toMatchObject({ metaTitle: 'Open now' });
+    await ok(
+      send('post', 'cms/news', { heading: `${tag} Two`, description: 'x' }),
+      201,
+    );
+    const pages = await Promise.all(
+      [1, 2].map((page) => shop(`news?limit=1&page=${page}`)),
+    );
+    expect(pages[0].items[0].id).not.toBe(pages[1].items[0].id);
+  });
+
   it('has one popup at a time', async () => {
     const add = (name: string) =>
       ok(send('post', 'cms/popups', { name, isActive: true }), 201);

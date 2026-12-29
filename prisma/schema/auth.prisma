@@ -116,6 +116,8 @@ model User {
   bankRecordsReconciled         BankRecord[]               @relation("BankRecordReconciledBy")
   bankRecordsCreated            BankRecord[]               @relation("BankRecordCreatedBy")
   attendanceCorrectionsReviewed AttendanceCorrection[]     @relation("AttendanceCorrectionReviewedBy")
+  shiftSwapsRequested           ShiftSwap[]                @relation("ShiftSwapRequestedBy")
+  shiftSwapsReviewed            ShiftSwap[]                @relation("ShiftSwapReviewedBy")
   leaveReviewed                 LeaveRequest[]             @relation("LeaveReviewedBy")
   companyEventsCreated          CompanyEvent[]             @relation("CompanyEventCreatedBy")
   announcementsCreated          Announcement[]             @relation("AnnouncementCreatedBy")
@@ -130,7 +132,9 @@ model User {
   orderConfirmationsTaken   OrderConfirmation[]  @relation("OrderConfirmationPerson")
   orderConfirmationsCreated OrderConfirmation[]  @relation("OrderConfirmationCreatedBy")
 
-  blogPosts BlogPost[] @relation("BlogPostAuthor")
+  blogPosts           BlogPost[]           @relation("BlogPostAuthor")
+  vlogs               Vlog[]               @relation("VlogCreatedBy")
+  barcodeLabelDesigns BarcodeLabelDesign[] @relation("BarcodeLabelDesignCreatedBy")
 
   shipments        Shipment[]
   telesales        Telesale[] @relation("TelesaleSalesman")

@@ -9,6 +9,7 @@ import { InventoryLedger } from './ledger/inventory-ledger.service.js';
 import { SerialLabelsDocument } from './serial-labels.document.js';
 import { AdjustmentsService } from './services/adjustments.service.js';
 import { InventoryUsage } from './services/inventory-usage.js';
+import { SerialParties } from './services/serial-parties.js';
 import { SerialsService } from './services/serials.service.js';
 import { StockSupport } from './services/stock-support.js';
 import { StockService } from './services/stock.service.js';
@@ -32,6 +33,7 @@ import { TransfersService } from './services/transfers.service.js';
     InventoryLedger,
     StockSupport,
     StockService,
+    SerialParties,
     SerialsService,
     TransfersService,
     AdjustmentsService,

@@ -582,7 +582,8 @@ export class LedgersService {
       >`
         SELECT * FROM (
           SELECT l.id, l."entryId", e.number, e.reference, e.date,
-                 e."sourceType", e."sourceId", e.memo, l."branchId",
+                 e."sourceType", e."sourceId",
+                 COALESCE(l.description, e.memo) AS memo, l."branchId",
                  b.code AS "branchCode", b.name AS "branchName",
                  l."paymentMethodId", m.name AS "methodName",
                  m.type AS "methodType",

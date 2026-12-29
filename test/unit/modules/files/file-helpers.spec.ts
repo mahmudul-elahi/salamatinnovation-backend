@@ -83,6 +83,7 @@ describe('folder locks', () => {
     name: id,
     parentId,
     isLocked,
+    pinHash: null,
     createdAt: at,
     updatedAt: at,
   });

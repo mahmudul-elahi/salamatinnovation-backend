@@ -159,6 +159,12 @@ export class BranchDto {
   @ApiPropertyOptional({ type: String, nullable: true }) phone!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) email!: string | null;
   @ApiProperty({ example: 'Asia/Dhaka' }) timezone!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Public link; set with PUT /branches/{id}/logo',
+  })
+  logoUrl!: string | null;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() createdAt!: Date;
   @ApiProperty() updatedAt!: Date;

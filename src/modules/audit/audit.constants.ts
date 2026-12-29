@@ -50,6 +50,10 @@ export const AuditEntity = {
   WebhookEndpoint: 'WebhookEndpoint',
   /** A care plan; label = its name. */
   CarePlan: 'CarePlan',
+  /** A warranty text products share; label = its first words. */
+  WarrantyText: 'WarrantyText',
+  /** A barcode label layout; label = its name. */
+  BarcodeLabelDesign: 'BarcodeLabelDesign',
   /** The gifts of a product; label = the product name. */
   GiftRule: 'GiftRule',
   /** A transfer between branches; label = its number, "ST-000012". */
@@ -128,6 +132,8 @@ export const AuditEntity = {
   /** An employee's day; label "EMP-0004 Farhana Akter 2026-12-08". */
   Attendance: 'Attendance',
   AttendanceCorrection: 'AttendanceCorrection',
+  /** Label = both employees and the day. */
+  ShiftSwap: 'ShiftSwap',
   AttendanceMark: 'AttendanceMark',
   LeaveType: 'LeaveType',
   LeaveAllowance: 'LeaveAllowance',

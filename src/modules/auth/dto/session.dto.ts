@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { LoginMethod, SessionEndReason } from '@prisma/client';
-import { PaginationDto } from '../../../common/pagination/pagination.dto.js';
+import {
+  ListLimit,
+  MAX_LIMIT,
+  PaginationDto,
+} from '../../../common/pagination/pagination.dto.js';
 import { PaginationMetaDto } from '../../../common/pagination/pagination-meta.dto.js';
 
 export class SessionDto {
@@ -49,6 +53,7 @@ export class SessionDto {
   revokedReason!: SessionEndReason | null;
 }
 
+@ListLimit(MAX_LIMIT)
 export class SessionHistoryQueryDto extends PickType(PaginationDto, [
   'page',
   'limit',

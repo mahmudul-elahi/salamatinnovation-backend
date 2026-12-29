@@ -16,6 +16,8 @@ model Page {
   tags                String[]
   /// The builder's tree: [{ id, type, props, isActive, children }].
   blocks              Json     @default("[]")
+  /// Off: the website does not show it.
+  isActive            Boolean  @default(true)
   primaryLogoFileId   String?  @unique
   primaryLogo         File?    @relation("PagePrimaryLogo", fields: [primaryLogoFileId], references: [id], onDelete: SetNull)
   secondaryLogoFileId String?  @unique
@@ -145,6 +147,8 @@ model Faq {
   answerBn     String?
   sortOrder    Int          @default(0)
   isActive     Boolean      @default(true)
+  /// Times it was opened on the website.
+  views        Int          @default(0)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
@@ -154,18 +158,20 @@ model Faq {
 
 /// Laravel news; its "blogs" are the same for the other online store.
 model NewsPost {
-  id           String   @id @default(uuid())
-  storefrontId String?
-  storefront   Branch?  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
-  heading      String   @db.VarChar(255)
-  name         String?  @db.VarChar(255)
-  slug         String   @unique @db.VarChar(255)
-  description  String?
-  imageFileId  String?  @unique
-  image        File?    @relation("NewsImage", fields: [imageFileId], references: [id], onDelete: SetNull)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String   @id @default(uuid())
+  storefrontId    String?
+  storefront      Branch?  @relation(fields: [storefrontId], references: [id], onDelete: Restrict)
+  heading         String   @db.VarChar(255)
+  name            String?  @db.VarChar(255)
+  slug            String   @unique @db.VarChar(255)
+  description     String?
+  metaTitle       String?  @db.VarChar(255)
+  metaDescription String?  @db.VarChar(500)
+  imageFileId     String?  @unique
+  image           File?    @relation("NewsImage", fields: [imageFileId], references: [id], onDelete: SetNull)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@map("news_posts")
 }
@@ -254,6 +260,7 @@ model TeamMember {
   photoFileId  String?  @unique
   photo        File?    @relation("TeamPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
   sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -391,6 +398,8 @@ model Vlog {
   thumbnailFileId String?  @unique
   thumbnail       File?    @relation("VlogThumbnail", fields: [thumbnailFileId], references: [id], onDelete: SetNull)
   isActive        Boolean  @default(true)
+  createdById     String?
+  createdBy       User?    @relation("VlogCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

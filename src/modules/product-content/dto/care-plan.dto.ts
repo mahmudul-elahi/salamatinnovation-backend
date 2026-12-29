@@ -96,6 +96,13 @@ export class CarePlanDto {
   @ApiProperty()
   isActive!: boolean;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Public link; set with PUT /care-plans/{id}/image',
+  })
+  imageUrl!: string | null;
+
   @ApiProperty({ description: 'Products that offer it' })
   productCount!: number;
 

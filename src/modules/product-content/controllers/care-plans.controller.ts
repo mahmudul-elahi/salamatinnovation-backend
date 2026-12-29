@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -24,6 +25,11 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
+import {
+  PublicImageUpload,
+  publicImagePipe,
+} from '../../../infrastructure/images/image-upload.decorator.js';
 import {
   CarePlanDto,
   CarePlanListDto,
@@ -105,6 +111,33 @@ export class CarePlansController {
   @ApiConflictResponse({ description: 'Sales use it.' })
   async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.plans.remove(id);
+  }
+
+  @Put(':id/image')
+  @RequirePermissions('care_plans:write')
+  @ApiParam(ID_PARAM)
+  @PublicImageUpload('The icon or picture')
+  @ApiOperation({
+    summary: 'Set the icon or picture of a care plan',
+    description: 'Replaces the previous one. Shrunk to fit 480px.',
+  })
+  @ApiOkResponse({ type: CarePlanDto })
+  @ApiNotFoundResponse({ description: 'No care plan with this ID.' })
+  setImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(publicImagePipe) file: FileToUpload,
+  ) {
+    return this.plans.setImage(id, file.buffer);
+  }
+
+  @Delete(':id/image')
+  @RequirePermissions('care_plans:write')
+  @ApiParam(ID_PARAM)
+  @ApiOperation({ summary: 'Remove the icon or picture of a care plan' })
+  @ApiOkResponse({ type: CarePlanDto })
+  @ApiNotFoundResponse({ description: 'No care plan with this ID.' })
+  removeImage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.plans.setImage(id, null);
   }
 }
 

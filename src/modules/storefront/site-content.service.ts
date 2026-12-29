@@ -77,6 +77,13 @@ export class SiteContent {
     return { items: await this.content.all(FAQS, where) };
   }
 
+  /** Counts one opening of an answer the website shows. */
+  async faqViewed(id: string): Promise<void> {
+    // Not an edit: updatedAt stays.
+    await this.prisma.$executeRaw`
+      UPDATE "faqs" SET "views" = "views" + 1 WHERE "id" = ${id} AND "isActive"`;
+  }
+
   async news(query: StorePageQueryDto) {
     const where = { ...ACTIVE, ...(await this.of(query.store)) };
     return this.content.page(NEWS, where, query);
@@ -125,11 +132,14 @@ export class SiteContent {
   }
 
   async blogCategories() {
-    return { items: await this.content.all(BLOG_CATEGORIES, ACTIVE) };
+    const rows = await this.content.all(BLOG_CATEGORIES, ACTIVE);
+    // It counts drafts too.
+    return { items: rows.map((row) => ({ ...row, postCount: undefined })) };
   }
 
   async team(store?: string) {
-    return { items: await this.content.all(TEAM, await this.of(store)) };
+    const where = { ...ACTIVE, ...(await this.of(store)) };
+    return { items: await this.content.all(TEAM, where) };
   }
 
   outlets(query: PaginationDto) {
@@ -159,12 +169,25 @@ export class SiteContent {
 
   async vlogs(query: PaginationDto) {
     const date = { lte: await this.accounting.today() };
-    return this.content.page(VLOGS, { ...ACTIVE, date }, query);
+    const page = await this.content.page(VLOGS, { ...ACTIVE, date }, query);
+    // Who added it is for staff.
+    return {
+      ...page,
+      items: page.items.map((vlog) => ({
+        ...vlog,
+        createdBy: undefined,
+        createdById: undefined,
+      })),
+    };
   }
 
   async page(slug: string, store: string) {
     const storefrontId = await this.catalogue.storeId(store);
-    const row = await this.content.load(PAGES, { slug, storefrontId });
+    const row = await this.content.load(PAGES, {
+      ...ACTIVE,
+      slug,
+      storefrontId,
+    });
     return {
       ...this.content.toDto(PAGES, row),
       blocks: shownBlocks(row.blocks as PageBlock[]),

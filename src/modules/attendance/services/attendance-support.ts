@@ -3,9 +3,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditAction, type Prisma, type PunchBehavior } from '@prisma/client';
+import {
+  AuditAction,
+  type Prisma,
+  type PunchBehavior,
+  ReviewStatus,
+} from '@prisma/client';
 import {
   fromCalendarDate,
+  previousDay,
   toCalendarDate,
 } from '../../../common/time/calendar-date.js';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
@@ -30,6 +36,7 @@ import {
   behaviorAt,
   closedSeconds,
   localClock,
+  punchDay,
   scheduledMinutes,
 } from '../attendance-rules.js';
 import type {
@@ -40,7 +47,7 @@ import type {
 
 type Tx = Prisma.TransactionClient;
 
-const shiftInclude = {
+export const shiftInclude = {
   days: true,
   breaks: {
     include: {
@@ -171,6 +178,71 @@ export class AttendanceSupport {
     return this.worker(id);
   }
 
+  /** The shifts of approved swaps, by employee and day. */
+  async swapped(
+    db: Tx,
+    employeeIds: string[],
+    from: string,
+    to: string,
+  ): Promise<Map<string, Map<string, ShiftRow>>> {
+    const rows = await db.shiftSwap.findMany({
+      where: {
+        status: ReviewStatus.APPROVED,
+        date: { gte: fromCalendarDate(from), lte: fromCalendarDate(to) },
+        OR: [
+          { employeeId: { in: employeeIds } },
+          { otherEmployeeId: { in: employeeIds } },
+        ],
+      },
+      include: {
+        employeeShift: { include: shiftInclude },
+        otherShift: { include: shiftInclude },
+      },
+    });
+    const swapped = new Map<string, Map<string, ShiftRow>>();
+    const put = (id: string, date: Date, shift: ShiftRow) => {
+      const own = swapped.get(id) ?? new Map<string, ShiftRow>();
+      swapped.set(id, own.set(toCalendarDate(date), shift));
+    };
+    for (const row of rows) {
+      put(row.employeeId, row.date, row.otherShift);
+      put(row.otherEmployeeId, row.date, row.employeeShift);
+    }
+    return swapped;
+  }
+
+  /** The shift of a day: swapped, else the usual one. */
+  async shiftOn(
+    db: Tx,
+    worker: Worker,
+    date: string,
+  ): Promise<ShiftRow | null> {
+    const swapped = await this.swapped(db, [worker.userId], date, date);
+    return (
+      swapped.get(worker.userId)?.get(date) ?? shiftOptions(worker)[0] ?? null
+    );
+  }
+
+  /** The day a punch now belongs to, and the shifts to pick from that day. */
+  async punchShifts(
+    db: Tx,
+    worker: Worker,
+    timeZone: string,
+    now: Date,
+    chosen?: ShiftRow | null,
+  ): Promise<{ date: string; options: ShiftRow[] }> {
+    const own = shiftOptions(worker);
+    const today = localClock(timeZone, now).day;
+    const yesterday = toCalendarDate(previousDay(fromCalendarDate(today)));
+    const swapped = (
+      await this.swapped(db, [worker.userId], yesterday, today)
+    ).get(worker.userId);
+    const late = swapped?.get(yesterday) ?? chosen ?? own[0] ?? null;
+    const date = punchDay(hoursOf(late), timeZone, now);
+    const swap = swapped?.get(date);
+    return { date, options: swap ? [swap] : own };
+  }
+
   /** One punch or edit of an employee at a time. */
   async lock(tx: Tx, employeeId: string): Promise<void> {
     await tx.$queryRaw`
@@ -298,6 +370,13 @@ export class AttendanceSupport {
 
 export const hoursOf = (shift: ShiftRow | null): ShiftHours | null =>
   shift && toShiftHours(shift);
+
+export const swappedHours = (
+  shifts: ReadonlyMap<string, ShiftRow> | undefined,
+): Map<string, ShiftHours> =>
+  new Map(
+    [...(shifts ?? [])].map(([date, shift]) => [date, toShiftHours(shift)]),
+  );
 
 /** The shifts to pick from: their own, else their department's. */
 export function shiftOptions(worker: Worker): ShiftRow[] {

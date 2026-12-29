@@ -90,6 +90,8 @@ model AttributeValue {
   value       String                  @db.VarChar(100)
   /// "#1C1C1E"; colour attributes only (Laravel colors table).
   colorHex    String?                 @db.VarChar(7)
+  imageFileId String?                 @unique
+  image       File?                   @relation("AttributeValueImage", fields: [imageFileId], references: [id], onDelete: SetNull)
   sortOrder   Int                     @default(0)
   variants    VariantAttributeValue[]
   images      ProductImage[]
@@ -137,6 +139,9 @@ model Product {
   hasOfficialWarranty Boolean               @default(false)
   warrantyDays        Int?
   warrantyText        String?
+  /// A shared text shown instead of warrantyText.
+  warrantyTextId      String?
+  sharedWarrantyText  WarrantyText?         @relation(fields: [warrantyTextId], references: [id], onDelete: Restrict)
   serviceWarranty     String?               @db.VarChar(190)
   /// Loyalty points per unit sold (step 26).
   purchasePoint       Int                   @default(0)
@@ -172,6 +177,7 @@ model Product {
 
   @@index([categoryId])
   @@index([brandId])
+  @@index([warrantyTextId])
   @@index([status, isOnline])
   @@index([deletedAt, createdAt])
   @@map("products")
@@ -204,6 +210,9 @@ model ProductVariant {
   signature           String                  @db.VarChar(1000)
   /// Taken as a pre-booking only (Laravel is_prebook).
   isPreorder          Boolean                 @default(false)
+  /// Switched off: the storefronts show it as out of stock, whatever the
+  /// branches hold. The counter follows the real stock.
+  isInStock           Boolean                 @default(true)
   isActive            Boolean                 @default(true)
   sortOrder           Int                     @default(0)
   values              VariantAttributeValue[]
@@ -261,4 +270,34 @@ model VariantPrice {
   updatedAt       DateTime       @updatedAt
 
   @@map("variant_prices")
+}
+
+/// A warranty text many products share: an edit changes it for all of them.
+model WarrantyText {
+  id        String    @id @default(uuid())
+  text      String    @db.VarChar(5000)
+  isActive  Boolean   @default(true)
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("warranty_texts")
+}
+
+/// A saved layout for barcode labels, as the label designer writes it.
+model BarcodeLabelDesign {
+  id          String   @id @default(uuid())
+  name        String   @unique @db.VarChar(100)
+  /// Millimetres.
+  widthMm     Decimal  @db.Decimal(6, 2)
+  heightMm    Decimal  @db.Decimal(6, 2)
+  /// [{ key, x, y, ... }]: the fields and where they are.
+  fields      Json
+  isDefault   Boolean  @default(false)
+  createdById String?
+  createdBy   User?    @relation("BarcodeLabelDesignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("barcode_label_designs")
 }

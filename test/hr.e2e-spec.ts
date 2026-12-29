@@ -538,6 +538,86 @@ describe('Leave, communications and assets (e2e)', () => {
       await ok(send('get', 'events', 'worker'), 403);
     });
 
+    it('an event has meals, a waiting list and a code at the door', async () => {
+      const event = await ok(
+        send('post', 'events', 'manager', {
+          title: `${tag} Dinner`,
+          startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+          endsAt: new Date(Date.now() + 90_000_000).toISOString(),
+          capacity: 1,
+          mealOptions: ['Chicken', 'Vegetarian'],
+          employeeIds: [ids.worker, ids.manager],
+        }),
+        201,
+      );
+      const path = `events/${event.id}`;
+      const rsvp = (who: Who, body?: object) =>
+        send('put', `${path}/rsvp`, who, body);
+
+      await ok(rsvp('worker', { mealChoice: 'Fish' }), 400);
+      expect(await ok(rsvp('worker', { mealChoice: 'Chicken' }))).toMatchObject(
+        { going: true, mealChoice: 'Chicken', waitingPosition: null },
+      );
+      // Again changes the meal, and takes no second place.
+      expect(
+        await ok(rsvp('worker', { mealChoice: 'Vegetarian' })),
+      ).toMatchObject({ mealChoice: 'Vegetarian', goingCount: 1 });
+
+      const full = await rsvp('manager');
+      expect(full.status).toBe(409);
+      expect(full.body.code).toBe('EVENT_FULL');
+      expect(
+        await ok(rsvp('manager', { joinWaitingList: true })),
+      ).toMatchObject({ going: false, waitingPosition: 1, waitingCount: 1 });
+      expect(await ok(send('get', path, 'manager'))).toMatchObject({
+        goingCount: 1,
+        attendees: [{ id: ids.worker, mealChoice: 'Vegetarian' }],
+        waitingList: [{ id: ids.manager }],
+      });
+
+      // The place that comes free goes to the first in line, who is told.
+      expect(await ok(send('delete', `${path}/rsvp`, 'worker'))).toMatchObject({
+        going: false,
+        goingCount: 1,
+        waitingCount: 0,
+      });
+      expect(await notified('manager', 'events.place')).toBe(1);
+      // So does a place that is added.
+      await ok(
+        rsvp('worker', { joinWaitingList: true, mealChoice: 'Chicken' }),
+      );
+      const wider = await ok(
+        send('patch', path, 'manager', {
+          capacity: 2,
+          mealOptions: ['Vegetarian'],
+        }),
+      );
+      expect(wider).toMatchObject({ goingCount: 2, waitingCount: 0 });
+      expect(await notified('worker', 'events.place')).toBe(1);
+      expect(
+        wider.attendees.map((a: { mealChoice: string }) => a.mealChoice),
+      ).toEqual([null, null]);
+
+      await ok(send('get', `${path}/check-in-code`, 'worker'), 403);
+      const { code } = await ok(
+        send('get', `${path}/check-in-code`, 'manager'),
+      );
+      const checkIn = (value: string, who: Who = 'worker') =>
+        send('post', 'events/check-in', who, { code: value });
+      expect((await checkIn(`${event.id}.nope`)).body.code).toBe(
+        'INVALID_CODE',
+      );
+      expect((await checkIn(code)).body.code).toBe('CHECK_IN_CLOSED');
+      await prisma.companyEvent.update({
+        where: { id: event.id },
+        data: { startsAt: new Date(Date.now() + 60 * 60_000) },
+      });
+      await ok(checkIn(code, 'outsider'), 404);
+      const first = await ok(checkIn(code));
+      expect(first.checkedInAt).toBeTruthy();
+      expect((await ok(checkIn(code))).checkedInAt).toBe(first.checkedInAt);
+    });
+
     it('an announcement goes out on its day and is confirmed', async () => {
       const post = (body: object) =>
         ok(
@@ -560,6 +640,9 @@ describe('Leave, communications and assets (e2e)', () => {
       const { id } = await post({});
       expect(await notified('worker', 'announcements.published')).toBe(1);
       await upload(`announcements/${id}/attachments`, 'manager');
+      const remind = (who: Who = 'manager') =>
+        send('post', `announcements/${id}/remind`, who);
+      await ok(remind('worker'), 403);
       const acknowledge = () =>
         ok(send('post', `announcements/${id}/acknowledge`, 'worker'), 204);
       await acknowledge();
@@ -571,6 +654,15 @@ describe('Leave, communications and assets (e2e)', () => {
       });
       const full = await ok(send('get', `announcements/${id}`, 'manager'));
       expect(full.acknowledgedBy).toMatchObject([{ id: ids.worker }]);
+      expect(full).toMatchObject({ audienceCount: 3, remindedAt: null });
+
+      // Only those who have not confirmed, once an hour.
+      expect(await ok(remind())).toEqual({ reminded: 2 });
+      expect(await notified('worker', 'announcements.reminder')).toBe(0);
+      expect(await notified('manager', 'announcements.reminder')).toBe(1);
+      const again = await remind();
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('REMINDED_RECENTLY');
       await ok(
         send('patch', `announcements/${id}`, 'manager', {
           expiryDate: '2020-01-01',

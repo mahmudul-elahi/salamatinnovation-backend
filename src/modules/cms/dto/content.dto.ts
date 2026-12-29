@@ -90,6 +90,7 @@ export class CreatePageDto {
   @OptionalText(255) metaTitle?: string | null;
   @OptionalText(500) metaDescription?: string | null;
   @TagsField() tags?: string[];
+  @Flag(true, 'Off: the website does not show the page') isActive?: boolean;
 }
 /** A page stays with its store. */
 export class UpdatePageDto extends PartialType(
@@ -238,6 +239,8 @@ export class UpdateFaqDto extends PartialType(
 class FaqRefsDto extends OfStoreDto {
   @ApiProperty({ type: ContentRefDto, nullable: true })
   category!: ContentRefDto | null;
+  @ApiProperty({ description: 'Times it was opened on the website' })
+  views!: number;
 }
 export class FaqDto extends IntersectionType(CreateFaqDto, FaqRefsDto) {}
 
@@ -249,6 +252,8 @@ export class CreateNewsDto {
   @OptionalText() name?: string | null;
   @SlugField() slug?: string;
   @OptionalHtml() description?: string | null;
+  @OptionalText(255, 'SEO title') metaTitle?: string | null;
+  @OptionalText(500, 'SEO description') metaDescription?: string | null;
   @Flag(true) isActive?: boolean;
 }
 export class UpdateNewsDto extends PartialType(
@@ -274,9 +279,13 @@ export class UpdateBlogCategoryDto extends PartialType(
   CreateBlogCategoryDto,
   UPDATE_DTO_OPTIONS,
 ) {}
+class PostCountDto extends SavedDto {
+  @ApiProperty({ description: 'Its blog posts, drafts too' })
+  postCount!: number;
+}
 export class BlogCategoryDto extends IntersectionType(
   CreateBlogCategoryDto,
-  SavedDto,
+  PostCountDto,
 ) {}
 
 export class CreateBlogTagDto {
@@ -287,7 +296,10 @@ export class UpdateBlogTagDto extends PartialType(
   CreateBlogTagDto,
   UPDATE_DTO_OPTIONS,
 ) {}
-export class BlogTagDto extends IntersectionType(CreateBlogTagDto, SavedDto) {}
+export class BlogTagDto extends IntersectionType(
+  CreateBlogTagDto,
+  PostCountDto,
+) {}
 
 class SlugRefDto extends ContentRefDto {
   @ApiProperty() slug!: string;
@@ -375,6 +387,7 @@ export class CreateTeamMemberDto {
   @RequiredText() designation!: string;
   @OptionalHtml() about?: string | null;
   @SortOrderField() sortOrder?: number;
+  @Flag(true, 'Off: not shown on the website') isActive?: boolean;
 }
 export class UpdateTeamMemberDto extends PartialType(
   CreateTeamMemberDto,
@@ -538,7 +551,16 @@ export class UpdateVlogDto extends PartialType(
 class VlogThumbnailDto extends SavedDto {
   @Link() thumbnailUrl!: string | null;
 }
-export class VlogDto extends IntersectionType(
+/** As the website shows it. */
+export class SiteVlogDto extends IntersectionType(
   CreateVlogDto,
   VlogThumbnailDto,
 ) {}
+export class VlogDto extends SiteVlogDto {
+  @ApiProperty({
+    type: ContentRefDto,
+    nullable: true,
+    description: 'Null for vlogs added before 2026-12-29',
+  })
+  createdBy!: ContentRefDto | null;
+}

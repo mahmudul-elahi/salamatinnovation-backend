@@ -63,6 +63,12 @@ export class UpdateFolderDto {
   isLocked?: boolean;
 }
 
+export class FolderPinDto {
+  @ApiProperty({ example: '4821', description: '4 to 8 digits' })
+  @Matches(/^\d{4,8}$/, { message: 'pin must be 4 to 8 digits' })
+  pin!: string;
+}
+
 export class FolderListQueryDto {
   @ApiPropertyOptional({
     description:
@@ -102,10 +108,16 @@ export class FolderDto {
   @ApiProperty({ description: 'Locked itself' }) isLocked!: boolean;
   @ApiProperty({
     description:
-      'Locked itself or by a folder above it: its files need files:locked',
+      'Locked itself or by a folder above it: its files need files:locked, or the PIN',
   })
   locked!: boolean;
-  @ApiProperty({ description: 'Whether you may open it' }) canOpen!: boolean;
+  @ApiProperty({
+    description:
+      'Whether you may open it now: files:locked, or its PIN entered in this session',
+  })
+  canOpen!: boolean;
+  @ApiProperty({ description: 'POST /file-folders/{id}/unlock opens it' })
+  hasPin!: boolean;
   @ApiProperty() fileCount!: number;
   @ApiProperty() folderCount!: number;
   @ApiProperty() createdAt!: Date;

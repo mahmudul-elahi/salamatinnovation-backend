@@ -56,6 +56,8 @@ export function monthDays(
   days: readonly string[],
   input: {
     shift: ShiftHours | null;
+    /** Shifts swapped with someone, by day. */
+    swapped?: ReadonlyMap<string, ShiftHours>;
     /** By day, rejected and cancelled ones left out. */
     worked: ReadonlyMap<string, WorkedDay>;
     away?: ReadonlyMap<string, AwayDay>;
@@ -65,8 +67,9 @@ export function monthDays(
     today: string;
   },
 ): MonthDay[] {
-  const { shift, worked, joined, left, today } = input;
+  const { worked, joined, left, today } = input;
   return days.map((date) => {
+    const shift = input.swapped?.get(date) ?? input.shift;
     const employed = date >= joined && (!left || date <= left);
     const away = employed ? input.away?.get(date) : undefined;
     const leave = away?.leave;

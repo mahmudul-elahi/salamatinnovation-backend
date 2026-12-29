@@ -137,6 +137,15 @@ export class VariantInputDto extends VariantPriceFieldsDto {
   @IsBoolean()
   isPreorder?: boolean;
 
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'Off: the website shows it as out of stock, whatever the branches hold. The counter follows the real stock. A pre-order variant can still be booked.',
+  })
+  @IsOptionalNotNull()
+  @IsBoolean()
+  isInStock?: boolean;
+
   @ApiPropertyOptional({ default: true })
   @IsOptionalNotNull()
   @IsBoolean()
@@ -321,6 +330,16 @@ export class CreateProductDto {
   @MaxLength(5000)
   warrantyText?: string | null;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'A shared text (GET /warranty-texts), shown instead of warrantyText; null for none',
+  })
+  @IsOptional()
+  @IsUUID()
+  warrantyTextId?: string | null;
+
   @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trimToNull)
   @IsOptional()
@@ -426,6 +445,11 @@ export class VariantUpdateDto extends VariantPriceFieldsDto {
   @IsOptionalNotNull()
   @IsBoolean()
   isPreorder?: boolean;
+
+  @ApiPropertyOptional({ description: 'Off: out of stock on the website' })
+  @IsOptionalNotNull()
+  @IsBoolean()
+  isInStock?: boolean;
 
   @ApiPropertyOptional()
   @IsOptionalNotNull()
@@ -666,6 +690,12 @@ export class VariantDto {
   @ApiProperty()
   isPreorder!: boolean;
 
+  @ApiProperty({
+    description:
+      'The switch staff set, not the count: off shows it as out of stock on the website',
+  })
+  isInStock!: boolean;
+
   @ApiProperty()
   isActive!: boolean;
 
@@ -729,8 +759,22 @@ export class ProductDetailDto extends ProductDto {
   @ApiProperty({ type: Number, nullable: true })
   warrantyDays!: number | null;
 
-  @ApiProperty({ type: String, nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Its own text; sharedWarrantyText is shown instead when set',
+  })
   warrantyText!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  warrantyTextId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The text of warrantyTextId; an edit there shows here',
+  })
+  sharedWarrantyText!: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   serviceWarranty!: string | null;

@@ -27,6 +27,7 @@ import {
   type ImportContext,
   type ImportStep,
 } from '../lib/context.js';
+import { areaIdOf } from '../lib/areas.js';
 import { raiseSequence } from '../lib/sequences.js';
 import { cutoverDate } from './10-opening.js';
 
@@ -366,7 +367,9 @@ async function outlets({ prisma, legacy, ids, report }: ImportContext) {
         districtId: districts.has(Number(o.new_district_id))
           ? Number(o.new_district_id)
           : null,
-        areaId: areas.has(Number(o.area_id)) ? Number(o.area_id) : null,
+        areaId: areas.has(areaIdOf(o.area_id) ?? 0)
+          ? areaIdOf(o.area_id)
+          : null,
         googleMapUrl: text(o.google_map_url, 1000),
         opensAt: hhmm(o.opens, '10:00'),
         closesAt: hhmm(o.closes, '22:00'),

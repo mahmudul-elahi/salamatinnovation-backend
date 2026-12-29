@@ -21,9 +21,11 @@ const DAYS = [
 
 /**
  * Demo attendance for local development: three days of the cashier, their
- * lunch breaks and a waiting correction. Skipped once there is any.
+ * lunch breaks and a waiting correction, skipped once there is any; and a
+ * shift swap with the manager that waits for an answer.
  */
 export async function seedAttendance(prisma: PrismaClient): Promise<void> {
+  await seedShiftSwap(prisma);
   const [cashier, shift, branch, existing] = await Promise.all([
     prisma.user.findUnique({
       where: { email: 'cashier@salamatinnovation.com' },
@@ -91,5 +93,32 @@ export async function seedAttendance(prisma: PrismaClient): Promise<void> {
         });
       }
     }
+  });
+}
+
+async function seedShiftSwap(prisma: PrismaClient): Promise<void> {
+  if ((await prisma.shiftSwap.count()) > 0) return;
+  const byEmail = (email: string) =>
+    prisma.employee.findFirst({
+      where: { user: { email } },
+      select: { userId: true, workShiftId: true },
+    });
+  const [cashier, manager] = await Promise.all([
+    byEmail('cashier@salamatinnovation.com'),
+    byEmail('manager@salamatinnovation.com'),
+  ]);
+  if (!cashier?.workShiftId || !manager?.workShiftId) return;
+  if (cashier.workShiftId === manager.workShiftId) return;
+  const { day } = localClock(ZONE, new Date(Date.now() + 4 * 86_400_000));
+  await prisma.shiftSwap.create({
+    data: {
+      date: new Date(`${day}T00:00:00Z`),
+      employeeId: cashier.userId,
+      employeeShiftId: cashier.workShiftId,
+      otherEmployeeId: manager.userId,
+      otherShiftId: manager.workShiftId,
+      reason: 'My sister gets married that evening.',
+      requestedById: cashier.userId,
+    },
   });
 }

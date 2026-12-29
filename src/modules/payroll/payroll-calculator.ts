@@ -44,14 +44,17 @@ export function payDays(
   days: readonly string[],
   input: {
     shift: ShiftHours | null;
+    /** Shifts swapped with someone, by day. */
+    swapped?: ReadonlyMap<string, ShiftHours>;
     attended: ReadonlyMap<string, Attended>;
     away: ReadonlyMap<string, AwayDay>;
     joined: string;
     hourLeavePaysWholeDay: boolean;
   },
 ): PayDay[] {
-  const { shift, joined } = input;
+  const { joined } = input;
   return days.map((date) => {
+    const shift = input.swapped?.get(date) ?? input.shift;
     const away = input.away.get(date);
     const attended = input.attended.get(date) ?? null;
     const pattern = scheduledMinutes(

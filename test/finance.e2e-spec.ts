@@ -13,6 +13,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/database/prisma.service.js';
+import { UsersService } from '../src/modules/users/users.service.js';
 import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttler.storage.js';
 import { FilesCleanupJob } from '../src/modules/files/files-cleanup.job.js';
 import { ACTIVE_IDS_CACHE_KEY } from '../src/modules/branches/branches.service.js';
@@ -754,6 +755,47 @@ describe('Finance: expenses, income, directors, cash transfers (e2e)', () => {
       expect(created.status, JSON.stringify(created.body)).toBe(201);
       expect(data(created).paymentMethod.id).toBe(ids.cashA);
       expect((await del(`deposits/${data(created).id}`)).status).toBe(204);
+    });
+
+    it('are added by the super admin only', async () => {
+      // Every permission in the catalog does not make up for it.
+      const role = await prisma.user.findUniqueOrThrow({
+        where: { email: `${tag}-clerk@example.com` },
+        select: { roleId: true },
+      });
+      const wanted = await prisma.permission.findFirstOrThrow({
+        where: { name: 'directors:write' },
+      });
+      const key = { roleId: role.roleId!, permissionId: wanted.id };
+      const had = await prisma.rolePermission.findUnique({
+        where: { roleId_permissionId: key },
+      });
+      if (!had) await prisma.rolePermission.create({ data: key });
+      const clerk = await prisma.user.findUniqueOrThrow({
+        where: { email: `${tag}-clerk@example.com` },
+      });
+      await app.get(UsersService).invalidateAuthCache(clerk.id);
+      const res = await post(
+        'directors',
+        {
+          name: `${tag} Sneaky`,
+          title: 'Investor',
+          email: `${tag}-sneaky@example.com`,
+          phone: '+8801712345679',
+          roleId: ids.role,
+          branchIds: [ids.b],
+        },
+        ids.b,
+        'clerk',
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(403);
+      expect(res.body.message).toContain('super admin');
+      if (!had) {
+        await prisma.rolePermission.delete({
+          where: { roleId_permissionId: key },
+        });
+      }
+      await app.get(UsersService).invalidateAuthCache(clerk.id);
     });
 
     it('are created without a role only when a "Director" role exists', async () => {

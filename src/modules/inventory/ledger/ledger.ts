@@ -98,6 +98,13 @@ export interface PostResult {
   costs: Decimal[];
   /** Branch ID to the variants whose stock changed there. */
   touched: Map<string, Set<string>>;
+  /** Every level that changed: the count before and after. */
+  counts: {
+    branchId: string;
+    variantId: string;
+    before: number;
+    after: number;
+  }[];
 }
 
 interface UnitRow {
@@ -161,6 +168,7 @@ export async function postStock(
   const unitUpdates = new Map<string, Prisma.SerialUnitUpdateInput>();
   const dirty = new Set<string>();
   const touched = new Map<string, Set<string>>();
+  const countBefore = new Map<string, number>();
   const costs: Decimal[] = entries.map(() => new Decimal(0));
 
   const details = (extra: Record<string, Prisma.InputJsonValue | null> = {}) =>
@@ -178,6 +186,7 @@ export async function postStock(
     const before = levels.get(id)!;
     levels.set(id, next);
     dirty.add(id);
+    if (!countBefore.has(id)) countBefore.set(id, before.quantity);
     const set = touched.get(branchId) ?? new Set<string>();
     set.add(variantId);
     touched.set(branchId, set);
@@ -462,7 +471,11 @@ export async function postStock(
   }
   if (movements.length) await tx.stockMovement.createMany({ data: movements });
   if (events.length) await tx.serialEvent.createMany({ data: events });
-  return { costs, touched };
+  const counts = [...countBefore].map(([id, before]) => {
+    const [branchId, variantId] = id.split('|');
+    return { branchId, variantId, before, after: levels.get(id)!.quantity };
+  });
+  return { costs, touched, counts };
 }
 
 /** What people choose to send away; losses and undone documents are facts. */

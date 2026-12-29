@@ -644,6 +644,15 @@ export class HeroPreviewLinkDto {
     description: 'The public preview path, on this API',
   })
   path!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'https://shop.example.com/hero-preview/0b6c…?source=DRAFT&expires=1765300000&token=…',
+    description:
+      'The page to share: it reads id, source, expires and token from its address and calls path. null until the server has HERO_PREVIEW_URL',
+  })
+  url!: string | null;
   @ApiProperty({ enum: ['DRAFT', 'PUBLISHED'] }) source!: 'DRAFT' | 'PUBLISHED';
   @ApiProperty() expires!: number;
   @ApiProperty() token!: string;

@@ -42,6 +42,21 @@ describe('attendance month', () => {
   });
   const codes = days.map((d) => d.code);
 
+  it('counts a swapped day by the other shift', () => {
+    const [friday, saturday] = monthDays(['2026-12-04', '2026-12-05'], {
+      shift,
+      swapped: new Map([
+        ['2026-12-04', { ...shift, endTime: '14:00', weekendDays: [] }],
+      ]),
+      worked: new Map(),
+      joined: '2026-12-02',
+      left: null,
+      today: '2026-12-08',
+    });
+    expect(friday).toMatchObject({ code: 'A', scheduledMinutes: 240 });
+    expect(saturday).toMatchObject({ code: 'A', scheduledMinutes: 480 });
+  });
+
   it('gives each day a code', () => {
     expect(codes.slice(0, 11)).toEqual([
       null, // before joining

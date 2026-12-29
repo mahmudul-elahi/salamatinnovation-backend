@@ -4,6 +4,8 @@ import { LeaveStatus, ReviewStatus } from '@prisma/client';
 import {
   CORRECTION_REVIEWED_EVENT,
   type CorrectionReviewedEvent,
+  SHIFT_SWAP_REVIEWED_EVENT,
+  type ShiftSwapReviewedEvent,
 } from '../attendance/attendance.events.js';
 import {
   DOCUMENT_FAILED_EVENT,
@@ -77,6 +79,18 @@ export class NotificationsListeners {
       title: `Your attendance request for ${event.date} was ${outcome}`,
       body: event.comment ?? undefined,
       data: { correctionId: event.correctionId, status: event.status },
+    });
+  }
+
+  @OnEvent(SHIFT_SWAP_REVIEWED_EVENT, { async: true, suppressErrors: true })
+  async shiftSwapReviewed(event: ShiftSwapReviewedEvent): Promise<void> {
+    const outcome =
+      event.status === ReviewStatus.APPROVED ? 'approved' : 'rejected';
+    await this.notifications.notify(event.employeeIds, {
+      type: 'attendance.shift-swap',
+      title: `Your shift swap on ${event.date} was ${outcome}`,
+      body: event.comment ?? undefined,
+      data: { shiftSwapId: event.shiftSwapId, status: event.status },
     });
   }
 

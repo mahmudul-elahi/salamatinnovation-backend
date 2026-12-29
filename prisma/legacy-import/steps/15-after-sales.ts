@@ -14,6 +14,7 @@ import {
   type ImportContext,
   type ImportStep,
 } from '../lib/context.js';
+import { areaIdOf } from '../lib/areas.js';
 import { raiseSequence } from '../lib/sequences.js';
 
 /** Laravel StatusEnum → a warranty request's status. */
@@ -117,8 +118,8 @@ async function verifications({ prisma, legacy, ids, report }: ImportContext) {
   )) {
     if (done.has(String(v.id))) continue;
     const id = randomUUID();
-    const areaId =
-      v.area_id && areas.has(Number(v.area_id)) ? Number(v.area_id) : null;
+    const mergedId = areaIdOf(v.area_id);
+    const areaId = mergedId && areas.has(mergedId) ? mergedId : null;
     data.push({
       id,
       name: text(v.name, 191) ?? '-',

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ApiClientEnvironment, Prisma } from '@prisma/client';
 import { hasPermission } from '../../common/authorization/can-grant.js';
 import { PERMISSIONS } from '../../common/constants/permissions.constants.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -34,6 +34,7 @@ export const userWithPermissionsInclude = {
     },
   },
   branches: activeBranchesInclude,
+  apiClient: { select: { environment: true } },
 } satisfies Prisma.UserInclude;
 
 export type UserWithPermissions = Prisma.UserGetPayload<{
@@ -89,6 +90,9 @@ export class UsersService {
         ? PERMISSIONS.map((p) => p.name)
         : (user.role?.permissions.map((rp) => rp.permission.name) ?? []),
       branches: user.branches.map((ub) => ub.branch),
+      ...(user.apiClient?.environment === ApiClientEnvironment.SANDBOX && {
+        readOnly: true as const,
+      }),
     };
   }
 

@@ -1102,6 +1102,60 @@ describe('Accounting: payments, advances, ledgers, journal (e2e)', () => {
       expect(data(await ledger(ids.c3)).balances.receivable).toBe('300.00');
     });
 
+    it('takes a payment method for the money side, a reference and line notes', async () => {
+      const method = await prisma.paymentMethod.findFirstOrThrow({
+        where: {
+          isActive: true,
+          account: { isNot: null },
+          OR: [
+            { branches: { none: {} } },
+            { branches: { some: { branchId: ids.a } } },
+          ],
+        },
+        include: { account: true },
+      });
+      const vat = await prisma.account.findFirstOrThrow({
+        where: { systemKey: 'VAT_PAYABLE' },
+      });
+      const post = (body: object) =>
+        http()
+          .post('/api/journal')
+          .set(as('admin', ids.a))
+          .send({ memo: 'VAT paid', ...body });
+      const res = await post({
+        reference: 'CHALLAN-77',
+        paymentMethodId: method.id,
+        lines: [
+          { accountId: vat.id, debit: '150', description: 'VAT November' },
+        ],
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(data(res)).toMatchObject({
+        amount: '150.00',
+        reference: 'CHALLAN-77',
+      });
+      const lines = await prisma.journalLine.findMany({
+        where: { entryId: data(res).id },
+      });
+      expect(
+        lines.map((l) => [
+          l.accountId,
+          l.debit.toString(),
+          l.credit.toString(),
+          l.description,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          [vat.id, '150', '0', 'VAT November'],
+          [method.account!.id, '0', '150', null],
+        ]),
+      );
+      await http()
+        .post(`/api/journal/${data(res).id}/reverse`)
+        .set(as('admin'))
+        .send({});
+    });
+
     it('reverses it once; payment entries are voided instead', async () => {
       const res = await http()
         .post(`/api/journal/${entryId}/reverse`)

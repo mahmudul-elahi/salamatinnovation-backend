@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import { RedisThrottlerStorage } from '../src/infrastructure/redis/redis-throttler.storage.js';
+import { AuditService } from '../src/modules/audit/audit.service.js';
 import { ACTIVE_IDS_CACHE_KEY } from '../src/modules/branches/branches.service.js';
 
 // Requires the services from docker-compose.yml and a seeded database
@@ -561,6 +562,64 @@ describe('Dashboard, profit and closing (e2e)', () => {
     }
   });
 
+  it('lists the rows behind a day', async () => {
+    const rows = (report: string, query: Record<string, string> = {}) =>
+      ok(`day-closings/${day(0)}/rows/${report}`, { limit: '100', ...query });
+    const sold = await rows('profit-loss');
+    expect(sold.items.length).toBeGreaterThan(0);
+    const sum = (list: { total: string }[]) =>
+      list.reduce((total, row) => total + Number(row.total), 0);
+    expect(sum(sold.items)).toBeCloseTo(Number(sold.totals.total), 2);
+    const profit = await ok('profit/income-statement', {
+      from: day(0),
+      to: day(0),
+    });
+    expect(Number(sold.totals.total)).toBeCloseTo(
+      Number(profit.grossProfit),
+      2,
+    );
+
+    const money = await rows('closing-balance');
+    expect(
+      money.items.find((r: { id: string }) => r.id === ids.cashA),
+    ).toMatchObject({
+      opening: '40.00',
+      moneyIn: '6000.00',
+      moneyOut: '1300.00',
+      total: '4740.00',
+    });
+    const sheet = await rows('balance-sheet');
+    expect(Number(sheet.totals.assets)).toBeCloseTo(
+      Number(sheet.totals.liabilities) + Number(sheet.totals.equity),
+      2,
+    );
+    const stock = await rows('stock', { limit: '1' });
+    expect(stock.items).toHaveLength(1);
+    expect(stock.meta.total).toBeGreaterThan(1);
+    expect(
+      (await get(`day-closings/${day(0)}/rows/nothing`, { branchId: ids.a }))
+        .status,
+    ).toBe(400);
+  });
+
+  it('tells who a unit was bought from and sold to', async () => {
+    const unit = await prisma.serialUnit.findFirstOrThrow({
+      where: { status: 'SOLD', branchId: ids.a, serial: { startsWith: TAG } },
+    });
+    const { items } = await ok('serials', { search: unit.serial });
+    expect(items[0]).toMatchObject({
+      serial: unit.serial,
+      supplier: { name: expect.stringContaining(tag) },
+      customer: { name: expect.any(String) },
+      salePrice: expect.stringMatching(/^\d+\.\d{2}$/),
+    });
+    const history = await ok('serials/events', { search: unit.serial });
+    const kinds = history.items.map(
+      (e: { party: { kind: string } | null }) => e.party?.kind,
+    );
+    expect(kinds).toEqual(expect.arrayContaining(['SUPPLIER', 'CUSTOMER']));
+  });
+
   it('balance sheet: who owes us and whom we owe', async () => {
     const { items } = await report('contact-balances');
     expect(
@@ -621,6 +680,36 @@ describe('Dashboard, profit and closing (e2e)', () => {
       [bank]: '740.00',
       [ids.cashA]: '4000.00',
     });
+
+    const statement = (csv: string, bankMethodId = bank) =>
+      http()
+        .post('/api/bank-records/statement')
+        .set(as('admin', ids.a))
+        .field('bankMethodId', bankMethodId)
+        .attach('file', Buffer.from(csv), 'statement.csv');
+    const compared = await statement(
+      `Account;001\nDate;Particulars;Debit;Credit\n${day(0)};Cash SLIP-1;;740.00\n${day(0)};Charge;25;\n`,
+    );
+    expect(compared.status, JSON.stringify(compared.body)).toBe(200);
+    expect(data(compared)).toMatchObject({
+      matched: 1,
+      mismatched: 0,
+      missing: 1,
+      lines: [
+        {
+          status: 'MATCHED',
+          bankAmount: '740.00',
+          systemAmount: '740.00',
+          bankRecordId: record.id,
+          isReconciled: false,
+        },
+        { status: 'MISSING', bankAmount: '-25.00', systemAmount: null },
+      ],
+    });
+    const unread = await statement('Name;Phone\nA;1\n');
+    expect(unread.status).toBe(422);
+    expect(unread.body.code).toBe('MISSING_COLUMNS');
+    expect((await statement('Date;Amount\n', ids.cashA)).status).toBe(400);
 
     const reconcile = (reconciled: boolean) =>
       post('bank-records/reconcile', { ids: [record.id], reconciled });
@@ -712,7 +801,25 @@ describe('Dashboard, profit and closing (e2e)', () => {
     expect((await ok(`day-closings/${today}`)).changedSinceCount).toBe(true);
     expect((await lock()).status).toBe(409);
     expect((await count('4700')).status).toBe(200);
+    // Deleted again before anything is sent: only the queued event matters.
+    const endpoint = await prisma.webhookEndpoint.create({
+      data: {
+        name: `${tag} closing`,
+        url: 'https://example.com/',
+        secret: 'x',
+        events: ['closing.reconciled'],
+      },
+    });
+    app.get(AuditService).forgetSubscriptions();
     const locked = await lock();
+    await prisma.webhookEndpoint.delete({ where: { id: endpoint.id } });
+    app.get(AuditService).forgetSubscriptions();
+    const told = await prisma.webhookOutbox.findMany({
+      where: { event: 'closing.reconciled' },
+    });
+    expect(told.map((row) => row.data)).toContainEqual(
+      expect.objectContaining({ branchId: ids.a, date: today }),
+    );
     expect(locked.status, JSON.stringify(locked.body)).toBe(200);
     expect(data(locked)).toMatchObject({
       status: 'LOCKED',

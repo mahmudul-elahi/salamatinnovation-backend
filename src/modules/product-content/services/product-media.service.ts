@@ -4,10 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { FileKind, FilePurpose, FileStatus, type Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { PublicImagesService } from '../../../infrastructure/images/public-images.service.js';
+import { FilesService } from '../../files/files.service.js';
 import type { AuditSnapshot } from '../../audit/audit.service.js';
 import type {
   AddProductImageDto,
@@ -39,6 +40,7 @@ const imageInclude = {
 
 const videoInclude = {
   attributeValue: colour,
+  file: { select: { id: true, mimeType: true } },
 } satisfies Prisma.ProductVideoInclude;
 
 type ImageRow = Prisma.ProductImageGetPayload<{ include: typeof imageInclude }>;
@@ -56,6 +58,7 @@ export class ProductMediaService {
     private readonly prisma: PrismaService,
     private readonly images: PublicImagesService,
     private readonly support: ProductContentSupport,
+    private readonly files: FilesService,
   ) {}
 
   async list(productId: string): Promise<ProductMediaDto> {
@@ -188,6 +191,10 @@ export class ProductMediaService {
   ): Promise<ProductMediaDto> {
     const product = await this.support.product(productId);
     const attributeValueId = dto.attributeValueId ?? null;
+    if ((dto.url === undefined) === (dto.fileId === undefined)) {
+      throw new BadRequestException('Send either url or fileId.');
+    }
+    const source = await this.videoSource(dto);
     await this.checkColour(productId, attributeValueId);
     const count = await this.prisma.productVideo.count({
       where: { productId },
@@ -205,7 +212,7 @@ export class ProductMediaService {
       await tx.productVideo.create({
         data: {
           productId,
-          url: dto.url,
+          ...source,
           title: dto.title ?? null,
           attributeValueId,
           sortOrder: (last._max.sortOrder ?? 0) + 1,
@@ -222,6 +229,7 @@ export class ProductMediaService {
   ): Promise<ProductMediaDto> {
     const product = await this.support.product(productId);
     await this.video(productId, videoId);
+    const source = await this.videoSource(dto);
     if (dto.attributeValueId !== undefined) {
       await this.checkColour(productId, dto.attributeValueId);
     }
@@ -229,7 +237,7 @@ export class ProductMediaService {
       tx.productVideo.update({
         where: { id: videoId },
         data: {
-          url: dto.url,
+          ...source,
           title: dto.title,
           attributeValueId: dto.attributeValueId,
         },
@@ -290,6 +298,36 @@ export class ProductMediaService {
     this.support.changed(product.id);
   }
 
+  /** The columns for a link or an uploaded video; none when neither is sent. */
+  private async videoSource({
+    url,
+    fileId,
+  }: {
+    url?: string;
+    fileId?: string;
+  }): Promise<{ url?: string | null; fileId?: string | null }> {
+    if (url !== undefined && fileId !== undefined) {
+      throw new BadRequestException('Send either url or fileId, not both.');
+    }
+    if (url !== undefined) return { url, fileId: null };
+    if (fileId === undefined) return {};
+    const file = await this.prisma.file.findFirst({
+      where: {
+        id: fileId,
+        purpose: FilePurpose.MEDIA,
+        kind: FileKind.VIDEO,
+        status: FileStatus.READY,
+      },
+      select: { id: true },
+    });
+    if (!file) {
+      throw new BadRequestException(
+        'fileId must be a video of the media library that finished uploading.',
+      );
+    }
+    return { url: null, fileId };
+  }
+
   /** A colour must be a value of one of the product's attributes. */
   private async checkColour(
     productId: string,
@@ -341,7 +379,7 @@ export class ProductMediaService {
     ]);
     return {
       images: images.map((row) => this.imageDto(row)),
-      videos: videos.map(videoDto),
+      videos: videos.map((row) => this.videoDto(row)),
     };
   }
 
@@ -356,6 +394,17 @@ export class ProductMediaService {
       altText: row.altText,
       sortOrder: row.sortOrder,
       isPrimary: row.isPrimary,
+    };
+  }
+
+  private videoDto(row: VideoRow): ProductVideoDto {
+    return {
+      id: row.id,
+      url: row.file ? this.files.publicUrl(row.file) : row.url!,
+      fileId: row.fileId,
+      title: row.title,
+      attributeValue: row.attributeValue,
+      sortOrder: row.sortOrder,
     };
   }
 }
@@ -436,17 +485,7 @@ async function snapshot(
     ),
     videos: videos.map(
       (v) =>
-        `${v.attributeValue?.value ?? 'All colours'}: ${v.url}${v.title ? ` "${v.title}"` : ''}`,
+        `${v.attributeValue?.value ?? 'All colours'}: ${v.url ?? `file ${v.fileId}`}${v.title ? ` "${v.title}"` : ''}`,
     ),
-  };
-}
-
-function videoDto(row: VideoRow): ProductVideoDto {
-  return {
-    id: row.id,
-    url: row.url,
-    title: row.title,
-    attributeValue: row.attributeValue,
-    sortOrder: row.sortOrder,
   };
 }

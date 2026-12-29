@@ -82,8 +82,11 @@ export class SiteFaqListDto {
 export class SiteTeamListDto {
   @ApiProperty({ type: [TeamMemberDto] }) items!: TeamMemberDto[];
 }
+export class SiteBlogCategoryDto extends OmitType(BlogCategoryDto, [
+  'postCount',
+] as const) {}
 export class SiteBlogCategoryListDto {
-  @ApiProperty({ type: [BlogCategoryDto] }) items!: BlogCategoryDto[];
+  @ApiProperty({ type: [SiteBlogCategoryDto] }) items!: SiteBlogCategoryDto[];
 }
 /** Without the text. */
 export class BlogCardDto extends OmitType(BlogPostDto, ['content'] as const) {}

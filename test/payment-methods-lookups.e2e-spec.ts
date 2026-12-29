@@ -176,6 +176,21 @@ describe('Payment methods, policies, lookups, numbering (e2e)', () => {
   describe('policies', () => {
     const key = `${tag}-return-policy`;
 
+    it('have a list of keys, with which ones have a text', async () => {
+      const keys = await http().get('/api/policies/keys').set(auth('admin'));
+      expect(keys.status).toBe(200);
+      expect(data(keys).items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: 'privacy-policy', isStandard: true }),
+        ]),
+      );
+      const taken = await http()
+        .put('/api/policies/keys')
+        .set(auth('admin'))
+        .send({ body: 'x' });
+      expect(taken.status).toBe(400);
+    });
+
     it('show a store its own text, and the shared one elsewhere', async () => {
       const shared = await http()
         .put(`/api/policies/${key}`)
@@ -264,6 +279,43 @@ describe('Payment methods, policies, lookups, numbering (e2e)', () => {
             .set(auth('cashier'))
         ).status,
       ).toBe(400);
+    });
+
+    it('give areas with their thana and postcode, once each', async () => {
+      const res = await http()
+        .get('/api/lookups/areas')
+        .query({ search: 'Gulshan', limit: 50 })
+        .set(auth('admin'));
+      expect(res.status).toBe(200);
+      const items = data(res).items as { label: string; thana: string }[];
+      expect(items.length).toBeGreaterThan(0);
+      expect(items[0]).toMatchObject({
+        districtId: expect.any(Number),
+        thana: expect.any(String),
+        postcode: expect.any(String),
+      });
+      expect(items.filter((i) => /^Gulshan[ -]1\b/.test(i.label))).toHaveLength(
+        1,
+      );
+    });
+
+    it('staff lists give up to 1000 rows a page', async () => {
+      const { user } = await prisma.employee.findFirstOrThrow({
+        select: { user: { select: { id: true } } },
+      });
+      for (const path of [
+        'unrecorded-purchases',
+        'sales/transactions',
+        'sale-returns/transactions',
+        `employees/${user.id}/history`,
+        'audit-logs',
+        'auth/sessions/history',
+      ]) {
+        const list = (limit: number) =>
+          http().get(`/api/${path}`).query({ limit }).set(auth('admin'));
+        expect((await list(1000)).status, path).toBe(200);
+        expect((await list(1001)).status, path).toBe(400);
+      }
     });
 
     it('limit branches and employees to the branches you work in', async () => {

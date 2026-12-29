@@ -2917,13 +2917,6 @@
       "postcode": "1216"
     },
     {
-      "id": 205,
-      "districtId": 1,
-      "name": "Pirer Bag",
-      "thana": "Mirpur Model",
-      "postcode": "1216"
-    },
-    {
       "id": 206,
       "districtId": 1,
       "name": "Monipur",
@@ -2949,13 +2942,6 @@
       "districtId": 1,
       "name": "Bangla College",
       "thana": "Darus-Salam",
-      "postcode": "1216"
-    },
-    {
-      "id": 210,
-      "districtId": 1,
-      "name": "Tolar Bag",
-      "thana": "Mirpur Model",
       "postcode": "1216"
     },
     {
@@ -4219,13 +4205,6 @@
       "postcode": "1212"
     },
     {
-      "id": 391,
-      "districtId": 1,
-      "name": "Shatar Kul",
-      "thana": "Vatara",
-      "postcode": "1212"
-    },
-    {
       "id": 392,
       "districtId": 1,
       "name": "Moinar bag",
@@ -4450,13 +4429,6 @@
       "postcode": "1213"
     },
     {
-      "id": 424,
-      "districtId": 1,
-      "name": "Banani chairman Bari",
-      "thana": "Banani",
-      "postcode": "1213"
-    },
-    {
       "id": 425,
       "districtId": 1,
       "name": "Old airport road",
@@ -4506,13 +4478,6 @@
       "postcode": "1213"
     },
     {
-      "id": 432,
-      "districtId": 1,
-      "name": "Gulshan 1",
-      "thana": "Gulshan",
-      "postcode": "1212"
-    },
-    {
       "id": 433,
       "districtId": 1,
       "name": "Pakistan embassy",
@@ -4523,13 +4488,6 @@
       "id": 434,
       "districtId": 1,
       "name": "United hospital",
-      "thana": "Gulshan",
-      "postcode": "1212"
-    },
-    {
-      "id": 435,
-      "districtId": 1,
-      "name": "Gulshan 2",
       "thana": "Gulshan",
       "postcode": "1212"
     },
@@ -4868,13 +4826,6 @@
       "name": "Khilgaon Block C",
       "thana": "Khilgaon",
       "postcode": "1219"
-    },
-    {
-      "id": 484,
-      "districtId": 1,
-      "name": "Kuni para",
-      "thana": "Tejgaon",
-      "postcode": "1215"
     },
     {
       "id": 485,
@@ -5297,13 +5248,6 @@
       "postcode": "1229"
     },
     {
-      "id": 545,
-      "districtId": 1,
-      "name": "MATUAIL",
-      "thana": "Demra",
-      "postcode": "1360"
-    },
-    {
       "id": 546,
       "districtId": 1,
       "name": "BANAGRAM",
@@ -5512,20 +5456,6 @@
       "name": "Kanchan Bridge",
       "thana": "Kanchan Bridge",
       "postcode": "1461"
-    },
-    {
-      "id": 576,
-      "districtId": 1,
-      "name": "KAKRAIL",
-      "thana": "Paltan Model",
-      "postcode": "1000"
-    },
-    {
-      "id": 577,
-      "districtId": 1,
-      "name": "TILPA PARA",
-      "thana": "Khilgaon",
-      "postcode": "1219"
     },
     {
       "id": 578,
@@ -8496,13 +8426,6 @@
       "postcode": "5870"
     },
     {
-      "id": 1002,
-      "districtId": 10,
-      "name": "sherpur",
-      "thana": "sherpur",
-      "postcode": "5840"
-    },
-    {
       "id": 1003,
       "districtId": 10,
       "name": "Dhunut",
@@ -9714,13 +9637,6 @@
       "postcode": "3100"
     },
     {
-      "id": 1176,
-      "districtId": 17,
-      "name": "Dhopadighirpar",
-      "thana": "Sylhet Sadar",
-      "postcode": "3100"
-    },
-    {
       "id": 1177,
       "districtId": 17,
       "name": "Kumarpara",
@@ -9780,13 +9696,6 @@
       "id": 1185,
       "districtId": 17,
       "name": "Chauhatta",
-      "thana": "Sylhet Sadar",
-      "postcode": "3100"
-    },
-    {
-      "id": 1186,
-      "districtId": 17,
-      "name": "Kumar Para",
       "thana": "Sylhet Sadar",
       "postcode": "3100"
     },
@@ -9892,13 +9801,6 @@
       "id": 1201,
       "districtId": 17,
       "name": "Akhalia",
-      "thana": "Sylhet Sadar",
-      "postcode": "3100"
-    },
-    {
-      "id": 1202,
-      "districtId": 17,
-      "name": "Kajal Shah",
       "thana": "Sylhet Sadar",
       "postcode": "3100"
     },
@@ -11114,13 +11016,6 @@
       "postcode": "1400"
     },
     {
-      "id": 1376,
-      "districtId": 22,
-      "name": "FATULLAH",
-      "thana": "Fatullah",
-      "postcode": "1420"
-    },
-    {
       "id": 1377,
       "districtId": 22,
       "name": "GOGNAGAR",
@@ -11952,13 +11847,6 @@
       "name": "Zhilanja",
       "thana": "Coxs Bazar Sadar",
       "postcode": "4701"
-    },
-    {
-      "id": 1496,
-      "districtId": 26,
-      "name": "Cox's bazar-sadar",
-      "thana": "Cox's bazar-sadar",
-      "postcode": "4700"
     },
     {
       "id": 1497,
@@ -13254,13 +13142,6 @@
       "name": "Bhandaria",
       "thana": "Bhandaria",
       "postcode": "8550"
-    },
-    {
-      "id": 1682,
-      "districtId": 44,
-      "name": "Bagherhat Sadar",
-      "thana": "Bagerhat Sadar",
-      "postcode": "9300"
     },
     {
       "id": 1683,

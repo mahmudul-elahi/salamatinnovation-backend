@@ -9,6 +9,8 @@ export interface CouponTargetIds {
   categoryId: string | null;
   brandId: string | null;
   preOwnedId: string | null;
+  /** Every used device. */
+  allPreOwned: boolean;
 }
 
 export interface CouponTerms {
@@ -33,13 +35,15 @@ export interface CouponLine {
 }
 
 /**
- * Used devices are only meant when the coupon names them, or is for
- * everything (as Laravel).
+ * Used devices are only meant when the coupon names them, is for all of
+ * them, or is for everything (as Laravel).
  */
 function isMeant(targets: CouponTargetIds[], line: CouponLine): boolean {
   if (targets.length === 0) return true;
   if (line.preOwnedId) {
-    return targets.some((t) => t.preOwnedId === line.preOwnedId);
+    return targets.some(
+      (t) => t.allPreOwned || t.preOwnedId === line.preOwnedId,
+    );
   }
   return targets.some(
     (t) =>

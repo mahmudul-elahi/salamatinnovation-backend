@@ -16,6 +16,7 @@ import {
   type ImportContext,
   type ImportStep,
 } from '../lib/context.js';
+import { areaIdOf } from '../lib/areas.js';
 import { raiseSequence } from '../lib/sequences.js';
 
 interface LegacyContact {
@@ -246,7 +247,7 @@ async function contacts({ prisma, legacy, ids, report }: ImportContext) {
         address: text(c.address, 500),
         countryId: c.country_id ? Number(c.country_id) : null,
         districtId: c.new_district_id ? Number(c.new_district_id) : null,
-        areaId: c.area_id ? Number(c.area_id) : null,
+        areaId: areaIdOf(c.area_id),
         loyaltyPoints: Math.max(0, Number(c.total_points ?? 0)),
         createdAt: date(c.created_at) ?? undefined,
         deletedAt: date(c.deleted_at),
@@ -293,7 +294,7 @@ async function addresses({ prisma, legacy, ids, report }: ImportContext) {
         recipient: text(a.recipient_name, 255),
         phone: phoneOf(a.recipient_phone).phone,
         street,
-        areaId: a.area_id ? Number(a.area_id) : null,
+        areaId: areaIdOf(a.area_id),
         districtId: a.new_district_id ? Number(a.new_district_id) : null,
         isDefault: a.is_default_shipping === 1,
         createdAt: date(a.created_at) ?? undefined,
@@ -470,7 +471,7 @@ async function partners({ prisma, legacy, ids, report }: ImportContext) {
             : PartnerStatus.ACTIVE;
     const area = p.area_id
       ? await prisma.area.findUnique({
-          where: { id: Number(p.area_id) },
+          where: { id: areaIdOf(p.area_id)! },
           select: { id: true, districtId: true },
         })
       : null;

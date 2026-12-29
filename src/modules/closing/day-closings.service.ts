@@ -433,6 +433,11 @@ export class DayClosingsService {
         approvedById: user.id,
         approvedAt: new Date(),
       });
+      await this.audit.addWebhookEvent(
+        'closing.reconciled',
+        { id: before.id, branchId, date: toCalendarDate(date) },
+        tx,
+      );
     });
     return this.day(branchId, date);
   }

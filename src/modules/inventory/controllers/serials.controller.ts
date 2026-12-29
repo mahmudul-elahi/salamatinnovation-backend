@@ -86,10 +86,11 @@ export class SerialsController {
   })
   @ApiOkResponse({ type: SerialEventListDto })
   events(
+    @CurrentUser() user: RequestUser,
     @CurrentBranch() scope: BranchScope,
     @Query() query: SerialEventsQueryDto,
   ) {
-    return this.serials.events(scope, query);
+    return this.serials.events(user, scope, query);
   }
 
   @Post('generate')

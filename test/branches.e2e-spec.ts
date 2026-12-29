@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import sharp from 'sharp';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -253,6 +254,28 @@ describe('Branches (e2e)', () => {
           timezone: 'Asia/Dhaka',
         });
       expect(badType.status).toBe(400);
+    });
+
+    it('has a logo of its own', async () => {
+      const branch = await prisma.branch.findFirstOrThrow({
+        where: { code: { startsWith: runPrefix } },
+      });
+      const png = await sharp({
+        create: { width: 60, height: 30, channels: 3, background: '#288' },
+      })
+        .png()
+        .toBuffer();
+      const path = `/api/branches/${branch.id}/logo`;
+      const set = await http()
+        .put(path)
+        .set(auth('admin'))
+        .attach('file', png, 'logo.png');
+      expect(set.status, JSON.stringify(set.body)).toBe(200);
+      expect(data(set).logoUrl).toContain('/api/public/files/');
+      const denied = await http().delete(path).set(auth('cashier'));
+      expect(denied.status).toBe(403);
+      const removed = await http().delete(path).set(auth('admin'));
+      expect(data(removed).logoUrl).toBeNull();
     });
 
     it('lists branches by type and status', async () => {

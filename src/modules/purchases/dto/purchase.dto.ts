@@ -1,3 +1,7 @@
+import {
+  ListLimit,
+  MAX_LIMIT,
+} from '../../../common/pagination/pagination.dto.js';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   DiscountType,
@@ -344,10 +348,17 @@ export class PurchaseQueryDto extends PeriodQueryDto {
 }
 
 /** No supplier, and always paid in full: those filters would not apply. */
+@ListLimit(MAX_LIMIT)
 export class UnrecordedPurchaseQueryDto extends OmitType(PurchaseQueryDto, [
   'supplierId',
   'paymentStatus',
-] as const) {}
+  'skip',
+] as const) {
+  /** OmitType copies fields, not getters. */
+  get skip(): number {
+    return (this.page - 1) * this.limit;
+  }
+}
 
 export class PurchaseTransactionQueryDto extends PeriodQueryDto {
   @ApiPropertyOptional()

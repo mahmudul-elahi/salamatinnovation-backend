@@ -61,7 +61,7 @@ export class ExcelImportService {
     buffer: Buffer,
     schema: ImportSchema<T>,
   ): Promise<ImportResult<T>> {
-    const sheet = await this.firstSheet(buffer);
+    const sheet = await this.cells(buffer);
     const maxRows = schema.maxRows ?? DEFAULT_MAX_ROWS;
     if (sheet.length - 1 > maxRows) {
       throw new BadRequestException(
@@ -159,8 +159,14 @@ export class ExcelImportService {
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
-  /** Cell values of the first sheet, row by row. */
-  private async firstSheet(buffer: Buffer): Promise<RawValue[][]> {
+  /**
+   * Cell values of the first sheet, row by row, for a file without fixed
+   * headings. `delimiter` picks what separates the columns of a CSV.
+   */
+  async cells(
+    buffer: Buffer,
+    delimiter: (text: string) => string = () => ',',
+  ): Promise<RawValue[][]> {
     const workbook = new ExcelJS.Workbook();
     const type = await fileTypeFromBuffer(buffer);
     try {
@@ -171,6 +177,7 @@ export class ExcelImportService {
         const text = buffer.toString('utf8').replace(/^﻿/, '');
         await workbook.csv.read(Readable.from([text]), {
           map: (value: unknown) => value,
+          parserOptions: { delimiter: delimiter(text) },
         });
       } else {
         throw new Error('not a spreadsheet');

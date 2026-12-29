@@ -543,6 +543,23 @@ describe('Purchases and purchase returns (e2e)', () => {
       });
       expect(await balance(ids.cashA)).toBe('-60.00');
       const path = `unrecorded-purchases/${purchase.id}`;
+      const other = await created('unrecorded-purchases', {
+        boughtFrom: 'Motalib Plaza',
+        paymentMethodId: ids.cashA,
+        note: 'A cable',
+        items: [chargers(1, '30')],
+      });
+      const page = async (n: number) =>
+        data(
+          await http()
+            .get('/api/unrecorded-purchases')
+            .query({ branchId: ids.a, limit: 1, page: n })
+            .set(as('admin')),
+        ).items.map((i: { id: string }) => i.id);
+      expect([...(await page(1)), ...(await page(2))].sort()).toEqual(
+        [purchase.id, other.id].sort(),
+      );
+      expect((await del(`unrecorded-purchases/${other.id}`)).status).toBe(204);
       const edited = await http()
         .patch(`/api/${path}`)
         .set(as('admin'))

@@ -21,6 +21,7 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import { moneyText } from '../../../common/validation/money.js';
 import type { Plain } from '../../../common/types/plain.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { PublicImagesService } from '../../../infrastructure/images/public-images.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
@@ -46,14 +47,27 @@ import type {
 } from '../dto/serial.dto.js';
 import { generateSerials } from '../ledger/generate.js';
 import { normalizeSerial } from '../ledger/serials.js';
+import {
+  type EventDeal,
+  NO_DEAL,
+  SerialParties,
+  type UnitDeal,
+} from './serial-parties.js';
 import { StockSupport } from './stock-support.js';
 
 /** What the QR code on a serial label opens (as Laravel's label did). */
 export const SERIAL_VERIFY_URL =
   'https://www.salamatinnovation.com/product/verify?serial_number=';
 
+const variantSelect = {
+  ...stockVariantSelect,
+  product: {
+    select: { ...stockVariantSelect.product.select, thumbnailFileId: true },
+  },
+} as const;
+
 const unitInclude = {
-  variant: { select: stockVariantSelect },
+  variant: { select: variantSelect },
   branch: { select: branchRefSelect },
   generatedBy: { select: userRefSelect },
 } satisfies Prisma.SerialUnitInclude;
@@ -79,6 +93,8 @@ export class SerialsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly support: StockSupport,
+    private readonly parties: SerialParties,
+    private readonly images: PublicImagesService,
   ) {}
 
   async list(
@@ -121,9 +137,8 @@ export class SerialsService {
       }),
       this.prisma.serialUnit.count({ where }),
     ]);
-    const costs = this.support.costsVisible(user);
     return createPaginatedResult(
-      rows.map((row) => toUnit(row, costs)),
+      await this.toUnits(user, rows),
       total,
       query.page,
       query.limit,
@@ -142,14 +157,19 @@ export class SerialsService {
       include: eventInclude,
       orderBy: { seq: 'asc' },
     });
+    const [[unit], deals] = await Promise.all([
+      this.toUnits(user, [row]),
+      this.parties.ofEvents(user, events),
+    ]);
     return {
-      ...toUnit(row, this.support.costsVisible(user)),
-      events: events.map(toEvent),
+      ...unit!,
+      events: events.map((event) => toEvent(event, deals.get(event.id))),
     };
   }
 
   /** Every unit's history, newest first (the barcode history screen). */
   async events(
+    user: AuthenticatedUser,
     scope: BranchScope,
     query: SerialEventsQueryDto,
   ): Promise<PaginatedResult<SerialEventRowDto>> {
@@ -187,7 +207,7 @@ export class SerialsService {
             select: {
               id: true,
               serial: true,
-              variant: { select: stockVariantSelect },
+              variant: { select: variantSelect },
             },
           },
         },
@@ -197,9 +217,13 @@ export class SerialsService {
       }),
       this.prisma.serialEvent.count({ where }),
     ]);
+    const deals = await this.parties.ofEvents(user, rows);
     return createPaginatedResult(
       rows.map((row) => ({
-        ...toEvent(row),
+        ...toEvent(row, deals.get(row.id)),
+        productImageUrl: this.images.url(
+          row.serialUnit.variant.product.thumbnailFileId,
+        ),
         serialUnitId: row.serialUnit.id,
         serial: row.serialUnit.serial,
         variant: toStockVariant(row.serialUnit.variant),
@@ -443,6 +467,18 @@ export class SerialsService {
     }
   }
 
+  private async toUnits(
+    user: AuthenticatedUser,
+    rows: UnitRow[],
+  ): Promise<Plain<SerialUnitDto>[]> {
+    const costs = this.support.costsVisible(user);
+    const deals = await this.parties.ofUnits(user, rows);
+    return rows.map((row) => ({
+      ...toUnit(row, costs, deals.get(row.id)!),
+      productImageUrl: this.images.url(row.variant.product.thumbnailFileId),
+    }));
+  }
+
   /** A unit by id or serial number in a branch the user works in; else 404. */
   private async load(scope: BranchScope, idOrSerial: string): Promise<UnitRow> {
     const row = await this.prisma.serialUnit.findUnique({
@@ -458,7 +494,11 @@ export class SerialsService {
   }
 }
 
-function toUnit(row: UnitRow, costs: boolean): Plain<SerialUnitDto> {
+function toUnit(
+  row: UnitRow,
+  costs: boolean,
+  deal: UnitDeal,
+): Omit<Plain<SerialUnitDto>, 'productImageUrl'> {
   return {
     id: row.id,
     serial: row.serial,
@@ -467,6 +507,7 @@ function toUnit(row: UnitRow, costs: boolean): Plain<SerialUnitDto> {
     status: row.status,
     unitCost: costs ? costText(row.unitCost) : null,
     mrp: moneyText(row.mrp),
+    ...deal,
     printCount: row.printCount,
     lastPrintedAt: row.lastPrintedAt,
     generatedBy: row.generatedBy,
@@ -475,7 +516,10 @@ function toUnit(row: UnitRow, costs: boolean): Plain<SerialUnitDto> {
   };
 }
 
-function toEvent(row: EventRow): Plain<SerialEventDto> {
+function toEvent(
+  row: EventRow,
+  deal: EventDeal = NO_DEAL,
+): Plain<SerialEventDto> {
   return {
     id: row.id,
     type: row.type,
@@ -484,6 +528,7 @@ function toEvent(row: EventRow): Plain<SerialEventDto> {
     sourceType: row.sourceType,
     sourceId: row.sourceId,
     details: (row.details ?? {}) as SerialEventDetailsDto,
+    ...deal,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
   };

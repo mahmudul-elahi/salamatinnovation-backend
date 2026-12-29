@@ -65,6 +65,7 @@ const PREVIEW_TTL_SECONDS = 24 * 60 * 60;
 export class HeroCampaignsService {
   private readonly secret: string;
   private readonly timeZone: string;
+  private readonly previewPage?: string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -73,6 +74,7 @@ export class HeroCampaignsService {
   ) {
     this.secret = config.get('JWT_SECRET', { infer: true });
     this.timeZone = config.get('APP_TIMEZONE', { infer: true });
+    this.previewPage = config.get('HERO_PREVIEW_URL', { infer: true });
   }
 
   // --------------------------------------------------------------- campaigns
@@ -395,8 +397,11 @@ export class HeroCampaignsService {
     }
     const expires = Math.floor(Date.now() / 1000) + PREVIEW_TTL_SECONDS;
     const token = this.sign(id, source, expires);
+    const query = `source=${source}&expires=${expires}&token=${token}`;
+    const page = this.previewPage?.replace(/\{id\}|%7Bid%7D/, id);
     return {
-      path: `/api/storefront/hero/preview/${id}?source=${source}&expires=${expires}&token=${token}`,
+      path: `/api/storefront/hero/preview/${id}?${query}`,
+      url: page ? `${page}${page.includes('?') ? '&' : '?'}${query}` : null,
       source,
       expires,
       token,

@@ -1,4 +1,8 @@
 import {
+  ListLimit,
+  MAX_LIMIT,
+} from '../../../common/pagination/pagination.dto.js';
+import {
   ApiProperty,
   ApiPropertyOptional,
   OmitType,
@@ -304,6 +308,7 @@ export class SaleQueryDto extends PeriodQueryDto {
   paymentMethodId?: string;
 }
 
+@ListLimit(MAX_LIMIT)
 export class SaleTransactionQueryDto extends OmitType(
   PurchaseTransactionQueryDto,
   ['supplierId'] as const,

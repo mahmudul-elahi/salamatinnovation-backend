@@ -101,12 +101,12 @@ export class DirectorsController {
   @ApiOperation({
     summary: 'Add a director',
     description:
-      'An account of kind DIRECTOR; they are emailed a link to set their password. branchIds are both where they may work and where their deposits and withdrawals are recorded. The rules of POST /users apply.',
+      'For the super admin only. An account of kind DIRECTOR; they are emailed a link to set their password. branchIds are both where they may work and where their deposits and withdrawals are recorded. The rules of POST /users apply.',
   })
   @ApiCreatedResponse({ type: DirectorDto })
   @ApiBadRequestResponse({ description: 'Unknown role or branch.' })
   @ApiForbiddenResponse({
-    description: 'A role or branch beyond your own access.',
+    description: 'You are not the super admin.',
   })
   @ApiConflictResponse({ description: 'The email is already used.' })
   create(

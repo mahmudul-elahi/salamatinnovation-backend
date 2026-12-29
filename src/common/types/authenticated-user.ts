@@ -24,6 +24,8 @@ export interface AuthenticatedUser {
   permissions: string[];
   /** Active branches the user is assigned to. */
   branches: BranchSummary[];
+  /** A sandbox API client: every change is refused. */
+  readOnly?: true;
 }
 
 /** What the JWT strategy puts on `request.user`. */

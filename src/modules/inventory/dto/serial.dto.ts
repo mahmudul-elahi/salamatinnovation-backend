@@ -96,6 +96,22 @@ export class SerialListQueryDto extends PaginationDto {
   override sortBy?: (typeof SERIAL_SORT_FIELDS)[number] = undefined;
 }
 
+export class SerialPartyDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Contact ID; null for a seller only typed on an unrecorded purchase',
+  })
+  id!: string | null;
+  @ApiProperty() name!: string;
+}
+
+export class SerialEventPartyDto extends SerialPartyDto {
+  @ApiProperty({ enum: ['SUPPLIER', 'CUSTOMER'] })
+  kind!: 'SUPPLIER' | 'CUSTOMER';
+}
+
 export class SerialUnitDto {
   @ApiProperty()
   id!: string;
@@ -131,6 +147,33 @@ export class SerialUnitDto {
     description: 'Its own MRP, printed on its label',
   })
   mrp!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  productImageUrl!: string | null;
+
+  @ApiProperty({
+    type: SerialPartyDto,
+    nullable: true,
+    description:
+      'Who it was last bought from; null without contacts:read or purchases:read',
+  })
+  supplier!: SerialPartyDto | null;
+
+  @ApiProperty({
+    type: SerialPartyDto,
+    nullable: true,
+    description:
+      'Who has it, while it is SOLD; null without contacts:read or sales:read',
+  })
+  customer!: SerialPartyDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '124500.00',
+    description: 'What it was sold for after discount, while it is SOLD',
+  })
+  salePrice!: string | null;
 
   @ApiProperty()
   printCount!: number;
@@ -228,6 +271,23 @@ export class SerialEventDto {
   @ApiProperty({ type: SerialEventDetailsDto })
   details!: SerialEventDetailsDto;
 
+  @ApiProperty({
+    type: SerialEventPartyDto,
+    nullable: true,
+    description:
+      'Purchases, sales and their returns: the supplier or customer (contacts:read, or purchases:read / sales:read)',
+  })
+  party!: SerialEventPartyDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '124500.00',
+    description:
+      'What the unit was bought, sold or returned for; supplier prices need inventory:costs',
+  })
+  price!: string | null;
+
   @ApiProperty({ type: UserRefDto, nullable: true })
   createdBy!: UserRefDto | null;
 
@@ -276,6 +336,9 @@ export class SerialEventsQueryDto extends PaginationDto {
 }
 
 export class SerialEventRowDto extends SerialEventDto {
+  @ApiProperty({ type: String, nullable: true })
+  productImageUrl!: string | null;
+
   @ApiProperty()
   serialUnitId!: string;
 

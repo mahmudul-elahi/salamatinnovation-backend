@@ -19,6 +19,8 @@ import type {
   CreateAttributeDto,
   UpdateAttributeDto,
 } from '../dto/attribute.dto.js';
+import { PublicImagesService } from '../../../infrastructure/images/public-images.service.js';
+import { imageChange, replaceImage } from '../catalog-images.js';
 import { isInUse, isUniqueViolation } from '../prisma-errors.js';
 import { refreshVariantNames } from '../variant-names.js';
 
@@ -43,6 +45,7 @@ export class AttributesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly images: PublicImagesService,
   ) {}
 
   async list(
@@ -74,7 +77,7 @@ export class AttributesService {
       this.prisma.attribute.count({ where }),
     ]);
     return createPaginatedResult(
-      rows.map(toDto),
+      rows.map((row) => this.toDto(row)),
       total,
       query.page,
       query.limit,
@@ -82,7 +85,7 @@ export class AttributesService {
   }
 
   async findById(id: string): Promise<AttributeDto> {
-    return toDto(await this.load(id));
+    return this.toDto(await this.load(id));
   }
 
   async create(dto: CreateAttributeDto): Promise<AttributeDto> {
@@ -117,7 +120,7 @@ export class AttributesService {
         return created;
       }),
     );
-    return toDto(row);
+    return this.toDto(row);
   }
 
   /**
@@ -153,7 +156,7 @@ export class AttributesService {
         return updated;
       }),
     );
-    return toDto(row);
+    return this.toDto(row);
   }
 
   /** Only while no product uses it. */
@@ -186,6 +189,62 @@ export class AttributesService {
       }
       throw err;
     }
+  }
+
+  /** Sets the picture of a value, or removes it (null). */
+  async setValueImage(
+    id: string,
+    valueId: string,
+    buffer: Buffer | null,
+  ): Promise<AttributeDto> {
+    const current = await this.load(id);
+    const value = current.values.find((v) => v.id === valueId);
+    if (!value) throw new NotFoundException('Attribute value not found.');
+    const label = `${value.value} image`;
+    await replaceImage(
+      this.images,
+      { field: 'imageFileId', label: 'Value image', maxEdge: 480 },
+      buffer,
+      value.imageFileId,
+      (imageFileId) =>
+        this.prisma.$transaction(async (tx) => {
+          await tx.attributeValue.update({
+            where: { id: valueId },
+            data: { imageFileId },
+          });
+          await this.audit.record(
+            {
+              entityType: AuditEntity.Attribute,
+              entityId: id,
+              entityLabel: current.name,
+              action: AuditAction.UPDATED,
+              ...imageChange(label, value.imageFileId, imageFileId),
+            },
+            tx,
+          );
+        }),
+    );
+    return this.findById(id);
+  }
+
+  private toDto(row: Row): AttributeDto {
+    return {
+      id: row.id,
+      name: row.name,
+      isColor: row.isColor,
+      isActive: row.isActive,
+      values: row.values.map((v) => ({
+        id: v.id,
+        value: v.value,
+        colorHex: v.colorHex,
+        imageUrl: this.images.url(v.imageFileId),
+        sortOrder: v.sortOrder,
+        variantCount: v._count.variants,
+      })),
+      productCount: row._count.products,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
   }
 
   private async syncValues(
@@ -306,25 +365,6 @@ function checkValues(values: AttributeValueInputDto[]): void {
       ids.add(value.id);
     }
   }
-}
-
-function toDto(row: Row): AttributeDto {
-  return {
-    id: row.id,
-    name: row.name,
-    isColor: row.isColor,
-    isActive: row.isActive,
-    values: row.values.map((v) => ({
-      id: v.id,
-      value: v.value,
-      colorHex: v.colorHex,
-      sortOrder: v.sortOrder,
-      variantCount: v._count.variants,
-    })),
-    productCount: row._count.products,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
 }
 
 function snapshot(row: Row): AuditSnapshot {

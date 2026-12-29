@@ -4,8 +4,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditAction, type Prisma, PublishState } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import {
+  AuditAction,
+  type Prisma,
+  PublishState,
+  RsvpStatus,
+} from '@prisma/client';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createPaginatedResult } from '../../common/pagination/paginated-result.interface.js';
+import type { Env } from '../../config/env.schema.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuditEntity } from '../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../audit/audit.service.js';
@@ -19,9 +27,12 @@ import {
 } from './audience.js';
 import type {
   CreateEventDto,
+  EventAttendeeDto,
+  EventCheckInCodeDto,
   EventDto,
   EventQueryDto,
   OwnEventDto,
+  RsvpDto,
   UpdateEventDto,
 } from './dto/communications.dto.js';
 
@@ -32,20 +43,33 @@ const include = {
   departments: refSelect,
   employees: person,
   rsvps: {
-    select: { employee: person },
+    select: {
+      employee: person,
+      status: true,
+      mealChoice: true,
+      checkedInAt: true,
+    },
     orderBy: { createdAt: 'asc' },
   },
 } satisfies Prisma.CompanyEventInclude;
 type Row = Prisma.CompanyEventGetPayload<{ include: typeof include }>;
 
+/** People can check in this long before the start. */
+const CHECK_IN_EARLY_MS = 2 * 60 * 60_000;
+
 @Injectable()
 export class EventsService {
+  private readonly secret: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly layout: DocumentLayoutService,
-  ) {}
+    config: ConfigService<Env, true>,
+  ) {
+    this.secret = config.get('JWT_SECRET', { infer: true });
+  }
 
   async list(query: EventQueryDto) {
     const search = query.search?.trim();
@@ -112,11 +136,11 @@ export class EventsService {
     });
   }
 
-  /** Says the employee is coming, or no longer is. */
-  async rsvp(
+  /** Says the employee is coming, waits for a place, or changes the meal. */
+  async join(
     employeeId: string,
     id: string,
-    going: boolean,
+    dto: RsvpDto,
   ): Promise<OwnEventDto> {
     const where = { ...(await this.forEmployee(employeeId)), id };
     return this.prisma.$transaction(async (tx) => {
@@ -124,17 +148,141 @@ export class EventsService {
       await tx.$queryRaw`SELECT id FROM company_events WHERE id = ${id} FOR UPDATE`;
       const event = await tx.companyEvent.findFirst({ where, include });
       if (!event) throw new NotFoundException('Event not found.');
+      if (dto.mealChoice && !event.mealOptions.includes(dto.mealChoice)) {
+        throw new BadRequestException(
+          event.mealOptions.length > 0
+            ? `mealChoice must be one of: ${event.mealOptions.join(', ')}.`
+            : 'This event has no meal to choose.',
+        );
+      }
       const key = { eventId: id, employeeId };
-      const was = toOwn(event, employeeId).going;
-      if (going && !was) {
-        if (event.capacity !== null && event.rsvps.length >= event.capacity) {
-          throw new ConflictException('The event is full.');
+      const own = event.rsvps.find((r) => r.employee.userId === employeeId);
+      if (own) {
+        if (dto.mealChoice !== undefined) {
+          await tx.eventRsvp.update({
+            where: { eventId_employeeId: key },
+            data: { mealChoice: dto.mealChoice },
+          });
         }
-        await tx.eventRsvp.create({ data: key });
-      } else if (!going && was) {
-        await tx.eventRsvp.delete({ where: { eventId_employeeId: key } });
+      } else {
+        const full = freePlaces(event) <= 0;
+        if (full && !dto.joinWaitingList) throw eventFull();
+        await tx.eventRsvp.create({
+          data: {
+            ...key,
+            mealChoice: dto.mealChoice,
+            status: full ? RsvpStatus.WAITING : RsvpStatus.GOING,
+          },
+        });
       }
       return toOwn(await this.load(tx, id), employeeId);
+    });
+  }
+
+  /** The employee is not coming after all; the first in line gets the place. */
+  async leave(employeeId: string, id: string): Promise<OwnEventDto> {
+    const where = { ...(await this.forEmployee(employeeId)), id };
+    const { event, promoted } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM company_events WHERE id = ${id} FOR UPDATE`;
+      const found = await tx.companyEvent.count({ where });
+      if (found === 0) throw new NotFoundException('Event not found.');
+      await tx.eventRsvp.deleteMany({ where: { eventId: id, employeeId } });
+      const promoted = await this.fillPlaces(tx, id);
+      return { event: await this.load(tx, id), promoted };
+    });
+    await this.tellPromoted(event, promoted);
+    return toOwn(event, employeeId);
+  }
+
+  /** What the QR code at the door holds. */
+  async checkInCode(id: string): Promise<EventCheckInCodeDto> {
+    const event = await this.load(this.prisma, id);
+    return {
+      code: `${id}.${this.sign(id)}`,
+      eventId: id,
+      title: event.title,
+      opensAt: new Date(event.startsAt.getTime() - CHECK_IN_EARLY_MS),
+      closesAt: event.endsAt,
+    };
+  }
+
+  /**
+   * The employee scanned the code at the door. Someone who had not said they
+   * were coming gets a place when one is free.
+   */
+  async checkIn(employeeId: string, code: string): Promise<OwnEventDto> {
+    const [id = '', signature = ''] = code.trim().split('.');
+    const wanted = Buffer.from(this.sign(id));
+    const given = Buffer.from(signature);
+    if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
+      throw new BadRequestException({
+        message: 'This is not the code of an event.',
+        code: 'INVALID_CODE',
+      });
+    }
+    const where = { ...(await this.forEmployee(employeeId)), id };
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM company_events WHERE id = ${id} FOR UPDATE`;
+      const event = await tx.companyEvent.findFirst({ where, include });
+      if (!event) {
+        throw new NotFoundException('The event is over, or not for you.');
+      }
+      const now = new Date();
+      if (now.getTime() < event.startsAt.getTime() - CHECK_IN_EARLY_MS) {
+        throw new ConflictException({
+          message: 'Check-in opens 2 hours before the event starts.',
+          code: 'CHECK_IN_CLOSED',
+        });
+      }
+      const own = event.rsvps.find((r) => r.employee.userId === employeeId);
+      if (own?.checkedInAt) return toOwn(event, employeeId);
+      if (own?.status !== RsvpStatus.GOING && freePlaces(event) <= 0) {
+        throw eventFull();
+      }
+      const key = { eventId: id, employeeId };
+      const data = { status: RsvpStatus.GOING, checkedInAt: now };
+      await tx.eventRsvp.upsert({
+        where: { eventId_employeeId: key },
+        create: { ...key, ...data },
+        update: data,
+      });
+      return toOwn(await this.load(tx, id), employeeId);
+    });
+  }
+
+  private sign(id: string): string {
+    return createHmac('sha256', this.secret)
+      .update(`event-check-in:${id}`)
+      .digest('base64url')
+      .slice(0, 32);
+  }
+
+  /** Gives free places to those waiting, first in line first. */
+  private async fillPlaces(tx: Tx, id: string): Promise<string[]> {
+    const event = await this.load(tx, id);
+    const next = event.rsvps
+      .filter((r) => r.status === RsvpStatus.WAITING)
+      .slice(0, Math.max(0, freePlaces(event)))
+      .map((r) => r.employee.userId);
+    if (next.length > 0) {
+      await tx.eventRsvp.updateMany({
+        where: { eventId: id, employeeId: { in: next } },
+        data: { status: RsvpStatus.GOING },
+      });
+    }
+    return next;
+  }
+
+  private async tellPromoted(event: Row, employeeIds: string[]): Promise<void> {
+    if (employeeIds.length === 0) return;
+    const format = await this.layout.formatter();
+    await this.notifications.notify(employeeIds, {
+      type: 'events.place',
+      title: `You have a place at ${event.title}`,
+      body: [format.dateTime(event.startsAt), event.location]
+        .filter(Boolean)
+        .join(', '),
+      data: { eventId: event.id },
     });
   }
 
@@ -148,7 +296,7 @@ export class EventsService {
     if (endsAt < startsAt) {
       throw new BadRequestException('endsAt must not be before startsAt.');
     }
-    const saved = await this.prisma.$transaction(async (tx) => {
+    const { saved, promoted } = await this.prisma.$transaction(async (tx) => {
       await assertDepartments(tx, dto.departmentIds);
       if (dto.employeeIds?.length) {
         const found = await tx.employee.count({
@@ -167,6 +315,7 @@ export class EventsService {
         description: dto.description,
         state: dto.state,
         capacity: dto.capacity,
+        mealOptions: dto.mealOptions,
         departments: links(dto.departmentIds, !before),
         employees: dto.employeeIds && {
           [before ? 'set' : 'connect']: dto.employeeIds.map((id) => ({
@@ -174,6 +323,9 @@ export class EventsService {
           })),
         },
       };
+      if (before) {
+        await tx.$queryRaw`SELECT id FROM company_events WHERE id = ${before.id} FOR UPDATE`;
+      }
       const row = before
         ? await tx.companyEvent.update({
             where: { id: before.id },
@@ -185,8 +337,18 @@ export class EventsService {
             include,
           });
       await this.record(tx, before, row);
-      return row;
+      if (!before) return { saved: row, promoted: [] };
+      if (dto.mealOptions) {
+        await tx.eventRsvp.updateMany({
+          where: { eventId: row.id, mealChoice: { notIn: dto.mealOptions } },
+          data: { mealChoice: null },
+        });
+      }
+      // More room lets people in from the waiting list.
+      const promoted = await this.fillPlaces(tx, row.id);
+      return { saved: await this.load(tx, row.id), promoted };
     });
+    if (saved.endsAt > new Date()) await this.tellPromoted(saved, promoted);
     await this.announce(saved);
     return toDto(saved);
   }
@@ -280,12 +442,41 @@ const common = (row: Row) => ({
   location: row.location,
   description: row.description,
   capacity: row.capacity,
-  goingCount: row.rsvps.length,
+  goingCount: withStatus(row, RsvpStatus.GOING).length,
+  waitingCount: withStatus(row, RsvpStatus.WAITING).length,
+  mealOptions: row.mealOptions,
 });
 
-const toOwn = (row: Row, employeeId: string): OwnEventDto => ({
-  ...common(row),
-  going: row.rsvps.some((r) => r.employee.userId === employeeId),
+const withStatus = (row: Row, status: RsvpStatus) =>
+  row.rsvps.filter((r) => r.status === status);
+
+const freePlaces = (row: Row): number =>
+  row.capacity === null
+    ? Infinity
+    : row.capacity - withStatus(row, RsvpStatus.GOING).length;
+
+const eventFull = () =>
+  new ConflictException({
+    message: 'The event is full.',
+    code: 'EVENT_FULL',
+  });
+
+const toOwn = (row: Row, employeeId: string): OwnEventDto => {
+  const own = row.rsvps.find((r) => r.employee.userId === employeeId);
+  const line = withStatus(row, RsvpStatus.WAITING).findIndex((r) => r === own);
+  return {
+    ...common(row),
+    going: own?.status === RsvpStatus.GOING,
+    waitingPosition: line < 0 ? null : line + 1,
+    mealChoice: own?.mealChoice ?? null,
+    checkedInAt: own?.checkedInAt ?? null,
+  };
+};
+
+const attendee = (rsvp: Row['rsvps'][number]): EventAttendeeDto => ({
+  ...named(rsvp.employee),
+  mealChoice: rsvp.mealChoice,
+  checkedInAt: rsvp.checkedInAt,
 });
 
 const toDto = (row: Row): EventDto => ({
@@ -299,7 +490,8 @@ const toDto = (row: Row): EventDto => ({
         : 'LIVE',
   departments: row.departments,
   employees: row.employees.map(named),
-  attendees: row.rsvps.map((r) => named(r.employee)),
+  attendees: withStatus(row, RsvpStatus.GOING).map(attendee),
+  waitingList: withStatus(row, RsvpStatus.WAITING).map(attendee),
   createdAt: row.createdAt,
 });
 
@@ -312,6 +504,7 @@ const snapshot = (row: Row): AuditSnapshot => ({
   description: row.description,
   state: row.state,
   capacity: row.capacity,
+  mealOptions: row.mealOptions,
   departments: row.departments.map((d) => d.name),
   employees: row.employees.map((e) => e.user.name),
 });

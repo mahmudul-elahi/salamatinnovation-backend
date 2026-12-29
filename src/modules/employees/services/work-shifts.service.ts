@@ -233,6 +233,14 @@ export class WorkShiftsService {
         `This work shift is used by ${inUse} employee(s), including deleted ones. Move them to another work shift first.`,
       );
     }
+    const swaps = await this.prisma.shiftSwap.count({
+      where: { OR: [{ employeeShiftId: id }, { otherShiftId: id }] },
+    });
+    if (swaps > 0) {
+      throw new ConflictException(
+        `This work shift is part of ${swaps} shift swap(s) and cannot be deleted.`,
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.workShift.delete({ where: { id } });
       await this.audit.record(

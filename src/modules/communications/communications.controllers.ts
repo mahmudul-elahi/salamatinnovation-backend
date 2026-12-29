@@ -13,7 +13,9 @@ import {
   UploadedFile,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -36,6 +38,8 @@ import {
   CreateAnnouncementDto,
   CreateEventDto,
   CreateHolidayDto,
+  EventCheckInCodeDto,
+  EventCheckInDto,
   EventDto,
   EventListDto,
   EventQueryDto,
@@ -45,6 +49,8 @@ import {
   OwnAnnouncementListDto,
   OwnEventDto,
   OwnEventListDto,
+  RemindedDto,
+  RsvpDto,
   UpdateAnnouncementDto,
   UpdateEventDto,
   UpdateHolidayDto,
@@ -142,6 +148,32 @@ export class EventsController {
     return { items: await this.events.listOwn(user.id) };
   }
 
+  @Post('check-in')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Check in with the code at the door (any employee it is for)',
+    description:
+      'From 2 hours before the start until the end. Without an answer yet, or on the waiting list, you get a place when one is free. Scanning twice changes nothing.',
+  })
+  @ApiOkResponse({ type: OwnEventDto })
+  @ApiBadRequestResponse({ description: 'INVALID_CODE.' })
+  @ApiNotFoundResponse({ description: 'The event is over, or not for you.' })
+  @ApiConflictResponse({ description: 'CHECK_IN_CLOSED or EVENT_FULL.' })
+  checkIn(@CurrentUser() user: RequestUser, @Body() dto: EventCheckInDto) {
+    return this.events.checkIn(user.id, dto.code);
+  }
+
+  @Get(':id/check-in-code')
+  @RequirePermissions('events:write')
+  @ApiOperation({
+    summary: 'The text for the QR code to print and put at the door',
+  })
+  @ApiOkResponse({ type: EventCheckInCodeDto })
+  @ApiNotFoundResponse(NO_EVENT)
+  checkInCode(@Param('id', ParseUUIDPipe) id: string) {
+    return this.events.checkInCode(id);
+  }
+
   @Get(':id')
   @RequirePermissions('events:read')
   @ApiOperation({ summary: 'Get one event, with who is coming' })
@@ -188,15 +220,22 @@ export class EventsController {
   }
 
   @Put(':id/rsvp')
-  @ApiOperation({ summary: 'Say you are coming (any employee it is for)' })
+  @ApiOperation({
+    summary: 'Say you are coming (any employee it is for)',
+    description:
+      'The body is optional. Send it again to change the meal. With joinWaitingList a full event puts you in line: when a place comes free the first in line gets it and is notified.',
+  })
+  @ApiBody({ type: RsvpDto, required: false })
   @ApiOkResponse({ type: OwnEventDto })
+  @ApiBadRequestResponse({ description: 'Not one of the meals.' })
   @ApiNotFoundResponse(NO_EVENT)
-  @ApiConflictResponse({ description: 'It is full.' })
+  @ApiConflictResponse({ description: 'EVENT_FULL.' })
   join(
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto?: RsvpDto,
   ) {
-    return this.events.rsvp(user.id, id, true);
+    return this.events.join(user.id, id, dto ?? {});
   }
 
   @Delete(':id/rsvp')
@@ -207,7 +246,7 @@ export class EventsController {
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.events.rsvp(user.id, id, false);
+    return this.events.leave(user.id, id);
   }
 }
 
@@ -275,6 +314,23 @@ export class AnnouncementsController {
   @ApiNotFoundResponse(NO_ANNOUNCEMENT)
   remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.announcements.remove(id);
+  }
+
+  @Post(':id/remind')
+  @HttpCode(200)
+  @RequirePermissions('announcements:write')
+  @ApiOperation({
+    summary: 'Remind those who have not confirmed reading it',
+    description:
+      'Only while it is live and asks to be confirmed; once an hour at most.',
+  })
+  @ApiOkResponse({ type: RemindedDto })
+  @ApiConflictResponse({
+    description:
+      'REMINDED_RECENTLY, not live, or it does not ask to be confirmed.',
+  })
+  remind(@Param('id', ParseUUIDPipe) id: string): Promise<RemindedDto> {
+    return this.announcements.remind(id);
   }
 
   @Post(':id/acknowledge')

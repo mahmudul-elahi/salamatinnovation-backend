@@ -14,12 +14,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { FilesService } from '../../files/files.service.js';
 import type { HrSettings } from '../../settings/definitions/hr.settings.js';
-import {
-  distanceMeters,
-  ipMatches,
-  isRunning,
-  punchDay,
-} from '../attendance-rules.js';
+import { distanceMeters, ipMatches, isRunning } from '../attendance-rules.js';
 import type {
   PunchDto,
   PunchInDto,
@@ -60,11 +55,14 @@ export class PunchesService {
     const worker = await this.support.worker(actor.id);
     const place = await this.place(worker, scope);
     const now = new Date();
-    const options = shiftOptions(worker);
     const open = await this.openDay(this.prisma, actor.id, now);
-    const date = open
-      ? toCalendarDate(open.date)
-      : punchDay(hoursOf(options[0] ?? null), place.timeZone, now);
+    const { date: punched, options } = await this.support.punchShifts(
+      this.prisma,
+      worker,
+      place.timeZone,
+      now,
+    );
+    const date = open ? toCalendarDate(open.date) : punched;
     const day = open ?? (await this.support.day(this.prisma, actor.id, date));
     const session = open?.sessions.findLast((s) => !s.outAt);
     const last = session ?? day?.sessions.at(-1);
@@ -102,27 +100,28 @@ export class PunchesService {
     const hr = await this.support.hr();
     const workFromHome = dto.workFromHome ?? false;
     assertIpAllowed(hr, client.ipAddress, workFromHome);
-    const options = shiftOptions(worker);
-    if (
-      dto.workShiftId &&
-      !options.some((shift) => shift.id === dto.workShiftId)
-    ) {
-      throw new BadRequestException('workShiftId is not one of your shifts.');
-    }
-    const shift =
-      options.find((s) => s.id === dto.workShiftId) ??
-      (options.length === 1 ? options[0] : null);
+    const usual = shiftOptions(worker).find((s) => s.id === dto.workShiftId);
 
     await this.withSelfie(actor.id, selfie, (selfieFileId) =>
       this.prisma.$transaction(async (tx) => {
         await this.support.lock(tx, actor.id);
         // After the lock: a punch that waited is later than the one before.
         const now = new Date();
-        const date = punchDay(
-          hoursOf(shift ?? options[0] ?? null),
+        const { date, options } = await this.support.punchShifts(
+          tx,
+          worker,
           place.timeZone,
           now,
+          usual,
         );
+        // Their own choice does not count on a day they swapped.
+        const chosen = options.find((s) => s.id === dto.workShiftId);
+        if (dto.workShiftId && !chosen && !usual) {
+          throw new BadRequestException(
+            'workShiftId is not one of your shifts.',
+          );
+        }
+        const shift = chosen ?? (options.length === 1 ? options[0]! : null);
         const before = await this.support.day(tx, actor.id, date);
         if (await this.openDay(tx, actor.id, now)) {
           throw new ConflictException('You are already punched in.');

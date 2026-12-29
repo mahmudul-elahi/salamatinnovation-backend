@@ -380,7 +380,14 @@ export class CouponsService {
     id: string | null,
     dto: UpdateCouponDto,
   ): Promise<CouponDto> {
-    const { productIds, categoryIds, brandIds, preOwnedIds, ...fields } = dto;
+    const {
+      productIds,
+      categoryIds,
+      brandIds,
+      preOwnedIds,
+      allPreOwned,
+      ...fields
+    } = dto;
     const data = {
       ...fields,
       ...(fields.startDate && {
@@ -421,6 +428,16 @@ export class CouponsService {
           await tx.couponTarget.createMany({
             data: ids.map((target) => ({ couponId, [field]: target })),
           });
+        }
+        if (allPreOwned !== undefined) {
+          await tx.couponTarget.deleteMany({
+            where: { couponId, allPreOwned: true },
+          });
+          if (allPreOwned) {
+            await tx.couponTarget.create({
+              data: { couponId, allPreOwned: true },
+            });
+          }
         }
         const after = await this.load(couponId, tx);
         check(after);
@@ -511,11 +528,17 @@ const targetDtos = (row: Row): CouponTargetDto[] =>
         ? { type: 'CATEGORY', id: t.categoryId!, name: t.category.name }
         : t.brand
           ? { type: 'BRAND', id: t.brandId!, name: t.brand.name }
-          : {
-              type: 'PRE_OWNED',
-              id: t.preOwnedId!,
-              name: t.preOwned!.serialUnit.variant.product.name,
-            },
+          : t.preOwned
+            ? {
+                type: 'PRE_OWNED',
+                id: t.preOwnedId!,
+                name: t.preOwned.serialUnit.variant.product.name,
+              }
+            : {
+                type: 'ALL_PRE_OWNED',
+                id: 'ALL_PRE_OWNED',
+                name: 'All used devices',
+              },
   );
 
 /** What agreed orders and sales depend on. */
@@ -547,6 +570,7 @@ const toDto = (row: Row, today: Date): CouponDto => ({
   state: couponState(row, today),
   isActive: row.isActive,
   isPublic: row.isPublic,
+  allPreOwned: row.targets.some((t) => t.allPreOwned),
   channels: row.channels,
   usageLimit: row.usageLimit,
   perCustomerLimit: row.perCustomerLimit,

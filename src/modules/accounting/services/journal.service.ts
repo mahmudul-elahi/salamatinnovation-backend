@@ -32,7 +32,13 @@ import {
   userRefSelect,
 } from '../dto/common.dto.js';
 import { JournalSource, sourceLabel } from '../ledger/journal-sources.js';
-import { type DraftLine, isContactAccount } from '../ledger/posting-rules.js';
+import { usableIn } from '../../payment-methods/payment-methods.service.js';
+import {
+  credit,
+  debit,
+  type DraftLine,
+  isContactAccount,
+} from '../ledger/posting-rules.js';
 import { PostingService } from '../ledger/posting.service.js';
 import { AccountingSupport } from './accounting-support.js';
 import { lockContact } from './contact-accounts.js';
@@ -138,12 +144,17 @@ export class JournalService {
     const branchId = scope.require();
     const date = await this.support.documentDate(dto.date);
     const lines = await this.lines(dto);
+    const method = dto.paymentMethodId
+      ? await this.method(dto.paymentMethodId, branchId)
+      : null;
     const id = await this.prisma.$transaction(async (tx) => {
+      if (method) lines.push(await this.moneyLine(tx, method, lines));
       await this.lockContacts(tx, lines, branchId);
       const entry = await this.posting.post(tx, {
         branchId,
         date,
         sourceType: JournalSource.Manual,
+        reference: dto.reference,
         memo: dto.memo,
         userId: user.id,
         lines,
@@ -275,10 +286,45 @@ export class JournalService {
         account: { accountId: account.id },
         contactId: line.contactId ?? null,
         paymentMethodId: account.paymentMethodId,
+        description: line.description,
         debit: new Decimal(line.debit ?? 0),
         credit: new Decimal(line.credit ?? 0),
       };
     });
+  }
+
+  /** A payment method the branch may use. */
+  private async method(id: string, branchId: string) {
+    const method = await this.prisma.paymentMethod.findFirst({
+      where: { id, isActive: true, ...usableIn(branchId) },
+      select: { id: true, directorId: true },
+    });
+    if (!method) {
+      throw new BadRequestException(
+        'paymentMethodId is not an active payment method of this branch.',
+      );
+    }
+    return method;
+  }
+
+  /** What the lines leave over, on the account of the payment method. */
+  private async moneyLine(
+    tx: Tx,
+    method: { id: string; directorId: string | null },
+    lines: DraftLine[],
+  ): Promise<DraftLine> {
+    const over = lines.reduce(
+      (total, line) => total.plus(line.debit).minus(line.credit),
+      new Decimal(0),
+    );
+    if (over.isZero()) {
+      throw new BadRequestException(
+        'The lines balance already, so no money moved; leave out paymentMethodId.',
+      );
+    }
+    const account = await this.posting.moneyAccount(tx, method);
+    const side = over.gt(0) ? credit : debit;
+    return side(account, over.abs(), { paymentMethodId: method.id });
   }
 
   private async lockContacts(
@@ -341,6 +387,7 @@ function toDetail(row: DetailRow): JournalEntryDetailDto {
       paymentMethod: line.paymentMethod,
       debit: moneyText(line.debit)!,
       credit: moneyText(line.credit)!,
+      description: line.description,
     })),
   };
 }
@@ -360,7 +407,7 @@ function snapshot(row: DetailRow): AuditSnapshot {
           new Decimal(l.debit.toString()).gt(0)
             ? `Dr ${moneyText(l.debit)}`
             : `Cr ${moneyText(l.credit)}`
-        }`,
+        }${l.description ? ` - ${l.description}` : ''}`,
     ),
   };
 }

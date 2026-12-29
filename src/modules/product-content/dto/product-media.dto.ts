@@ -93,12 +93,24 @@ export class MediaOrderDto {
   ids!: string[];
 }
 
+const VIDEO_FILE =
+  'A READY video of the media library (GET /files?kind=VIDEO). Send this or url, not both.';
+
 export class CreateProductVideoDto {
-  @ApiProperty({ example: 'https://www.youtube.com/watch?v=abc123' })
+  @ApiPropertyOptional({
+    example: 'https://www.youtube.com/watch?v=abc123',
+    description: 'A video on another website. Send this or fileId, not both.',
+  })
+  @IsOptionalNotNull()
   @Transform(trim)
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   @MaxLength(1000)
-  url!: string;
+  url?: string;
+
+  @ApiPropertyOptional({ description: VIDEO_FILE })
+  @IsOptionalNotNull()
+  @IsUUID()
+  fileId?: string;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trimToNull)
@@ -124,6 +136,11 @@ export class UpdateProductVideoDto {
   @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   @MaxLength(1000)
   url?: string;
+
+  @ApiPropertyOptional({ description: VIDEO_FILE })
+  @IsOptionalNotNull()
+  @IsUUID()
+  fileId?: string;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   @Transform(trimToNull)
@@ -182,8 +199,18 @@ export class ProductVideoDto {
   @ApiProperty()
   id!: string;
 
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'The web address, or for an uploaded video its public link (as FileDto.url)',
+  })
   url!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The uploaded video; null for a web address',
+  })
+  fileId!: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   title!: string | null;

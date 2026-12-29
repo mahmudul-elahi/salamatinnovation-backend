@@ -8,7 +8,9 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
+  UploadedFile,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -22,6 +24,11 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import type { FileToUpload } from '../../../common/types/file-to-upload.js';
+import {
+  PublicImageUpload,
+  publicImagePipe,
+} from '../../../infrastructure/images/image-upload.decorator.js';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator.js';
 import {
   AttributeDto,
@@ -109,5 +116,34 @@ export class AttributesController {
   @ApiConflictResponse({ description: 'Products use it.' })
   async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.attributes.remove(id);
+  }
+
+  @Put(':id/values/:valueId/image')
+  @RequirePermissions('attributes:write')
+  @PublicImageUpload('The picture')
+  @ApiOperation({
+    summary: 'Set the picture of a value',
+    description: 'Replaces the previous one. Shrunk to fit 480px.',
+  })
+  @ApiOkResponse({ type: AttributeDto })
+  @ApiNotFoundResponse({ description: 'No such attribute or value.' })
+  setValueImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('valueId', ParseUUIDPipe) valueId: string,
+    @UploadedFile(publicImagePipe) file: FileToUpload,
+  ) {
+    return this.attributes.setValueImage(id, valueId, file.buffer);
+  }
+
+  @Delete(':id/values/:valueId/image')
+  @RequirePermissions('attributes:write')
+  @ApiOperation({ summary: 'Remove the picture of a value' })
+  @ApiOkResponse({ type: AttributeDto })
+  @ApiNotFoundResponse({ description: 'No such attribute or value.' })
+  removeValueImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('valueId', ParseUUIDPipe) valueId: string,
+  ) {
+    return this.attributes.setValueImage(id, valueId, null);
   }
 }

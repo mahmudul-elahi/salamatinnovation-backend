@@ -11,6 +11,7 @@ export interface DraftLine {
   account: AccountRef;
   contactId?: string | null;
   paymentMethodId?: string | null;
+  description?: string | null;
   debit: Decimal;
   credit: Decimal;
 }

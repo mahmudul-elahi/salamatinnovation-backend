@@ -38,18 +38,20 @@ model Coupon {
 /// What a coupon is for: one of these is set. Restrict, because a coupon
 /// that lost its last target would be for everything.
 model CouponTarget {
-  id         String    @id @default(uuid())
-  couponId   String
-  coupon     Coupon    @relation(fields: [couponId], references: [id], onDelete: Cascade)
-  productId  String?
-  product    Product?  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  id          String    @id @default(uuid())
+  couponId    String
+  coupon      Coupon    @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?  @relation(fields: [productId], references: [id], onDelete: Restrict)
   /// With the categories below it.
-  categoryId String?
-  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  brandId    String?
-  brand      Brand?    @relation(fields: [brandId], references: [id], onDelete: Restrict)
-  preOwnedId String?
-  preOwned   PreOwned? @relation(fields: [preOwnedId], references: [id], onDelete: Restrict)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brandId     String?
+  brand       Brand?    @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  preOwnedId  String?
+  preOwned    PreOwned? @relation(fields: [preOwnedId], references: [id], onDelete: Restrict)
+  /// Every used device.
+  allPreOwned Boolean   @default(false)
 
   @@index([couponId])
   @@index([productId])

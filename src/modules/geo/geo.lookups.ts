@@ -3,9 +3,20 @@ import {
   Injectable,
   type OnModuleInit,
 } from '@nestjs/common';
+import { ApiProperty } from '@nestjs/swagger';
 import { LookupRegistry } from '../lookups/lookup.registry.js';
 import type { LookupRequest } from '../lookups/lookup-kind.js';
 import { GeoService } from './geo.service.js';
+
+export class AreaLookupItemDto {
+  @ApiProperty({ description: 'Area ID' }) id!: string;
+  @ApiProperty({ example: 'Gulshan-1 (Gulshan)' }) label!: string;
+  @ApiProperty() districtId!: number;
+  @ApiProperty({ type: String, nullable: true, example: 'Gulshan' })
+  thana!: string | null;
+  @ApiProperty({ type: String, nullable: true, example: '1212' })
+  postcode!: string | null;
+}
 
 /** Lookups `countries`, `districts` and `areas` (Laravel `selected/countries`, `selected/districts`, `selected/{id}/districts/areas`). */
 @Injectable()
@@ -40,6 +51,7 @@ export class GeoLookups implements OnModuleInit {
       description:
         'Delivery areas with thana and postcode; in one district with districtId',
       filters: { districtId: 'District ID' },
+      item: AreaLookupItemDto,
       find: async (request) => {
         const raw = request.filters.districtId;
         const districtId = raw === undefined ? undefined : Number(raw);

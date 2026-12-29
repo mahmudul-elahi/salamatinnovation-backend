@@ -1,12 +1,20 @@
 // Integrations hub and developer API (step 31): keys for outside systems,
 // and webhooks that tell them when something happens here.
 
+enum ApiClientEnvironment {
+  PRODUCTION
+  /// For building and testing: reads, but every change is refused.
+  SANDBOX
+}
+
 /// A key an outside system uses to call this API. It acts as its own user
 /// (kind API_CLIENT) with its own role, so every change it makes is audited
 /// under its name.
 model ApiClient {
   id          String    @id @default(uuid())
   name        String    @db.VarChar(100)
+  /// Fixed when it is made.
+  environment ApiClientEnvironment @default(PRODUCTION)
   /// Public part of the key.
   clientId    String    @unique @db.VarChar(64)
   /// SHA-256 of the secret; the secret is shown once.

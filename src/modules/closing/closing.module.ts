@@ -7,12 +7,18 @@ import {
   DayClosingsController,
 } from './closing.controllers.js';
 import { DayClosingsService } from './day-closings.service.js';
+import { DayRowsService } from './day-rows.service.js';
 import { ZReportDocument } from './z-report.document.js';
 
 /** Counting and locking the day, and bank records (step 21). */
 @Module({
   imports: [AccountingModule, FinanceModule],
   controllers: [DayClosingsController, BankRecordsController],
-  providers: [DayClosingsService, BankRecordsService, ZReportDocument],
+  providers: [
+    DayClosingsService,
+    DayRowsService,
+    BankRecordsService,
+    ZReportDocument,
+  ],
 })
 export class ClosingModule {}

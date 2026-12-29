@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -15,10 +16,14 @@ import {
   createPaginatedResult,
   type PaginatedResult,
 } from '../../common/pagination/paginated-result.interface.js';
-import { toCalendarDate } from '../../common/time/calendar-date.js';
+import {
+  fromCalendarDate,
+  toCalendarDate,
+} from '../../common/time/calendar-date.js';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.js';
 import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { ExcelImportService } from '../../infrastructure/documents/excel-import.service.js';
 import {
   branchRefSelect,
   paymentMethodRefSelect,
@@ -43,8 +48,16 @@ import {
   positive,
 } from '../finance/services/finance-support.js';
 import {
+  csvDelimiter,
+  matchStatement,
+  NEAR_DAYS,
+  readStatement,
+  type StatementStatus,
+} from './bank-statement.js';
+import {
   type BankRecordDto,
   type BankRecordQueryDto,
+  type BankStatementDto,
   BankRecordStatus,
   type CreateBankRecordDto,
   type ReconcileDto,
@@ -53,6 +66,8 @@ import {
 } from './dto/bank-record.dto.js';
 
 type Tx = Prisma.TransactionClient;
+
+const MAX_STATEMENT_LINES = 5_000;
 
 const include = {
   branch: { select: branchRefSelect },
@@ -90,6 +105,7 @@ export class BankRecordsService {
     private readonly posting: PostingService,
     private readonly support: AccountingSupport,
     private readonly finance: FinanceSupport,
+    private readonly sheets: ExcelImportService,
   ) {}
 
   async list(
@@ -248,6 +264,116 @@ export class BankRecordsService {
       }
       return { changed };
     });
+  }
+
+  /** Compares a bank's statement file with the books; changes nothing. */
+  async statement(
+    scope: BranchScope,
+    bankMethodId: string,
+    file: Buffer,
+  ): Promise<BankStatementDto> {
+    const branches = this.support.branches(scope);
+    const method = await this.prisma.paymentMethod.findFirst({
+      where: {
+        id: bankMethodId,
+        ...(!branches.all && {
+          OR: [
+            { branches: { none: {} } },
+            { branches: { some: { branchId: { in: branches.ids } } } },
+          ],
+        }),
+      },
+      select: { name: true, type: true },
+    });
+    if (!method) throw new NotFoundException('Bank account not found.');
+    if (method.type !== PaymentMethodType.BANK) {
+      throw new BadRequestException(
+        `bankMethodId: ${method.name} is not a bank account.`,
+      );
+    }
+    const lines = readStatement(await this.sheets.cells(file, csvDelimiter));
+    if (!lines) {
+      throw new UnprocessableEntityException({
+        message:
+          'No heading row with a date and an amount (or debit and credit) column.',
+        code: 'MISSING_COLUMNS',
+        missing: ['Date', 'Amount'],
+      });
+    }
+    if (lines.length === 0) {
+      throw new UnprocessableEntityException({
+        message: 'The file has no line with a date and an amount.',
+        code: 'NO_LINES',
+      });
+    }
+    if (lines.length > MAX_STATEMENT_LINES) {
+      throw new BadRequestException(
+        `The file has ${lines.length} lines; at most ${MAX_STATEMENT_LINES} at once.`,
+      );
+    }
+    const days = lines.map((l) => l.date).sort();
+    const period = { from: days[0]!, to: days.at(-1)! };
+    const around = (day: string, by: number) =>
+      new Date(fromCalendarDate(day).getTime() + by * 86_400_000);
+    // Entries undone since, and what undid them, never reached the bank.
+    const entries = await this.prisma.journalEntry.findMany({
+      where: {
+        ...AccountingSupport.where(branches),
+        date: {
+          gte: around(period.from, -NEAR_DAYS),
+          lte: around(period.to, NEAR_DAYS),
+        },
+        reversalOfId: null,
+        reversedBy: null,
+        lines: { some: { paymentMethodId: bankMethodId } },
+      },
+      select: {
+        id: true,
+        number: true,
+        reference: true,
+        date: true,
+        bankRecord: { select: { id: true, reconciledAt: true } },
+        lines: {
+          where: { paymentMethodId: bankMethodId },
+          select: { debit: true, credit: true },
+        },
+      },
+      orderBy: { seq: 'asc' },
+    });
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    const matches = matchStatement(
+      lines,
+      entries.map((entry) => ({
+        entryId: entry.id,
+        date: toCalendarDate(entry.date),
+        codes: [entry.number, ...(entry.reference ? [entry.reference] : [])],
+        amount: entry.lines.reduce(
+          (sum, l) => sum.plus(l.debit.toString()).minus(l.credit.toString()),
+          new Decimal(0),
+        ),
+      })),
+    );
+    const count = (status: StatementStatus) =>
+      matches.filter((m) => m.status === status).length;
+    return {
+      period,
+      matched: count('MATCHED'),
+      mismatched: count('MISMATCH'),
+      missing: count('MISSING'),
+      lines: matches.map(({ move, ...line }) => {
+        const entry = move && byId.get(move.entryId);
+        return {
+          date: line.date,
+          description: line.description,
+          bankAmount: moneyText(line.amount)!,
+          systemAmount: moneyText(move?.amount),
+          status: line.status,
+          journalEntry: entry ? { id: entry.id, number: entry.number } : null,
+          bankRecordId: entry?.bankRecord?.id ?? null,
+          isReconciled: Boolean(entry?.bankRecord?.reconciledAt),
+        };
+      }),
+    };
   }
 
   private async draft(

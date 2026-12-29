@@ -67,6 +67,21 @@ export class PolicyDto {
   @ApiProperty() updatedAt!: Date;
 }
 
+export class PolicyKeyDto {
+  @ApiProperty({ example: 'return-policy' }) key!: string;
+  @ApiProperty({ example: 'Return Policy' }) title!: string;
+  @ApiProperty({
+    description: 'false for a key someone added besides the standard ones',
+  })
+  isStandard!: boolean;
+  @ApiProperty({ description: 'The shared text is written' })
+  hasText!: boolean;
+}
+
+export class PolicyKeyListDto {
+  @ApiProperty({ type: [PolicyKeyDto] }) items!: PolicyKeyDto[];
+}
+
 export class PolicyListDto {
   @ApiProperty({ type: [PolicyDto] }) items!: PolicyDto[];
 }

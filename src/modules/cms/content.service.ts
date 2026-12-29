@@ -344,7 +344,7 @@ async function checkStore(tx: Tx, id: string): Promise<void> {
 }
 
 /** Numbers the app keeps itself. */
-const COUNTERS = new Set(['createdAt', 'updatedAt', 'views']);
+const COUNTERS = new Set(['createdAt', 'updatedAt', 'views', '_count']);
 
 /** Columns as people read them: related records by name, long text by size. */
 export function snapshot(row: ContentRow): AuditSnapshot {
