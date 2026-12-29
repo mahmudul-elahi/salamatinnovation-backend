@@ -78,8 +78,12 @@ export class GeoLookups implements OnModuleInit {
   }
 }
 
-/** The chosen ids, or the rows whose text contains the search (see `searchText`), up to the limit. */
-function pick<T extends { id: number }>(
+/**
+ * The chosen ids, or the rows whose text contains the search (see
+ * `searchText`), up to the limit. Names that start with the search come
+ * first: "Gulshan-1" also matches every "Gulshan 1212" by its postcode.
+ */
+function pick<T extends { id: number; name: string }>(
   rows: T[],
   { ids, search, limit }: LookupRequest,
   text: (row: T) => string,
@@ -89,9 +93,10 @@ function pick<T extends { id: number }>(
     return rows.filter((row) => wanted.has(row.id));
   }
   const needle = searchText(search ?? '');
-  return rows
-    .filter((row) => !needle || searchText(text(row)).includes(needle))
-    .slice(0, limit);
+  if (!needle) return rows.slice(0, limit);
+  const found = rows.filter((row) => searchText(text(row)).includes(needle));
+  const first = found.filter((row) => searchText(row.name).startsWith(needle));
+  return [...new Set([...first, ...found])].slice(0, limit);
 }
 
 /**
