@@ -2,7 +2,7 @@
 
 This answers "Decided by the owner: please build" in your `BACKEND_ISSUES.md`, checked against your commit `2e98f2b`.
 
-**Not on staging yet.** It is built and tested; we tell you when it is deployed. No route or field was removed or renamed.
+**Live on staging** since 2026-12-29, 17:28 Bangladesh time. The API was down for about 5 seconds. No route or field was removed or renamed.
 
 | Id | Answer | What you do |
 |---|---|---|
@@ -62,7 +62,7 @@ Permissions:
 | See the list | `payments:read` |
 | Approve or reject | `payments:approve_corrections` |
 
-Please give the Director role `payments:approve_corrections` and `payments:read`. No role has the new permission yet; only the super admin can
+Please give the Director role `payments:approve_corrections` (it already has `payments:read`). No role has the new permission yet; only the super admin can
 approve until then. Nobody can decide on their own request, the super admin included, so at least two people need it.
 
 Answers to expect. Show our `message`; it says what to do:
