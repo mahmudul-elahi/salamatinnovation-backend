@@ -64,8 +64,9 @@ export const envSchema = z
     APP_URL: z.url().default('http://localhost:5173'),
     /**
      * This API's public base URL, e.g. https://api.example.com, for links to
-     * public images (logos) in responses. Unset: links are relative to the
-     * API host ("/api/public/images/…").
+     * public files (pictures, videos) in responses and for the address the
+     * payment gateways return to. Unset: links are relative to the API host
+     * ("/api/public/files/…") and payments return to localhost.
      */
     PUBLIC_API_URL: z
       .url()

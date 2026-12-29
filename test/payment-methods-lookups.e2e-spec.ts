@@ -299,6 +299,24 @@ describe('Payment methods, policies, lookups, numbering (e2e)', () => {
       );
     });
 
+    it('find an area by the full label they return', async () => {
+      const { label, id } = data(
+        await http()
+          .get('/api/lookups/areas')
+          .query({ search: '12 Tala' })
+          .set(auth('admin')),
+      ).items[0] as { label: string; id: string };
+      expect(label).toMatch(/\(.+\)$/);
+      const res = await http()
+        .get('/api/lookups/areas')
+        .query({ search: label })
+        .set(auth('admin'));
+      expect(res.status).toBe(200);
+      expect((data(res).items as { id: string }[]).map((i) => i.id)).toContain(
+        id,
+      );
+    });
+
     it('staff lists give up to 1000 rows a page', async () => {
       const { user } = await prisma.employee.findFirstOrThrow({
         select: { user: { select: { id: true } } },

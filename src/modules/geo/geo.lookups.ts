@@ -78,7 +78,7 @@ export class GeoLookups implements OnModuleInit {
   }
 }
 
-/** The chosen ids, or the rows whose text contains the search, up to the limit. */
+/** The chosen ids, or the rows whose text contains the search (see `searchText`), up to the limit. */
 function pick<T extends { id: number }>(
   rows: T[],
   { ids, search, limit }: LookupRequest,
@@ -88,8 +88,20 @@ function pick<T extends { id: number }>(
     const wanted = new Set(ids.map(Number));
     return rows.filter((row) => wanted.has(row.id));
   }
-  const needle = search?.toLowerCase();
+  const needle = searchText(search ?? '');
   return rows
-    .filter((row) => !needle || text(row).toLowerCase().includes(needle))
+    .filter((row) => !needle || searchText(text(row)).includes(needle))
     .slice(0, limit);
+}
+
+/**
+ * Text as a search compares it: lower case, with brackets, hyphens and other
+ * signs read as a space. So the label "12 Tala (Tejgaon)" finds its own
+ * area, and "Gulshan 1" finds "Gulshan-1".
+ */
+function searchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
 }
