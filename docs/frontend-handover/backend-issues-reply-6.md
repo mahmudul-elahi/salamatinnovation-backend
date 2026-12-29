@@ -2,17 +2,16 @@
 
 This answers every id in your `BACKEND_ISSUES.md` and `API_CONNECTION_REPORT.md` of 29 December.
 
-**Not on the staging API yet.** We'll tell you when it is deployed. Then fetch the spec again
-(`npm run api:types -- --fetch`).
+**This is live on the staging API since 2026-12-29.** Fetch the spec again first (`npm run api:types -- --fetch`).
 
 Everything here is an addition: no route or field was removed or renamed, so your current build keeps working.
 
 ## Two corrections to our last reply
 
 - **DATA-HR-8:** we said the area data has no thana or postcode. That was wrong. `GET /lookups/areas` already returns
-  both today, but the spec didn't show it.
+  both, but the spec didn't show it. Now it does.
 - **Unrecorded purchases:** page 2 and later returned page 1 again, so your loop of 10 pages got the same 100 records ten
-  times. This is fixed. After the deploy, one call with `limit=1000` is enough.
+  times. This is fixed. One call with `limit=1000` is enough now.
 
 ## Do these now
 
@@ -195,7 +194,7 @@ The list is empty until an admin syncs it (`POST /chat/whatsapp-templates/sync`)
 
 ### MEDIA-2 · product videos
 Send `fileId` or `url` to `POST /products/{id}/videos`, not both. With `fileId`, `url` in the answer is the file's current
-link. Videos you already saved with our full address are changed to `fileId` by the update.
+link. There were no saved product videos on staging, so nothing had to be converted.
 
 ### DATA-MEDIA-1 · folder PIN
 - `PUT /file-folders/{id}/pin { pin }` (4 to 8 digits) and `DELETE` need `files:locked`. The folder still has to be locked with
