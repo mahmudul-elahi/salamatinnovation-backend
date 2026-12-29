@@ -1,4 +1,6 @@
 import {
+  dayLimits,
+  dayWork,
   behaviorAt,
   closedSeconds,
   distanceMeters,
@@ -10,6 +12,7 @@ import {
   sessionsProblem,
   typedTimes,
   wallClock,
+  type ShiftRules,
 } from '../../../../src/modules/attendance/attendance-rules.js';
 import type { ShiftHours } from '../../../../src/modules/employees/work-shift-time.js';
 
@@ -183,5 +186,107 @@ describe('attendance rules', () => {
     expect(
       distanceMeters(shop, { latitude: 23.7935, longitude: 90.4078 }),
     ).toBeCloseTo(111.2, 0);
+  });
+
+  describe('work rules of a shift', () => {
+    const zone = 'Asia/Dhaka';
+    const day = '2026-12-07';
+    const at = (time: string, on = day) => new Date(`${on}T${time}:00+06:00`);
+    const session = (inTime: string, outTime: string | null) => ({
+      inAt: at(inTime),
+      outAt: outTime ? at(outTime) : null,
+    });
+    const rules: ShiftRules = {
+      hours: {
+        type: 'REGULAR',
+        startTime: '10:00',
+        endTime: '19:00',
+        weekendDays: ['FRIDAY'],
+        days: [],
+      },
+      graceMinutes: 15,
+      halfDayMinutes: 270,
+      fullDayMinutes: 540,
+      fixedBreaks: [{ startTime: '13:00', endTime: '14:00' }],
+    };
+    const work = (sessions: ReturnType<typeof session>[], own = rules) =>
+      dayWork(own, day, zone, sessions, 540);
+
+    it('counts a fixed break once, punched out for it or not', () => {
+      const through = work([session('10:00', '19:00')]);
+      const punched = work([
+        session('10:00', '12:50'),
+        session('14:05', '19:00'),
+      ]);
+      expect(through).toMatchObject({ payMinutes: 540, paidBreakSeconds: 0 });
+      expect(punched).toMatchObject({
+        paidBreakSeconds: 3600,
+        payMinutes: 170 + 295 + 60,
+      });
+      // Back early: only the part of the break they were out.
+      expect(
+        work([session('10:00', '13:10'), session('13:30', '19:00')]),
+      ).toMatchObject({ paidBreakSeconds: 1200, payMinutes: 540 });
+      // Left for good, or came after it: no break to pay.
+      expect(work([session('10:00', '13:00')]).paidBreakSeconds).toBe(0);
+      expect(work([session('14:00', '19:00')]).paidBreakSeconds).toBe(0);
+    });
+
+    it('places a break after midnight on an overnight shift', () => {
+      const night: ShiftRules = {
+        ...rules,
+        hours: { ...rules.hours, startTime: '20:00', endTime: '05:00' },
+        fixedBreaks: [{ startTime: '01:00', endTime: '02:00' }],
+      };
+      const next = '2026-12-08';
+      expect(
+        work(
+          [
+            { inAt: at('20:00'), outAt: at('01:00', next) },
+            { inAt: at('02:00', next), outAt: at('05:00', next) },
+          ],
+          night,
+        ),
+      ).toMatchObject({ paidBreakSeconds: 3600, payMinutes: 540 });
+    });
+
+    it('pays the minutes a shift forgives, and no more than the shift', () => {
+      expect(work([session('10:15', '19:00')])).toMatchObject({
+        workedSeconds: 525 * 60,
+        payMinutes: 540,
+        isHalfDay: false,
+      });
+      expect(work([session('10:15', '19:10')]).payMinutes).toBe(540);
+      expect(work([session('10:16', '19:00')])).toMatchObject({
+        payMinutes: 524,
+        isHalfDay: true,
+      });
+      expect(
+        work([session('10:15', '19:00')], { ...rules, graceMinutes: null })
+          .payMinutes,
+      ).toBe(525);
+    });
+
+    it('knows a half day', () => {
+      expect(work([session('10:00', '14:29')]).isHalfDay).toBe(false);
+      expect(work([session('10:00', '14:30')]).isHalfDay).toBe(true);
+      expect(work([session('10:00', null)]).payMinutes).toBe(0);
+    });
+
+    it('never asks more than the length of the day', () => {
+      expect(dayLimits(rules, 240)).toEqual({ half: 240, full: 240 });
+      expect(dayLimits({ ...rules, fullDayMinutes: null }, 480)).toEqual({
+        half: 270,
+        full: 480,
+      });
+      expect(dayLimits({ ...rules, halfDayMinutes: null }, 540)).toEqual({
+        half: 540,
+        full: 540,
+      });
+      expect(
+        dayLimits({ halfDayMinutes: null, fullDayMinutes: null }, 540),
+      ).toBeNull();
+      expect(dayLimits(rules, 0)).toBeNull();
+    });
   });
 });

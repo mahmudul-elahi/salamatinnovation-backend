@@ -114,6 +114,16 @@ export function behaviorAt(
     : PunchBehavior.LATE;
 }
 
+/** Puts a time on a shift's day: on an overnight shift, one before its end is after midnight. */
+const placeOn =
+  (hours: DayHours | null, day: string, timeZone: string) =>
+  (time: string): Date =>
+    wallClock(
+      timeZone,
+      isOvernight(hours) && time < hours.endTime ? nextDay(day) : day,
+      time,
+    );
+
 /**
  * Times typed for a day. On an overnight shift a start before the shift's
  * end is after midnight; an end at or before the start is the next day.
@@ -124,13 +134,7 @@ export function typedTimes(
   timeZone: string,
   times: { in?: string | null; out?: string | null; inAt?: Date | null },
 ): { inAt: Date | null; outAt: Date | null } {
-  const hours = hoursOfDay(shift, day);
-  const place = (time: string) =>
-    wallClock(
-      timeZone,
-      isOvernight(hours) && time < hours.endTime ? nextDay(day) : day,
-      time,
-    );
+  const place = placeOn(hoursOfDay(shift, day), day, timeZone);
   const inAt = times.in ? place(times.in) : (times.inAt ?? null);
   if (!times.out) return { inAt, outAt: null };
   let outAt = wallClock(timeZone, day, times.out);
@@ -177,6 +181,124 @@ export const closedSeconds = (
     (sum, { from, to }) => (to ? sum + Math.round((+to - +from) / 1000) : sum),
     0,
   );
+
+/** A shift as the pay rules read it. */
+export interface ShiftRules {
+  hours: ShiftHours;
+  /** Punching in this late is on time; null: the company's tolerance. */
+  graceMinutes: number | null;
+  /** Working this long, but not a full day, is half a day; null: no rule. */
+  halfDayMinutes: number | null;
+  /** Working this long is a full day; null: the shift's length. */
+  fullDayMinutes: number | null;
+  /** Breaks at a fixed time; they are paid. */
+  fixedBreaks: readonly DayHours[];
+}
+
+/** When a fixed break is on a shift's day. */
+export function breakWindow(
+  shift: ShiftHours | null,
+  day: string,
+  timeZone: string,
+  { startTime, endTime }: DayHours,
+): { from: Date; to: Date } {
+  const from = placeOn(hoursOfDay(shift, day), day, timeZone)(startTime);
+  const { durationMinutes } = shiftLength(startTime, endTime);
+  return { from, to: new Date(from.getTime() + durationMinutes * 60_000) };
+}
+
+/**
+ * Seconds of the fixed breaks spent punched out between two sessions. Who
+ * stays punched in has them in the session already, and leaving for good
+ * is not a break, so the break counts once either way.
+ */
+export function paidBreakSeconds(
+  rules: ShiftRules | null,
+  day: string,
+  timeZone: string,
+  sessions: readonly SessionTimes[],
+): number {
+  if (!rules?.fixedBreaks.length) return 0;
+  const windows = rules.fixedBreaks
+    .map((fixed) => breakWindow(rules.hours, day, timeZone, fixed))
+    .sort((a, b) => +a.from - +b.from);
+  const sorted = [...sessions].sort((a, b) => +a.inAt - +b.inAt);
+  let seconds = 0;
+  for (const [i, { outAt }] of sorted.entries()) {
+    const next = sorted[i + 1];
+    if (!outAt || !next) continue;
+    // Overlapping breaks count once.
+    let at = +outAt;
+    for (const { from, to } of windows) {
+      const start = Math.max(at, +from);
+      const end = Math.min(+next.inAt, +to);
+      if (end <= start) continue;
+      seconds += Math.round((end - start) / 1000);
+      at = end;
+    }
+  }
+  return seconds;
+}
+
+/** From how many minutes a day is half and whole; null without the rule. */
+export function dayLimits(
+  rules: Pick<ShiftRules, 'halfDayMinutes' | 'fullDayMinutes'> | null,
+  scheduled: number,
+): { half: number; full: number } | null {
+  if (!rules || scheduled <= 0) return null;
+  const { halfDayMinutes, fullDayMinutes } = rules;
+  if (halfDayMinutes === null && fullDayMinutes === null) return null;
+  // A short day of the week never asks for more than its own length.
+  const full = Math.min(fullDayMinutes ?? scheduled, scheduled);
+  return { half: Math.min(halfDayMinutes ?? full, full), full };
+}
+
+export interface DayWork {
+  /** Closed sessions and the fixed breaks between them. */
+  workedSeconds: number;
+  paidBreakSeconds: number;
+  /** What pay looks at: the lateness a shift forgives is added. */
+  payMinutes: number;
+  /** Long enough for half a day, too short for a whole one. */
+  isHalfDay: boolean;
+}
+
+/** What was worked on a day, by the rules of its shift. */
+export function dayWork(
+  rules: ShiftRules | null,
+  day: string,
+  timeZone: string,
+  sessions: readonly SessionTimes[],
+  scheduled: number,
+): DayWork {
+  const closed = sessions.map((s) => ({ from: s.inAt, to: s.outAt }));
+  const paidBreak = paidBreakSeconds(rules, day, timeZone, sessions);
+  const workedSeconds = closedSeconds(closed) + paidBreak;
+  const limits = dayLimits(rules, scheduled);
+
+  const start = hoursOfDay(rules?.hours ?? null, day)?.startTime;
+  const first = Math.min(...sessions.map((s) => +s.inAt));
+  const late =
+    start && sessions.length > 0
+      ? Math.round((first - +wallClock(timeZone, day, start)) / 1000)
+      : 0;
+  const forgiven =
+    late > 0 && late <= (rules?.graceMinutes ?? 0) * 60
+      ? Math.min(late, Math.max(0, scheduled * 60 - workedSeconds))
+      : 0;
+  const payMinutes =
+    limits || paidBreak || forgiven
+      ? Math.floor((workedSeconds + forgiven) / 60)
+      : // Whole minutes of each session, as in Laravel.
+        closed.reduce((sum, s) => sum + Math.floor(closedSeconds([s]) / 60), 0);
+  return {
+    workedSeconds,
+    paidBreakSeconds: paidBreak,
+    payMinutes,
+    isHalfDay:
+      limits !== null && payMinutes >= limits.half && payMinutes < limits.full,
+  };
+}
 
 /** Whether the address is one of these or in one of these networks. */
 export function ipMatches(ip: string, list: readonly string[]): boolean {

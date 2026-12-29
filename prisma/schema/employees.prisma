@@ -113,6 +113,14 @@ model WorkShift {
   endTime        DateTime?             @db.Time(0)
   /// Days off every week, e.g. [FRIDAY].
   weekendDays    Weekday[]             @default([])
+  /// Short name for lists, e.g. "GEN-10".
+  code           String?               @unique @db.VarChar(50)
+  /// Punching in this late is on time; null: the company's tolerance.
+  graceMinutes   Int?
+  /// Worked at least this but less than fullDayHours: half a day.
+  halfDayHours   Decimal?              @db.Decimal(4, 2)
+  /// Worked at least this: the whole day; null: the shift's length.
+  fullDayHours   Decimal?              @db.Decimal(4, 2)
   description    String?
   days           WorkShiftDay[]
   breaks         WorkShiftBreak[]
@@ -145,6 +153,9 @@ model BreakTime {
   id               String            @id @default(uuid())
   name             String            @unique
   durationMinutes  Int
+  /// Fixed: the same time for everyone, paid. Both or neither.
+  startTime        DateTime?         @db.Time(0)
+  endTime          DateTime?         @db.Time(0)
   shifts           WorkShiftBreak[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt

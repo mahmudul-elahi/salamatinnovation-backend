@@ -41,7 +41,15 @@ const include = {
   days: true,
   breaks: {
     include: {
-      breakTime: { select: { id: true, name: true, durationMinutes: true } },
+      breakTime: {
+        select: {
+          id: true,
+          name: true,
+          durationMinutes: true,
+          startTime: true,
+          endTime: true,
+        },
+      },
     },
   },
   departments: {
@@ -82,7 +90,12 @@ export class WorkShiftsService {
     const search = query.search?.trim();
     const where: Prisma.WorkShiftWhereInput = {
       type: query.type,
-      ...(search && { name: { contains: search, mode: 'insensitive' } }),
+      ...(search && {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { code: { contains: search, mode: 'insensitive' } },
+        ],
+      }),
       ...(query.departmentId && {
         departments: { some: { departmentId: query.departmentId } },
       }),
@@ -121,6 +134,7 @@ export class WorkShiftsService {
         data: {
           name: dto.name,
           description: dto.description,
+          ...dayRules(dto, null),
           type: hours.type,
           startTime: hours.startTime ? toTimeColumn(hours.startTime) : null,
           endTime: hours.endTime ? toTimeColumn(hours.endTime) : null,
@@ -157,6 +171,7 @@ export class WorkShiftsService {
   async update(id: string, dto: UpdateWorkShiftDto): Promise<WorkShiftDto> {
     const current = await this.load(id);
     const hours = settleHours(dto, current);
+    const rules = dayRules(dto, current);
     assertWeekend(hours, dto.weekendDays ?? current.weekendDays);
     await this.assertReferences(dto);
 
@@ -166,6 +181,7 @@ export class WorkShiftsService {
         data: {
           name: dto.name,
           description: dto.description,
+          ...rules,
           type: hours.type,
           startTime: hours.startTime ? toTimeColumn(hours.startTime) : null,
           endTime: hours.endTime ? toTimeColumn(hours.endTime) : null,
@@ -345,6 +361,26 @@ function settleHours(dto: UpdateWorkShiftDto, current: Row | null): Hours {
   return { type, startTime: null, endTime: null, days: dto.days };
 }
 
+/**
+ * The fields that say what a day counts as. A half day must be shorter
+ * than a whole one, whichever of the two is sent.
+ */
+function dayRules(dto: UpdateWorkShiftDto, current: Row | null) {
+  const kept = (
+    sent: number | null | undefined,
+    was: Prisma.Decimal | null | undefined,
+  ) => (sent === undefined ? (was?.toNumber() ?? null) : sent);
+  const half = kept(dto.halfDayHours, current?.halfDayHours);
+  const full = kept(dto.fullDayHours, current?.fullDayHours);
+  if (half !== null && full !== null && half >= full) {
+    throw new BadRequestException(
+      'halfDayHours must be less than fullDayHours.',
+    );
+  }
+  const { code, graceMinutes, halfDayHours, fullDayHours } = dto;
+  return { code, graceMinutes, halfDayHours, fullDayHours };
+}
+
 /** A weekday can't be both a day off and a scheduled working day. */
 function assertWeekend(hours: Hours, weekendDays: readonly Weekday[]): void {
   const clash = (hours.days ?? []).find((day) =>
@@ -395,6 +431,10 @@ function toWorkShiftDto(row: Row): WorkShiftDto {
   return {
     id: row.id,
     name: row.name,
+    code: row.code,
+    graceMinutes: row.graceMinutes,
+    halfDayHours: row.halfDayHours?.toNumber() ?? null,
+    fullDayHours: row.fullDayHours?.toNumber() ?? null,
     type: row.type,
     startTime: hours.startTime,
     endTime: hours.endTime,
@@ -408,7 +448,11 @@ function toWorkShiftDto(row: Row): WorkShiftDto {
     ),
     weeklyMinutes: weeklyMinutes(hours),
     breakTimes: row.breaks
-      .map((b) => b.breakTime)
+      .map(({ breakTime }) => ({
+        ...breakTime,
+        startTime: breakTime.startTime && fromTimeColumn(breakTime.startTime),
+        endTime: breakTime.endTime && fromTimeColumn(breakTime.endTime),
+      }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     departments: row.departments
       .map((d) => d.department)
@@ -427,6 +471,10 @@ function snapshot(row: Row): AuditSnapshot {
   const hours = toShiftHours(row);
   return {
     name: row.name,
+    code: row.code,
+    graceMinutes: row.graceMinutes,
+    halfDayHours: row.halfDayHours?.toString() ?? null,
+    fullDayHours: row.fullDayHours?.toString() ?? null,
     type: row.type === WorkShiftType.REGULAR ? 'Regular' : 'Scheduled',
     startTime: hours.startTime,
     endTime: hours.endTime,

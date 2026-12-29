@@ -59,6 +59,11 @@ export class MonthDayDto {
   @ApiProperty({ description: 'Paid leave up to today' })
   leaveSeconds!: number;
   @ApiProperty({
+    description:
+      "Worked at least the shift's halfDayHours but less than its fullDayHours; from the next day on",
+  })
+  isHalfDay!: boolean;
+  @ApiProperty({
     type: String,
     nullable: true,
     description: 'Holiday, leave type, or the note of a mark',
@@ -71,6 +76,7 @@ export class MonthTotalsDto {
   @ApiProperty() early!: number;
   @ApiProperty() regular!: number;
   @ApiProperty() late!: number;
+  @ApiProperty({ description: 'Days with isHalfDay' }) halfDays!: number;
   @ApiProperty() absent!: number;
   @ApiProperty() off!: number;
   @ApiProperty() holiday!: number;

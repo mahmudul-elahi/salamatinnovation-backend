@@ -442,6 +442,82 @@ describe('Attendance (e2e)', () => {
     });
   });
 
+  describe('shift rules', () => {
+    const time = (value: string | null) =>
+      value && new Date(`1970-01-01T${value}:00Z`);
+    const lunch = (startTime: string | null, endTime: string | null) =>
+      prisma.breakTime.update({
+        where: { id: ids.lunch },
+        data: { startTime: time(startTime), endTime: time(endTime) },
+      });
+    const rules = (data: object) =>
+      prisma.workShift.update({ where: { id: ids.shift }, data });
+    const days: string[] = [];
+    const enter = async (ago: number, from: string, to: string) => {
+      const saved = await ok(
+        send('post', 'attendance', 'manager', {
+          employeeId: ids.worker,
+          workShiftId: ids.shift,
+          date: day(ago),
+          sessions: [{ in: from, out: to }],
+        }),
+        201,
+      );
+      days.push(saved.id);
+      return saved;
+    };
+
+    beforeAll(async () => {
+      await rules({ graceMinutes: 15, halfDayHours: 4, fullDayHours: 7.5 });
+      await lunch('13:00', '14:00');
+    });
+    afterAll(async () => {
+      for (const id of days) {
+        await send('delete', `attendance/${id}`, 'manager');
+      }
+      await rules({
+        graceMinutes: null,
+        halfDayHours: null,
+        fullDayHours: null,
+      });
+      await lunch(null, null);
+    });
+
+    it('forgive a late start within the grace', async () => {
+      expect(await enter(8, '10:15', '18:00')).toMatchObject({
+        behavior: 'REGULAR',
+        isHalfDay: false,
+      });
+      expect(await enter(9, '10:20', '18:00')).toMatchObject({
+        behavior: 'LATE',
+      });
+    });
+
+    it('tell a half day, and count the lunch taken as worked', async () => {
+      expect(await enter(10, '10:00', '15:00')).toMatchObject({
+        isHalfDay: true,
+      });
+      const saved = await ok(
+        send('post', 'attendance', 'manager', {
+          employeeId: ids.worker,
+          workShiftId: ids.shift,
+          date: day(11),
+          sessions: [
+            { in: '10:00', out: '13:00' },
+            { in: '14:00', out: '18:00' },
+          ],
+        }),
+        201,
+      );
+      days.push(saved.id);
+      expect(saved).toMatchObject({
+        workedSeconds: 8 * 3600,
+        paidBreakSeconds: 3600,
+        isHalfDay: false,
+      });
+    });
+  });
+
   describe('shift swaps', () => {
     it('are asked, approved and worked, and can be taken back', async () => {
       const evening = await prisma.workShift.create({

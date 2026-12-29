@@ -34,6 +34,7 @@ import {
   IsOptionalNotNull,
   UPDATE_DTO_OPTIONS,
 } from '../../common/validation/optional-not-null.js';
+import { UserRefDto } from '../accounting/dto/common.dto.js';
 import { toBoolean, trim, trimToNull } from '../catalog/dto/catalog-fields.js';
 import { BranchRefDto, StockVariantDto } from '../inventory/dto/common.dto.js';
 
@@ -116,6 +117,15 @@ export class CreatePreOwnedDto {
   @IsOptionalNotNull()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Marks it sold without a sale: nobody can order it, and the unit stays in stock. false lists it again',
+  })
+  @IsOptionalNotNull()
+  @IsBoolean()
+  isSold?: boolean;
 
   @ApiProperty({
     type: [String],
@@ -305,12 +315,20 @@ export class PreOwnedDto extends DeviceContentDto {
       'ON_ORDER: promised to an online customer. AWAY: not in stock, not sold (on its way to a branch, sent back…).',
   })
   state!: DeviceState;
+  @ApiProperty({ description: 'state is SOLD: by a sale, or set by hand' })
+  isSold!: boolean;
   @ApiProperty({ type: BranchRefDto, nullable: true })
   branch!: BranchRefDto | null;
   @ApiProperty({ enum: DiscountType, enumName: 'DiscountType', nullable: true })
   discountType!: DiscountType | null;
   @ApiProperty() discountValue!: string;
   @ApiProperty() isActive!: boolean;
+  @ApiProperty({
+    type: UserRefDto,
+    nullable: true,
+    description: 'Who listed it; null for devices listed before 2026-12-30',
+  })
+  createdBy!: UserRefDto | null;
   @ApiProperty() createdAt!: Date;
   @ApiProperty() updatedAt!: Date;
 }

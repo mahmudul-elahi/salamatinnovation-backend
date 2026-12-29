@@ -20,6 +20,7 @@ const worked = (behavior: PunchBehavior, hours: number, minutes = 480) => ({
   behavior,
   scheduledMinutes: minutes,
   workedSeconds: hours * 3600,
+  isHalfDay: false,
 });
 
 describe('attendance month', () => {
@@ -55,6 +56,22 @@ describe('attendance month', () => {
     });
     expect(friday).toMatchObject({ code: 'A', scheduledMinutes: 240 });
     expect(saturday).toMatchObject({ code: 'A', scheduledMinutes: 480 });
+  });
+
+  it('shows a half day once it is over', () => {
+    const half = { ...worked('REGULAR', 5), isHalfDay: true };
+    const [past, today] = monthDays(['2026-12-07', '2026-12-08'], {
+      shift,
+      worked: new Map([
+        ['2026-12-07', half],
+        ['2026-12-08', half],
+      ]),
+      joined: '2026-12-02',
+      left: null,
+      today: '2026-12-08',
+    });
+    expect([past.isHalfDay, today.isHalfDay]).toEqual([true, false]);
+    expect(monthTotals([past, today]).halfDays).toBe(1);
   });
 
   it('gives each day a code', () => {
@@ -127,12 +144,21 @@ describe('attendance month', () => {
         ['2026-12-01', leave('half')],
         ['2026-12-02', leave('full')],
         ['2026-12-03', leave('full', false)],
-        ['2026-12-04', { holiday: 'Feast', ...leave('full') }],
-        ['2026-12-05', { holiday: 'Feast', ...leave('full') }],
+        [
+          '2026-12-04',
+          { holiday: { name: 'Feast', payMultiplier: '2' }, ...leave('full') },
+        ],
+        [
+          '2026-12-05',
+          { holiday: { name: 'Feast', payMultiplier: '2' }, ...leave('full') },
+        ],
         ['2026-12-06', leave(7200)],
         [
           '2026-12-07',
-          { holiday: 'Feast', mark: { code: 'A' as const, note: 'Was open' } },
+          {
+            holiday: { name: 'Feast', payMultiplier: '2' },
+            mark: { code: 'A' as const, note: 'Was open' },
+          },
         ],
         ['2026-12-10', leave('full')],
       ]),

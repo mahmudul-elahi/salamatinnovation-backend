@@ -115,6 +115,7 @@ src/
     telesales/            calls of the telesales team and their results
     cms/                  website content: pages, sliders, blog, outlets, careers, reviews, messages
     promotions/           coupons, timed offers, elite tiers and points, EMI plans
+    payment-corrections/  putting payments right, on locked days with approval
     pre-owned/            used devices for sale, devices customers want to sell us
     closing/              counting and locking the day, closing report, bank deposits, withdrawals and transfers
     attendance/           punches, breaks, correction requests, monthly attendance report
@@ -170,6 +171,7 @@ Staff are managed as employees: a sign-in account plus an HR profile.
 
 - Fields: name, email, phone, gender (`MALE`, `FEMALE`, `OTHER`), designation, department, employee status, joining date (`YYYY-MM-DD`), base salary (string with up to 2 decimals), optional work shift, account status (`isActive`), role, and assigned shops (branches, optional for users who work in every branch).
 - Work shifts have working hours as 24-hour `HH:mm`, local time at the branch. A `REGULAR` shift has one `startTime`/`endTime` for every working day (`08:00` to `16:00`; an end before the start is an overnight shift, `22:00` to `06:00`); a `SCHEDULED` shift has `days` with its own hours per weekday. Both can have `weekendDays`, break times (`/api/break-times`) and `departmentIds`. Responses add `durationMinutes`, `crossesMidnight` and `weeklyMinutes`. An employee works their own shift (`workShiftId` on the employee), else their department's shift when it has exactly one.
+- A work shift can have a `code`, `graceMinutes` (a start that late is not late, and is paid), `halfDayHours` and `fullDayHours` (between them a day pays half, or whole with a paid half-day leave; under `halfDayHours` only the hours worked). A break time with `startTime` and `endTime` is fixed: once per shift in that window, and paid. The rules are in `src/modules/attendance/attendance-rules.ts` and `src/modules/payroll/payroll-calculator.ts`.
 - Employee statuses are a managed list with a label and a unique code key (`PERMANENT` and `PROBATION` exist from the start). Departments, designations, statuses and work shifts cannot be deleted while an employee uses them.
 - A new active employee gets an email with a link to `${APP_URL}/set-password?token=...` (valid 7 days, single use). The frontend page posts `{ token, newPassword }` to `POST /api/auth/reset-password`. Until then they cannot sign in; afterwards "Forgot password" works as usual. `POST /api/employees/:id/invite` sends a fresh link.
 - Setting `isActive: false` (account status Inactive) signs the employee out everywhere and blocks sign-in at once; they stay in lists (filter with `isActive`). Nobody can deactivate or delete themselves.
@@ -375,6 +377,9 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 | `POST /api/advances` `{ type: RECEIVABLE\|PAYABLE, contactId, amount, paymentMethodId?, date?, note? }` (Idempotency-Key required) | `payments:receive` / `payments:send` |
 | `GET /api/payments[?direction=&kind=&status=&contactId=&paymentMethodId=&documentType=&documentId=&from=&to=&branchId=&search=]`, `GET /api/payments/:id`, `GET /api/payments/:id/voucher` (PDF) | `payments:read` |
 | `POST /api/payments/:id/void` `{ reason? }` | `payments:void` |
+| `POST /api/payments/:id/correct` `{ paymentMethodId?, paidAmount, reason? }` (Idempotency-Key required; the ID of a payment, refund, sale, purchase, return or expense) | `payments:receive` (IN) / `payments:send` (OUT), and `payments:void` on an open day |
+| `GET /api/payment-corrections[?status=&branchId=&documentId=&includeDirect=&search=]`, `GET /api/payment-corrections/:id` | `payments:read` |
+| `POST /api/payment-corrections/:id/approve`, `/reject` `{ comment? }` | `payments:approve_corrections`, never on your own request |
 | `GET /api/ledgers[?balanceSide=debit\|credit&role=&branchId=&search=]`, `GET /api/contacts/:id/ledger[?from=&to=&branchId=]` | `ledgers:read` |
 | `GET /api/contacts/:id/ledger/download?format=pdf\|xlsx`; document `ledgers.contact` | `ledgers:export` |
 | `GET /api/receivables`, `GET /api/payables` `[?asOf=&branchId=&search=]` (with ageing) | `ledgers:read` |
@@ -560,7 +565,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 
 | Endpoint | Permission |
 | --- | --- |
-| `/api/pre-owned`, `POST /:id/images`, `PUT /:id/images/order`, `DELETE /:id/images/:imageId` | `pre_owned:read`, `:write`, `:delete` |
+| `/api/pre-owned` (`isSold` marks one sold by hand), `POST /:id/images`, `PUT /:id/images/order`, `DELETE /:id/images/:imageId` | `pre_owned:read`, `:write`, `:delete` |
 | `GET`, `PUT /api/seo/pre-owned/:productId` | `seo:read`, `:write` |
 | `/api/sell-device-requests` (list, read, answer, delete) | `sell_device_requests:read`, `:write`, `:delete` |
 | `GET /api/contacts/:id/sell-requests` | `online_customers:read` |
@@ -712,7 +717,7 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 | Endpoint | Permission |
 | --- | --- |
 | `GET /api/holidays`, `GET /api/holidays/calendar?from=&to=` | signed in |
-| `POST`, `PATCH`, `DELETE /api/holidays` | `holidays:write` |
+| `POST`, `PATCH`, `DELETE /api/holidays` (`payMultiplier`, default `2`: what hours worked that day pay in all) | `holidays:write` |
 | `GET /api/events/me`, `PUT`, `DELETE /api/events/:id/rsvp` | its audience |
 | `/api/events` | `events:read`, `events:write` |
 | `GET /api/announcements/me`, `POST /api/announcements/:id/acknowledge` | its audience |

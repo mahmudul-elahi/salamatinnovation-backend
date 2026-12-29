@@ -307,6 +307,76 @@ describe('Employees (e2e)', () => {
       expect(data(after).breakTimes).toEqual([]);
     });
 
+    it('have a code, day rules and a lunch at a fixed time', async () => {
+      const send = (method: 'post' | 'patch', path: string, body: object) =>
+        http()[method](`/api/${path}`).set(auth('superAdmin')).send(body);
+      const lunch = await send('post', 'break-times', {
+        name: `E2E ${tag} Fixed lunch`,
+        startTime: '13:00',
+        endTime: '14:00',
+      });
+      expect(lunch.status, JSON.stringify(lunch.body)).toBe(201);
+      expect(data(lunch)).toMatchObject({
+        startTime: '13:00',
+        endTime: '14:00',
+        durationMinutes: 60,
+      });
+      const shift = {
+        name: `E2E ${tag} Rules`,
+        code: `${tag}-R`,
+        startTime: '09:00',
+        endTime: '18:00',
+        graceMinutes: 15,
+        halfDayHours: 4.5,
+        fullDayHours: 8.75,
+        breakTimeIds: [data(lunch).id],
+      };
+      const made = await send('post', 'work-shifts', shift);
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const { breakTimeIds: _, ...shown } = shift;
+      expect(data(made)).toMatchObject({
+        ...shown,
+        breakTimes: [{ startTime: '13:00', endTime: '14:00' }],
+      });
+      const found = await http()
+        .get('/api/work-shifts')
+        .query({ search: `${tag}-r` })
+        .set(auth('superAdmin'));
+      expect(data(found).items).toHaveLength(1);
+
+      const again = await send('post', 'work-shifts', {
+        ...shift,
+        name: `E2E ${tag} Same code`,
+      });
+      expect(again.status).toBe(409);
+      const path = `work-shifts/${data(made).id}`;
+      for (const [on, body] of [
+        [path, { halfDayHours: 9 }],
+        [path, { graceMinutes: -1 }],
+        [`break-times/${data(lunch).id}`, { endTime: null }],
+        [`break-times/${data(lunch).id}`, { startTime: '25:00' }],
+      ] as const) {
+        const res = await send('patch', on, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+      }
+      const none = {
+        code: null,
+        graceMinutes: null,
+        halfDayHours: null,
+        fullDayHours: null,
+      };
+      expect(data(await send('patch', path, none))).toMatchObject(none);
+      const free = await send('patch', `break-times/${data(lunch).id}`, {
+        startTime: null,
+        endTime: null,
+      });
+      expect(data(free)).toMatchObject({
+        startTime: null,
+        endTime: null,
+        durationMinutes: 60,
+      });
+    });
+
     it('refuse hours that do not fit the shift type', async () => {
       for (const body of [
         { name: `E2E ${tag} S1`, type: 'SCHEDULED' },

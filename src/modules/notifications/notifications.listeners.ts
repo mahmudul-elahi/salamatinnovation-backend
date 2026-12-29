@@ -28,6 +28,12 @@ import {
   type OrderPlacedEvent,
 } from '../orders/orders.events.js';
 import {
+  PAYMENT_CORRECTION_REQUESTED_EVENT,
+  PAYMENT_CORRECTION_REVIEWED_EVENT,
+  type PaymentCorrectionRequestedEvent,
+  type PaymentCorrectionReviewedEvent,
+} from '../payment-corrections/payment-corrections.events.js';
+import {
   PAYRUN_APPROVED_EVENT,
   type PayrunApprovedEvent,
 } from '../payroll/payroll.constants.js';
@@ -121,6 +127,43 @@ export class NotificationsListeners {
       type: 'payroll.payslip',
       title: `Your payslip for ${event.period} is ready`,
       data: { payrunId: event.payrunId },
+    });
+  }
+
+  @OnEvent(PAYMENT_CORRECTION_REQUESTED_EVENT, {
+    async: true,
+    suppressErrors: true,
+  })
+  async paymentCorrectionRequested(
+    event: PaymentCorrectionRequestedEvent,
+  ): Promise<void> {
+    await this.notifications.notifyPermission(
+      'payments:approve_corrections',
+      {
+        type: 'payments.correction_requested',
+        title: `${event.requestedBy} asks to correct the payment of ${event.documentNumber} on ${event.date}`,
+        body: event.reason,
+        data: { paymentCorrectionId: event.correctionId },
+      },
+      { branchId: event.branchId, exceptUserId: event.requestedById },
+    );
+  }
+
+  /** Tells who asked and who decided. */
+  @OnEvent(PAYMENT_CORRECTION_REVIEWED_EVENT, {
+    async: true,
+    suppressErrors: true,
+  })
+  async paymentCorrectionReviewed(
+    event: PaymentCorrectionReviewedEvent,
+  ): Promise<void> {
+    const outcome =
+      event.status === ReviewStatus.APPROVED ? 'approved' : 'rejected';
+    await this.notifications.notify(event.userIds, {
+      type: 'payments.correction_reviewed',
+      title: `The payment correction of ${event.documentNumber} on ${event.date} was ${outcome}`,
+      body: event.comment ?? undefined,
+      data: { paymentCorrectionId: event.correctionId, status: event.status },
     });
   }
 

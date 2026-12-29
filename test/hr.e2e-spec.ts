@@ -459,6 +459,12 @@ describe('Leave, communications and assets (e2e)', () => {
         }),
         201,
       );
+      expect(holiday.payMultiplier).toBe('2');
+      const rate = (payMultiplier: string) =>
+        send('patch', `holidays/${holiday.id}`, 'manager', { payMultiplier });
+      expect((await ok(rate('1.5'))).payMultiplier).toBe('1.5');
+      await ok(rate('0.5'), 400);
+      await ok(rate('2'));
       const calendar = await ok(
         send(
           'get',

@@ -8,6 +8,8 @@ model Holiday {
   endDate       DateTime     @db.Date
   /// Also on the same days of every later year.
   repeatsYearly Boolean      @default(false)
+  /// What hours worked that day pay, times the normal rate.
+  payMultiplier Decimal      @default(2) @db.Decimal(4, 2)
   description   String?      @db.VarChar(1000)
   departments   Department[] @relation("holiday_departments")
   createdAt     DateTime     @default(now())

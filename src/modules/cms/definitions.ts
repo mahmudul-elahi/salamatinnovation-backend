@@ -34,7 +34,10 @@ export const PAGES: ContentDef = {
   search: ['title', 'slug'],
   filter: ofStore,
   orderBy: newest,
-  include: { storefront: ref },
+  include: { storefront: ref, createdBy: ref },
+  prepare(data, { current, actorId }) {
+    if (!current) data.createdById = actorId;
+  },
   slug: 'per-store',
   images: {
     'primary-logo': {

@@ -741,7 +741,12 @@ describe('Promotions and used devices (e2e)', () => {
       );
       const device = await ok(send('post', 'pre-owned', body), 201);
       ids.device = device.id;
-      expect(device).toMatchObject({ state: 'AVAILABLE', price: '800.00' });
+      expect(device).toMatchObject({
+        state: 'AVAILABLE',
+        price: '800.00',
+        isSold: false,
+        createdBy: { name: expect.any(String) },
+      });
       await refuse(send('post', 'pre-owned', body), 409, 'listed already');
       expect(await left()).toContain('Only 4 of');
 
@@ -752,6 +757,7 @@ describe('Promotions and used devices (e2e)', () => {
         regularPrice: '900.00',
       });
       expect(JSON.stringify(detail)).not.toContain(S(2));
+      expect(detail).not.toHaveProperty('createdBy');
       const filters = await shop('/filters');
       expect(JSON.stringify(filters)).toContain(ids.value);
       const models = await shop(`/models?search=${tag}`);
@@ -793,6 +799,36 @@ describe('Promotions and used devices (e2e)', () => {
       await ok(act(mine.id, 'cancel'));
     });
 
+    it('can be marked sold by hand, and listed again', async () => {
+      const set = (isSold: boolean) =>
+        send('patch', `pre-owned/${ids.device}`, { isSold });
+      const states = async (state: string) =>
+        (
+          await ok(send('get', `pre-owned?state=${state}&search=${S(2)}`))
+        ).items.map((d: { id: string }) => d.id);
+      expect(await ok(set(true))).toMatchObject({
+        state: 'SOLD',
+        isSold: true,
+      });
+      expect(await listed()).toEqual([]);
+      expect(await states('SOLD')).toEqual([ids.device]);
+      expect(await states('AVAILABLE')).toEqual([]);
+      expect(await states('AWAY')).toEqual([]);
+      const order = () => ({ items: [line()], ...delivery() });
+      expect(
+        (await send('post', 'storefront/orders', order(), null)).status,
+      ).toBeGreaterThanOrEqual(400);
+      expect(await ok(set(false))).toMatchObject({
+        state: 'AVAILABLE',
+        isSold: false,
+      });
+      expect(await listed()).toEqual([ids.device]);
+
+      const { order: placed } = await guest([line()]);
+      await refuse(set(true), 409, 'An order has this device');
+      await ok(act(placed.id, 'cancel'));
+    });
+
     it('set aside, that unit stays; another one does not replace it', async () => {
       const { order } = await guest([line()]);
       await refuse(
@@ -830,9 +866,14 @@ describe('Promotions and used devices (e2e)', () => {
     });
 
     it('sold at the counter for its own price, it shows as sold', async () => {
+      const set = (isSold: boolean) =>
+        send('patch', `pre-owned/${ids.device}`, { isSold });
+      await ok(set(true));
       const sale = await ok(sell({ items: [{ serial: S(2) }] }), 201);
       expect(sale.grandTotal).toBe('800.00');
       expect(await listed()).toEqual([]);
+      await refuse(set(false), 409, 'sold by a sale');
+      expect(await ok(set(true))).toMatchObject({ isSold: true });
       expect(
         (await shop(`?values=${ids.value}&includeSold=true`)).items,
       ).toMatchObject([{ id: ids.device, isAvailable: false }]);

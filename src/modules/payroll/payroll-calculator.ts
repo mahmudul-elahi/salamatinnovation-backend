@@ -21,6 +21,8 @@ export interface Attended {
   /** Of the shift worked that day. */
   scheduledMinutes: number;
   late: boolean;
+  /** From how many minutes the day is half and whole; null: as worked. */
+  limits: { half: number; full: number } | null;
 }
 
 export interface PayDay {
@@ -34,11 +36,14 @@ export interface PayDay {
   onLeave: boolean;
   /** Paid leave for a part of a working day. */
   leaveMinutes: number;
+  /** Worked on a holiday: the hours pay this many times the rate. */
+  holidayRate: string | null;
 }
 
 /**
  * What each day of the period counts as. Days off, holidays and whole days
- * of paid leave are paid in full, and work on them adds nothing (Laravel).
+ * of paid leave are paid in full. Work on them adds nothing (Laravel),
+ * except on a holiday, which pays its hours again by its multiplier.
  */
 export function payDays(
   days: readonly string[],
@@ -68,8 +73,12 @@ export function payDays(
       attended,
       onLeave: false,
       leaveMinutes: 0,
+      holidayRate:
+        attended && !away?.mark ? (away?.holiday?.payMultiplier ?? null) : null,
     };
-    if (date < joined) return { ...day, kind: 'before', attended: null };
+    if (date < joined) {
+      return { ...day, kind: 'before', attended: null, holidayRate: null };
+    }
     if (away?.mark && away.mark.code !== 'A') return { ...day, kind: 'paid' };
     if (!away?.mark) {
       const off = shift !== null && !hoursOfDay(shift, date);
@@ -125,6 +134,8 @@ export interface PayWork {
   /** Paid days and paid leave included. */
   countedMinutes: number;
   overtimeMinutes: number;
+  /** Worked on holidays, paid extra. */
+  holidayMinutes: number;
 }
 
 export type SkipReason =
@@ -157,6 +168,23 @@ export const netOf = (
     ),
   );
 
+/** Nothing to compare with when the day has no hours. */
+const limitsOf = (day: PayDay) =>
+  day.scheduled > 0 ? (day.attended?.limits ?? null) : null;
+
+/**
+ * What the time worked on a day counts as. With a shift's half-day rule,
+ * enough for a whole day is the shift, enough for half is half of it, and
+ * less is only what was worked.
+ */
+function workCounts(day: PayDay): number {
+  const minutes = day.attended?.minutes ?? 0;
+  const limits = limitsOf(day);
+  if (!limits) return minutes;
+  if (minutes >= limits.full) return day.scheduled;
+  return minutes >= limits.half ? day.scheduled / 2 : minutes;
+}
+
 /** Laravel's PayrunCalculationService for one employee. */
 export function calculatePay(input: {
   days: readonly PayDay[];
@@ -185,6 +213,7 @@ export function calculatePay(input: {
     scheduledMinutes: 0,
     countedMinutes: 0,
     overtimeMinutes: 0,
+    holidayMinutes: 0,
   };
   if (basis === PayBasis.NONE) {
     const items = [
@@ -198,9 +227,18 @@ export function calculatePay(input: {
   const counted = (d: PayDay) => {
     if (d.kind === 'before') return 0;
     if (d.kind === 'paid') return d.scheduled;
-    const minutes = d.attended?.minutes ?? 0;
+    const worked = d.attended?.minutes ?? 0;
+    const full = limitsOf(d)?.full;
+    // Leave and work that reach a whole day together are one.
+    if (full && worked + d.leaveMinutes >= full) return d.scheduled;
+    const minutes = workCounts(d);
     return Math.max(minutes, Math.min(d.scheduled, minutes + d.leaveMinutes));
   };
+  /** Beyond a shift with a half-day rule: it can't make up for other days. */
+  const beyond = (d: PayDay) =>
+    d.kind === 'work' && limitsOf(d)
+      ? Math.max(0, d.attended!.minutes - d.scheduled)
+      : 0;
   const scheduled = days.reduce((sum, d) => sum + d.scheduled, 0);
   const time = days.reduce((sum, d) => sum + counted(d), 0);
   let earned: Decimal;
@@ -209,17 +247,19 @@ export function calculatePay(input: {
     if (scheduled === 0) return 'NO_SHIFT';
     const perMinute = basic.div(scheduled);
     earned = perMinute.times(Math.min(time, scheduled));
-    if (input.considerOvertime && time > scheduled) {
-      work.overtimeMinutes = time - scheduled;
+    const extra =
+      Math.max(0, time - scheduled) +
+      days.reduce((sum, d) => sum + beyond(d), 0);
+    if (input.considerOvertime && extra > 0) {
+      work.overtimeMinutes = extra;
       overtime = perMinute.times(work.overtimeMinutes).times(OVERTIME_RATE);
     }
   } else {
     earned = total(days, (d) => {
       if (d.kind === 'before') return 0;
-      if (d.kind === 'paid' || d.attended) return rate(d);
-      return d.scheduled > 0
-        ? rate(d).times(d.leaveMinutes).div(d.scheduled)
-        : 0;
+      if (d.kind === 'paid') return rate(d);
+      if (d.attended && !limitsOf(d)) return rate(d);
+      return d.scheduled > 0 ? rate(d).times(counted(d)).div(d.scheduled) : 0;
     });
     if (input.considerOvertime) {
       for (const d of worked) {
@@ -231,6 +271,26 @@ export function calculatePay(input: {
         );
       }
     }
+  }
+  // The holiday is paid already, so its hours add the rest of the multiple;
+  // hours beyond the shift are not, and count when overtime does.
+  let holiday = new Decimal(0);
+  for (const d of days) {
+    if (!d.holidayRate || !d.attended || scheduled === 0) continue;
+    const { minutes } = d.attended;
+    const within = d.scheduled > 0 ? Math.min(minutes, d.scheduled) : minutes;
+    const after = input.considerOvertime ? minutes - within : 0;
+    work.holidayMinutes += within + after;
+    holiday = holiday.plus(
+      basic
+        .div(scheduled)
+        .times(
+          new Decimal(d.holidayRate)
+            .minus(1)
+            .times(within)
+            .plus(new Decimal(d.holidayRate).times(after)),
+        ),
+    );
   }
   work.scheduledMinutes = Math.round(scheduled);
   work.countedMinutes = Math.round(time);
@@ -248,6 +308,13 @@ export function calculatePay(input: {
       type: PayslipItemType.EARNING,
       label: 'Overtime',
       amount: money(overtime),
+    });
+  }
+  if (holiday.gt(0)) {
+    items.push({
+      type: PayslipItemType.EARNING,
+      label: 'Holiday work',
+      amount: money(holiday),
     });
   }
   const add = (value: ComponentValue, gross: Decimal) => {

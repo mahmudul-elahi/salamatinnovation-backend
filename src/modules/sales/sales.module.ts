@@ -36,6 +36,6 @@ import { SalesService } from './services/sales.service.js';
     SaleReturnsService,
     SaleReturnInvoiceDocument,
   ],
-  exports: [SalesService],
+  exports: [SalesService, SaleReturnsService],
 })
 export class SalesModule {}

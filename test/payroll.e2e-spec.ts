@@ -506,6 +506,61 @@ describe('Payroll (e2e)', () => {
     expect(draft.totalNet).toBe('15000.00');
   });
 
+  it('pays by the rules of the shift, and more for a holiday worked', async () => {
+    const holiday = await prisma.holiday.create({
+      data: {
+        name: `${tag} Feast`,
+        startDate: new Date('2025-08-10'),
+        endDate: new Date('2025-08-10'),
+        payMultiplier: 2,
+        departments: { connect: { id: ids.department } },
+      },
+    });
+    await prisma.workShift.update({
+      where: { id: ids.shift },
+      data: { graceMinutes: 15, halfDayHours: 4, fullDayHours: 7.5 },
+    });
+    const work = (date: string, from: string, to: string) =>
+      prisma.attendanceDay.create({
+        data: {
+          employeeId: ids.worker,
+          date: new Date(date),
+          branchId: ids.a,
+          workShiftId: ids.shift,
+          scheduledMinutes: 480,
+          behavior: 'REGULAR',
+          sessions: {
+            create: {
+              inAt: new Date(`${date}T${from}:00+06:00`),
+              outAt: new Date(`${date}T${to}:00+06:00`),
+            },
+          },
+        },
+      });
+    // A whole day (10 minutes late), a half day, and the holiday.
+    await work('2025-08-05', '10:10', '18:00');
+    await work('2025-08-06', '10:00', '15:00');
+    await work('2025-08-10', '10:00', '18:00');
+    const draft = await ok(
+      runPayroll({ from: '2025-08-01', to: '2025-08-31' }),
+      201,
+    );
+    const [row] = await slips(draft.id);
+    const detail = await ok(send('get', `payslips/${row.id}`, 'manager'));
+    // 30000 over 31 days is 967.74 a day: 1 day, half a day and the paid
+    // holiday, then the holiday's hours once more.
+    expect(detail).toMatchObject({
+      earnings: '3387.09',
+      items: [
+        { type: 'BASIC', amount: '2419.35' },
+        { type: 'EARNING', label: 'Holiday work', amount: '967.74' },
+      ],
+      work: { attendedDays: 3, holidayMinutes: 480 },
+    });
+    await ok(send('delete', `payruns/${draft.id}`, 'manager'), 204);
+    await prisma.holiday.delete({ where: { id: holiday.id } });
+  });
+
   it('shows what a plain payrun would do', async () => {
     expect(await ok(send('get', 'payruns/defaults', 'manager'))).toMatchObject({
       basis: 'HOURLY',

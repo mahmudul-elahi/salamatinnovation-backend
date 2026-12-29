@@ -189,3 +189,49 @@ model PaymentAllocation {
   @@index([documentType, documentId])
   @@map("payment_allocations")
 }
+
+/// A payment method or amount put right from the daily closing. On an open
+/// day it is booked at once; on a locked day it waits for approval and is
+/// booked on the day it is approved.
+model PaymentCorrection {
+  id             String         @id @default(uuid())
+  branchId       String
+  branch         Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  /// The id it was asked for with: a payment, refund or document.
+  targetId       String
+  /// SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN, EXPENSE, INCOME; PAYMENT
+  /// when the payment paid several documents or none.
+  documentType   String         @db.VarChar(40)
+  documentId     String
+  documentNumber String         @db.VarChar(40)
+  /// The day whose money was wrong.
+  date           DateTime       @db.Date
+  /// The payment, refund or entry it replaces; null when nothing was paid.
+  oldPaymentId   String?
+  oldMethodId    String?
+  oldMethod      PaymentMethod? @relation("PaymentCorrectionOld", fields: [oldMethodId], references: [id], onDelete: Restrict)
+  oldPaidAmount  Decimal        @db.Decimal(15, 4)
+  newMethodId    String?
+  newMethod      PaymentMethod? @relation("PaymentCorrectionNew", fields: [newMethodId], references: [id], onDelete: Restrict)
+  newPaidAmount  Decimal        @db.Decimal(15, 4)
+  reason         String?        @db.VarChar(1000)
+  /// The day was locked, so someone else had to approve it.
+  needsApproval  Boolean
+  status         ReviewStatus   @default(PENDING)
+  requestedById  String?
+  requestedBy    User?          @relation("PaymentCorrectionRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  reviewedById   String?
+  reviewedBy     User?          @relation("PaymentCorrectionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?
+  comment        String?        @db.VarChar(1000)
+  /// The day its journal entries carry; null until it is booked.
+  bookedOn       DateTime?      @db.Date
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([branchId, status, createdAt])
+  @@index([documentType, documentId])
+  @@index([targetId, status])
+  @@index([requestedById])
+  @@map("payment_corrections")
+}

@@ -181,6 +181,10 @@ model PreOwned {
   officialWarranty String?             @db.VarChar(255)
   description      String?
   isActive         Boolean             @default(true)
+  /// Marked sold by someone, without a sale; the unit stays in stock.
+  soldByHand       Boolean             @default(false)
+  createdById      String?
+  createdBy        User?               @relation("PreOwnedCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   /// The first is the thumbnail.
   images           PreOwnedImage[]
   attributes       PreOwnedAttribute[]

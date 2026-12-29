@@ -24,6 +24,7 @@ import { formatEmployeeCode } from '../../employees/employee-row.js';
 import { EmployeesService } from '../../employees/services/employees.service.js';
 import { toShiftHours } from '../../employees/services/work-shifts.service.js';
 import {
+  fromTimeColumn,
   resolveWorkShift,
   type ShiftHours,
 } from '../../employees/work-shift-time.js';
@@ -35,25 +36,33 @@ import { overtime } from '../attendance-month.js';
 import {
   behaviorAt,
   closedSeconds,
+  type DayWork,
+  dayWork,
   localClock,
   punchDay,
   scheduledMinutes,
+  type ShiftRules,
 } from '../attendance-rules.js';
 import type {
   AttendanceBreakDto,
   AttendanceDto,
+  BreakOptionDto,
   PunchPlaceDto,
 } from '../dto/attendance.dto.js';
 
 type Tx = Prisma.TransactionClient;
 
+export const breakTimeSelect = {
+  id: true,
+  name: true,
+  durationMinutes: true,
+  startTime: true,
+  endTime: true,
+} satisfies Prisma.BreakTimeSelect;
+
 export const shiftInclude = {
   days: true,
-  breaks: {
-    include: {
-      breakTime: { select: { id: true, name: true, durationMinutes: true } },
-    },
-  },
+  breaks: { include: { breakTime: { select: breakTimeSelect } } },
 } satisfies Prisma.WorkShiftInclude;
 
 export type ShiftRow = Prisma.WorkShiftGetPayload<{
@@ -118,9 +127,7 @@ export const dayInclude = {
     orderBy: { inAt: 'asc' },
   },
   breaks: {
-    include: {
-      breakTime: { select: { id: true, name: true, durationMinutes: true } },
-    },
+    include: { breakTime: { select: breakTimeSelect } },
     orderBy: { startedAt: 'asc' },
   },
 } satisfies Prisma.AttendanceDayInclude;
@@ -292,7 +299,7 @@ export class AttendanceSupport {
       date,
       timeZone,
       firstInAt,
-      punchToleranceMinutes,
+      shift?.graceMinutes ?? punchToleranceMinutes,
     );
   }
 
@@ -324,12 +331,14 @@ export class AttendanceSupport {
   }
 
   async toDto(row: DayRow): Promise<AttendanceDto> {
-    const workedSeconds = worked(row);
+    const zone = await this.zoneOf(row.branch);
+    const { workedSeconds, paidBreakSeconds, isHalfDay } = work(row, zone);
+    const date = toCalendarDate(row.date);
     return {
       id: row.id,
       employee: employeeRef(row.employee),
-      date: toCalendarDate(row.date),
-      timeZone: await this.zoneOf(row.branch),
+      date,
+      timeZone: zone,
       branch: row.branch && {
         id: row.branch.id,
         code: row.branch.code,
@@ -345,8 +354,10 @@ export class AttendanceSupport {
       lastOutAt: row.sessions.findLast((s) => s.outAt)?.outAt ?? null,
       scheduledMinutes: row.scheduledMinutes,
       workedSeconds,
+      paidBreakSeconds,
       breakSeconds: breakSeconds(row),
       overtimeSeconds: overtime(workedSeconds, row.scheduledMinutes),
+      isHalfDay: isHalfDay && date < localClock(zone, new Date()).day,
       note: row.note,
       sessions: await Promise.all(
         row.sessions.map(async (s) => ({
@@ -371,6 +382,32 @@ export class AttendanceSupport {
 export const hoursOf = (shift: ShiftRow | null): ShiftHours | null =>
   shift && toShiftHours(shift);
 
+/** The shift with what it says about lateness, half days and breaks. */
+export const rulesOf = (shift: ShiftRow | null): ShiftRules | null =>
+  shift && {
+    hours: toShiftHours(shift),
+    graceMinutes: shift.graceMinutes,
+    halfDayMinutes: toMinutes(shift.halfDayHours),
+    fullDayMinutes: toMinutes(shift.fullDayHours),
+    fixedBreaks: shift.breaks.flatMap(({ breakTime }) => {
+      const { startTime, endTime } = breakTimeRef(breakTime);
+      return startTime && endTime ? [{ startTime, endTime }] : [];
+    }),
+  };
+
+const toMinutes = (hours: Prisma.Decimal | null) =>
+  hours && Math.round(hours.toNumber() * 60);
+
+export const breakTimeRef = (
+  row: Prisma.BreakTimeGetPayload<{ select: typeof breakTimeSelect }>,
+): BreakOptionDto => ({
+  id: row.id,
+  name: row.name,
+  durationMinutes: row.durationMinutes,
+  startTime: row.startTime && fromTimeColumn(row.startTime),
+  endTime: row.endTime && fromTimeColumn(row.endTime),
+});
+
 export const swappedHours = (
   shifts: ReadonlyMap<string, ShiftRow> | undefined,
 ): Map<string, ShiftHours> =>
@@ -388,8 +425,23 @@ export function shiftOptions(worker: Worker): ShiftRow[] {
   return choice.source === 'choose' ? choice.options : [];
 }
 
-export const worked = (row: Pick<DayRow, 'sessions'>): number =>
-  closedSeconds(row.sessions.map((s) => ({ from: s.inAt, to: s.outAt })));
+/** What was worked on a day clocked in this time zone. */
+export const work = (
+  row: {
+    date: Date;
+    scheduledMinutes: number;
+    workShift: ShiftRow | null;
+    sessions: { inAt: Date; outAt: Date | null }[];
+  },
+  timeZone: string,
+): DayWork =>
+  dayWork(
+    rulesOf(row.workShift),
+    toCalendarDate(row.date),
+    timeZone,
+    row.sessions,
+    row.scheduledMinutes,
+  );
 
 export const breakSeconds = (row: Pick<DayRow, 'breaks'>): number =>
   closedSeconds(row.breaks.map((b) => ({ from: b.startedAt, to: b.endedAt })));
@@ -398,7 +450,7 @@ export const breakDto = (
   row: DayRow['breaks'][number],
 ): AttendanceBreakDto => ({
   id: row.id,
-  breakTime: row.breakTime,
+  breakTime: row.breakTime && breakTimeRef(row.breakTime),
   startedAt: row.startedAt,
   endedAt: row.endedAt,
 });

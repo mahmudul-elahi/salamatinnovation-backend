@@ -26,6 +26,7 @@ export interface WorkedDay {
   behavior: PunchBehavior;
   scheduledMinutes: number;
   workedSeconds: number;
+  isHalfDay: boolean;
 }
 
 export interface MonthDay {
@@ -38,6 +39,8 @@ export interface MonthDay {
   overtimeSeconds: number;
   /** Paid leave, hours and half days included; up to today. */
   leaveSeconds: number;
+  /** Over, and worked for half a day only (the shift's halfDayHours). */
+  isHalfDay: boolean;
   /** The holiday, the leave type, or the note of a manager's mark. */
   label: string | null;
 }
@@ -74,7 +77,8 @@ export function monthDays(
     const away = employed ? input.away?.get(date) : undefined;
     const leave = away?.leave;
     const label =
-      (away?.mark ? away.mark.note : (away?.holiday ?? leave?.name)) ?? null;
+      (away?.mark ? away.mark.note : (away?.holiday?.name ?? leave?.name)) ??
+      null;
     const minutes = scheduledMinutes(shift, date);
     const partSeconds =
       !leave?.isPaid || leave.part === 'full' || date > today
@@ -94,6 +98,7 @@ export function monthDays(
         workedSeconds: day.workedSeconds,
         overtimeSeconds: overtime(day.workedSeconds, day.scheduledMinutes),
         leaveSeconds: partSeconds,
+        isHalfDay: day.isHalfDay && date < today,
         label,
       };
     }
@@ -125,6 +130,7 @@ export function monthDays(
           : code === 'A' && !away?.mark
             ? partSeconds
             : 0,
+      isHalfDay: false,
       label,
     };
   });
@@ -135,6 +141,7 @@ export interface MonthTotals {
   early: number;
   regular: number;
   late: number;
+  halfDays: number;
   absent: number;
   off: number;
   holiday: number;
@@ -155,6 +162,7 @@ export function monthTotals(days: readonly MonthDay[]): MonthTotals {
     early: count((d) => d.behavior === PunchBehavior.EARLY),
     regular: count((d) => d.behavior === PunchBehavior.REGULAR),
     late: count((d) => d.behavior === PunchBehavior.LATE),
+    halfDays: count((d) => d.isHalfDay),
     absent: count((d) => d.code === 'A'),
     off: count((d) => d.code === 'OFF'),
     holiday: count((d) => d.code === 'H'),

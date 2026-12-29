@@ -57,12 +57,13 @@ model Branch {
   orders            Order[]
   stockReservations StockReservation[]
 
-  pages       Page[]
-  seoConfig   SeoConfig?
-  sliders     Slider[]
-  faqs        Faq[]
-  newsPosts   NewsPost[]
-  teamMembers TeamMember[]
+  pages              Page[]
+  seoConfig          SeoConfig?
+  sliders            Slider[]
+  faqs               Faq[]
+  newsPosts          NewsPost[]
+  teamMembers        TeamMember[]
+  paymentCorrections PaymentCorrection[]
 
   shipments Shipment[]
 

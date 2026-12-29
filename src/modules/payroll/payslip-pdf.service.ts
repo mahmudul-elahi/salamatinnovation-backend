@@ -81,6 +81,9 @@ export class PayslipPdfService {
           work.overtimeMinutes > 0
             ? `, ${hours(work.overtimeMinutes)} overtime.`
             : '.',
+          work.holidayMinutes > 0
+            ? ` ${hours(work.holidayMinutes)} hours worked on holidays.`
+            : '',
         ].join(''),
         color: MUTED,
       });

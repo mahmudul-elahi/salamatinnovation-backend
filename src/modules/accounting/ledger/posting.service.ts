@@ -39,6 +39,15 @@ export interface PostedEntry {
   number: string;
 }
 
+/** The day an entry was booked on. */
+export async function entryDate(tx: Tx, id: string): Promise<Date> {
+  const { date } = await tx.journalEntry.findUniqueOrThrow({
+    where: { id },
+    select: { date: true },
+  });
+  return date;
+}
+
 /**
  * The only writer of journal entries: every module posts through it. It
  * refuses days the branch has closed, finds the accounts, checks that the lines balance and that each account

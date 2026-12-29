@@ -37,9 +37,10 @@ export const onOpenOrder = (exceptOrderId?: string) =>
     },
   }) satisfies Prisma.OrderItemWhereInput;
 
-/** Here, and promised to nobody (else). */
+/** Here, not marked sold, and promised to nobody (else). */
 export const deviceIsFree = (exceptOrderId?: string) =>
   ({
+    soldByHand: false,
     serialUnit: {
       status: SerialStatus.IN_STOCK,
       branch: { isActive: true },

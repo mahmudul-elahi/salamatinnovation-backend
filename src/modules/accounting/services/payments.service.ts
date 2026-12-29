@@ -47,8 +47,10 @@ import type {
 } from '../dto/payment.dto.js';
 import {
   type AllocationPlan,
+  dueOf,
   type OpenDocument,
   planAllocation,
+  sum,
 } from '../ledger/allocation.js';
 import { JournalSource, paymentSource } from '../ledger/journal-sources.js';
 import { paymentLines } from '../ledger/posting-rules.js';
@@ -117,6 +119,36 @@ export interface PreparedMove {
   method: { id: string; directorId: string | null } | null;
   date: Date;
 }
+
+/** What a payment should have been. */
+export interface MoneyCorrection {
+  /** 0: no money moved after all. */
+  amount: Decimal;
+  method: { id: string; directorId: string | null } | null;
+  /** The day it is booked on. */
+  date: Date;
+  note: string;
+}
+
+const corrected = (
+  direction: PaymentDirection,
+  branchId: string,
+  contact: { id: string; name: string },
+  { amount, method, date, note }: MoneyCorrection,
+): PreparedMove => ({
+  input: {
+    direction,
+    contactId: contact.id,
+    paymentMethodId: method?.id ?? null,
+    amount: amount.toFixed(4),
+    note,
+  },
+  branchId,
+  amount,
+  contact,
+  method,
+  date,
+});
 
 /** The number series a payment in each direction may use. */
 export const PAYMENT_SERIES: Record<PaymentDirection, DocumentType[]> = {
@@ -273,62 +305,188 @@ export class PaymentsService {
 
     await this.prisma.$transaction(async (tx) => {
       await lockContact(tx, current.contactId, current.branchId);
-      const [locked] = await tx.$queryRaw<{ status: PaymentStatus }[]>`
-        SELECT status FROM payments WHERE id = ${id} FOR UPDATE`;
-      if (!locked) throw new NotFoundException('Payment not found.');
-      if (locked.status !== PaymentStatus.POSTED) {
-        throw new ConflictException(`${current.number} is already voided.`);
-      }
-      const created = new Decimal(current.advanceCreated.toString());
-      if (created.gt(0)) {
-        const left = await advanceBalance(
-          tx,
-          current.contactId,
-          current.branchId,
-          current.direction,
-        );
-        if (left.lt(created)) {
-          throw new ConflictException(
-            `${current.number} left an advance of ${created.toFixed(2)}, and only ${left.toFixed(2)} of the contact's advance is unused now: later payments used it. Void those first.`,
-          );
-        }
-      }
-      const reversal = await this.posting.reverse(tx, current.journalEntryId, {
-        date,
-        sourceType: JournalSource.PaymentVoid,
-        sourceId: current.id,
-        reference: current.number,
-        memo: dto.reason
-          ? `Void of ${current.number}: ${dto.reason}`
-          : `Void of ${current.number}`,
-        userId: user.id,
-      });
-      await this.unsettle(tx, current);
-      const saved = await tx.payment.update({
-        where: { id },
-        data: {
-          status: PaymentStatus.VOIDED,
-          voidEntryId: reversal.id,
-          voidedById: user.id,
-          voidedAt: new Date(),
-          voidReason: dto.reason ?? null,
-        },
-        include: detailInclude,
-      });
-      await this.audit.record(
-        {
-          entityType: AuditEntity.Payment,
-          entityId: id,
-          entityLabel: current.number,
-          action: AuditAction.UPDATED,
-          before: snapshot(current),
-          after: snapshot(saved),
-        },
-        tx,
-      );
+      await this.voidIn(tx, user.id, current, date, dto.reason ?? null);
     });
     this.announce(AccountingEvent.PaymentVoided, current);
     return this.findById(scope, id);
+  }
+
+  /** The caller holds the contact's lock. */
+  private async voidIn(
+    tx: Tx,
+    userId: string,
+    current: PaymentRow,
+    date: Date,
+    reason: string | null,
+  ): Promise<void> {
+    const [locked] = await tx.$queryRaw<{ status: PaymentStatus }[]>`
+      SELECT status FROM payments WHERE id = ${current.id} FOR UPDATE`;
+    if (!locked) throw new NotFoundException('Payment not found.');
+    if (locked.status !== PaymentStatus.POSTED) {
+      throw new ConflictException(`${current.number} is already voided.`);
+    }
+    const created = new Decimal(current.advanceCreated.toString());
+    if (created.gt(0)) {
+      const left = await advanceBalance(
+        tx,
+        current.contactId,
+        current.branchId,
+        current.direction,
+      );
+      if (left.lt(created)) {
+        throw new ConflictException(
+          `${current.number} left an advance of ${created.toFixed(2)}, and only ${left.toFixed(2)} of the contact's advance is unused now: later payments used it. Void those first.`,
+        );
+      }
+    }
+    const reversal = await this.posting.reverse(tx, current.journalEntryId, {
+      date,
+      sourceType: JournalSource.PaymentVoid,
+      sourceId: current.id,
+      reference: current.number,
+      memo: reason
+        ? `Void of ${current.number}: ${reason}`
+        : `Void of ${current.number}`,
+      userId,
+    });
+    await this.unsettle(tx, current);
+    const saved = await tx.payment.update({
+      where: { id: current.id },
+      data: {
+        status: PaymentStatus.VOIDED,
+        voidEntryId: reversal.id,
+        voidedById: userId,
+        voidedAt: new Date(),
+        voidReason: reason,
+      },
+      include: detailInclude,
+    });
+    await this.audit.record(
+      {
+        entityType: AuditEntity.Payment,
+        entityId: current.id,
+        entityLabel: current.number,
+        action: AuditAction.UPDATED,
+        before: snapshot(current),
+        after: snapshot(saved),
+      },
+      tx,
+    );
+  }
+
+  /**
+   * Voids a payment and records it again with another method or amount, both
+   * on `date`. It keeps paying the same documents; null when nothing is left
+   * to pay. The caller checked the user's rights, and announces it.
+   */
+  async correctIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    current: PaymentRow,
+    to: MoneyCorrection,
+  ): Promise<string | null> {
+    await lockContact(tx, current.contactId, current.branchId);
+    await this.sequences.lock(tx, PAYMENT_SERIES[current.direction]);
+    await this.voidIn(tx, user.id, current, to.date, to.note);
+    if (to.amount.isZero()) return null;
+    return this.record(
+      tx,
+      user,
+      corrected(current.direction, current.branchId, current.contact, to),
+      () => this.planAgain(tx, current, to.amount),
+    );
+  }
+
+  /** Records a payment of one document that had none; as `correctIn()`. */
+  async payDocumentIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    document: {
+      type: string;
+      id: string;
+      direction: PaymentDirection;
+      branchId: string;
+      contact: { id: string; name: string };
+    },
+    to: MoneyCorrection,
+  ): Promise<string> {
+    const { direction, branchId, contact } = document;
+    await lockContact(tx, contact.id, branchId);
+    await this.sequences.lock(tx, PAYMENT_SERIES[direction]);
+    return this.record(
+      tx,
+      user,
+      corrected(direction, branchId, contact, to),
+      async () => {
+        const [open] = await this.settlements
+          .get(document.type)!
+          .lock(tx, [document.id]);
+        if (!open) throw new NotFoundException('Document not found.');
+        const due = dueOf(open);
+        if (to.amount.gt(due)) {
+          throw new BadRequestException(
+            `${open.number} has ${due.toFixed(2)} due; ${to.amount.toFixed(2)} is more.`,
+          );
+        }
+        return {
+          allocations: [{ document: open, amount: to.amount }],
+          settled: to.amount,
+          advanceUsed: new Decimal(0),
+          advanceCreated: new Decimal(0),
+        };
+      },
+    );
+  }
+
+  /**
+   * How a corrected amount spreads, once the old payment is voided: what each
+   * document had, then the advance it left, then what the documents still
+   * owe. More than that is refused, unless the payment left an advance.
+   */
+  private async planAgain(
+    tx: Tx,
+    old: PaymentRow,
+    amount: Decimal,
+  ): Promise<AllocationPlan> {
+    const used = new Decimal(old.advanceUsed.toString());
+    const kept = new Decimal(old.advanceCreated.toString());
+    const documents = new Map<string, OpenDocument>();
+    const types = [...new Set(old.allocations.map((a) => a.documentType))];
+    for (const type of types.sort((a, b) => a.localeCompare(b))) {
+      const ids = old.allocations
+        .filter((a) => a.documentType === type)
+        .map((a) => a.documentId);
+      for (const document of await this.settlements.get(type)!.lock(tx, ids)) {
+        documents.set(document.id, document);
+      }
+    }
+    let left = amount.plus(used);
+    const allocations = old.allocations.map((a) => {
+      const document = documents.get(a.documentId)!;
+      const take = Decimal.min(left, a.amount.toString(), dueOf(document));
+      left = left.minus(take);
+      return { document, amount: take };
+    });
+    left = left.minus(Decimal.min(left, kept));
+    for (const allocation of allocations) {
+      const due = dueOf(allocation.document).minus(allocation.amount);
+      const more = Decimal.min(left, due);
+      allocation.amount = allocation.amount.plus(more);
+      left = left.minus(more);
+    }
+    if (left.gt(0) && kept.isZero() && allocations.length > 0) {
+      throw new BadRequestException(
+        `${amount.toFixed(2)} is ${left.toFixed(2)} more than what ${allocations.map((a) => a.document.number).join(', ')} can still take.`,
+      );
+    }
+    const settled = sum(allocations.map((a) => a.amount));
+    const advanceUsed = Decimal.min(used, settled);
+    return {
+      allocations: allocations.filter((a) => a.amount.gt(0)),
+      settled,
+      advanceUsed,
+      advanceCreated: amount.plus(advanceUsed).minus(settled),
+    };
   }
 
   /**
@@ -371,6 +529,10 @@ export class PaymentsService {
         advance,
       ),
     );
+  }
+
+  announceVoided(payment: PaymentRow): void {
+    this.announce(AccountingEvent.PaymentVoided, payment);
   }
 
   async announceCreated(id: string): Promise<void> {

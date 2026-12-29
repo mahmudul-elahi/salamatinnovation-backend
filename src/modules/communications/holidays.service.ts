@@ -120,6 +120,7 @@ export class HolidaysService {
         startDate: fromCalendarDate(startDate),
         endDate: fromCalendarDate(endDate),
         repeatsYearly: dto.repeatsYearly,
+        payMultiplier: dto.payMultiplier,
         description: dto.description,
         departments: links(dto.departmentIds, !before),
       };
@@ -170,6 +171,7 @@ const toDto = (row: Row) => ({
   startDate: toCalendarDate(row.startDate),
   endDate: toCalendarDate(row.endDate),
   repeatsYearly: row.repeatsYearly,
+  payMultiplier: row.payMultiplier.toString(),
   departments: row.departments,
   description: row.description,
 });
@@ -179,6 +181,7 @@ const snapshot = (row: Row): AuditSnapshot => ({
   startDate: toCalendarDate(row.startDate),
   endDate: toCalendarDate(row.endDate),
   repeatsYearly: row.repeatsYearly,
+  payMultiplier: row.payMultiplier.toString(),
   description: row.description,
   departments: row.departments.map((d) => d.name),
 });

@@ -12,6 +12,7 @@ import {
   type DocPaymentStatus,
   FilePurpose,
   MoneyEntryKind,
+  type MoneyEntryPayment,
   PaymentDirection,
   PaymentStatus,
   Prisma,
@@ -41,10 +42,17 @@ import type { OpenDocument } from '../../accounting/ledger/allocation.js';
 import { directorAccountId } from '../../accounting/ledger/chart.js';
 import { JournalSource } from '../../accounting/ledger/journal-sources.js';
 import type { AccountRef } from '../../accounting/ledger/posting-rules.js';
-import { PostingService } from '../../accounting/ledger/posting.service.js';
+import {
+  entryDate,
+  PostingService,
+} from '../../accounting/ledger/posting.service.js';
 import { AccountingSupport } from '../../accounting/services/accounting-support.js';
 import { lockContact } from '../../accounting/services/contact-accounts.js';
-import { PaymentsService } from '../../accounting/services/payments.service.js';
+import {
+  type MoneyCorrection,
+  PAYMENT_SERIES,
+  PaymentsService,
+} from '../../accounting/services/payments.service.js';
 import {
   paymentStatusFor,
   SettlementRegistry,
@@ -579,32 +587,12 @@ export class MoneyEntriesService implements OnModuleInit {
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lock(tx, current);
       assertDue(locked, amount);
-      const entry = await this.posting.post(tx, {
-        branchId: locked.branchId,
+      await this.payIn(tx, user, locked, {
+        amount,
+        method,
         date,
-        sourceType: JournalSource.ExpensePayment,
-        sourceId: id,
-        reference: locked.number,
-        memo: [locked.title, dto.note].filter(Boolean).join(': '),
-        userId: user.id,
-        lines: expensePaymentLines(
-          await this.posting.moneyAccount(tx, method),
-          method.id,
-          amount,
-        ),
+        note: dto.note ?? null,
       });
-      await tx.moneyEntryPayment.create({
-        data: {
-          moneyEntryId: id,
-          date,
-          amount: amount.toFixed(4),
-          paymentMethodId: method.id,
-          note: dto.note ?? null,
-          journalEntryId: entry.id,
-          createdById: user.id,
-        },
-      });
-      await this.savePaid(tx, locked, decimal(locked.paidAmount).plus(amount));
     });
     return this.findById(scope, kind, id);
   }
@@ -628,28 +616,172 @@ export class MoneyEntriesService implements OnModuleInit {
           'Payment not found on this expense. One made by a supplier payment is voided with POST /payments/:id/void.',
         );
       }
-      if (payment.status !== PaymentStatus.POSTED) {
-        throw new ConflictException('The payment is already voided.');
-      }
-      await this.posting.reverse(tx, payment.journalEntryId, {
-        date: today < payment.date ? payment.date : today,
-        sourceType: JournalSource.ExpensePaymentVoid,
-        sourceId: id,
-        reference: locked.number,
-        memo: `Void of a payment for ${locked.number}`,
-        userId: user.id,
-      });
-      await tx.moneyEntryPayment.update({
-        where: { id: paymentId },
-        data: { status: PaymentStatus.VOIDED },
-      });
-      await this.savePaid(
+      await this.voidPaymentIn(
         tx,
+        user,
         locked,
-        decimal(locked.paidAmount).minus(payment.amount.toString()),
+        payment,
+        today < payment.date ? payment.date : today,
       );
     });
     return this.findById(scope, MoneyEntryKind.EXPENSE, id);
+  }
+
+  /** Pays an expense without a supplier. */
+  private async payIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    row: MoneyEntryRow,
+    payment: {
+      amount: Decimal;
+      method: { id: string; directorId: string | null };
+      date: Date;
+      note: string | null;
+    },
+  ): Promise<void> {
+    const { amount, method, date, note } = payment;
+    const entry = await this.posting.post(tx, {
+      branchId: row.branchId,
+      date,
+      sourceType: JournalSource.ExpensePayment,
+      sourceId: row.id,
+      reference: row.number,
+      memo: [row.title, note].filter(Boolean).join(': '),
+      userId: user.id,
+      lines: expensePaymentLines(
+        await this.posting.moneyAccount(tx, method),
+        method.id,
+        amount,
+      ),
+    });
+    await tx.moneyEntryPayment.create({
+      data: {
+        moneyEntryId: row.id,
+        date,
+        amount: amount.toFixed(4),
+        paymentMethodId: method.id,
+        note,
+        journalEntryId: entry.id,
+        createdById: user.id,
+      },
+    });
+    await this.savePaid(tx, row, decimal(row.paidAmount).plus(amount));
+  }
+
+  private async voidPaymentIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    row: MoneyEntryRow,
+    payment: MoneyEntryPayment,
+    date: Date,
+  ): Promise<void> {
+    if (payment.status !== PaymentStatus.POSTED) {
+      throw new ConflictException('The payment is already voided.');
+    }
+    await this.posting.reverse(tx, payment.journalEntryId, {
+      date,
+      sourceType: JournalSource.ExpensePaymentVoid,
+      sourceId: row.id,
+      reference: row.number,
+      memo: `Void of a payment for ${row.number}`,
+      userId: user.id,
+    });
+    await tx.moneyEntryPayment.update({
+      where: { id: payment.id },
+      data: { status: PaymentStatus.VOIDED },
+    });
+    await this.savePaid(
+      tx,
+      row,
+      decimal(row.paidAmount).minus(payment.amount.toString()),
+    );
+  }
+
+  /**
+   * Puts right how an expense was paid: when it was recorded, by a later
+   * payment (`paymentId`), or not at all. Everything is booked on the date
+   * given; the expense keeps its own. Returns the supplier payment it made,
+   * if it made one. (A supplier payment is corrected by PaymentsService.)
+   */
+  async correctIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    current: MoneyEntryRow,
+    paymentId: string | null,
+    to: MoneyCorrection,
+  ): Promise<string | null> {
+    let row = await this.lock(tx, current);
+    const total = decimal(row.amount);
+    if (to.amount.gt(total)) {
+      throw new BadRequestException(
+        `${row.number} is ${total.toFixed(2)}; ${to.amount.toFixed(2)} is more.`,
+      );
+    }
+    await this.sequences.lock(tx, PAYMENT_SERIES.OUT);
+    const again = async () => (await this.row(row.kind, row.id, tx))!;
+    if (paymentId) {
+      const payment = await tx.moneyEntryPayment.findUniqueOrThrow({
+        where: { id: paymentId },
+      });
+      await this.voidPaymentIn(tx, user, row, payment, to.date);
+      row = await again();
+    } else if (row.paymentMethodId) {
+      const inFull = to.amount.eq(total);
+      if (!inFull && row.contactId) {
+        await this.checkContact(row.kind, row.contactId, true);
+      }
+      await this.reverse(tx, user, row, 'changed', to.date);
+      const { entryId } = await this.post(
+        tx,
+        user,
+        {
+          kind: row.kind,
+          branchId: row.branchId,
+          title: row.title,
+          note: row.note,
+          date: to.date,
+          amount: total,
+          categoryId: row.accountId,
+          directorId: null,
+          contactId: row.contactId,
+          method: inFull ? to.method : null,
+        },
+        row.number,
+        row.id,
+      );
+      const paid = inFull ? total : new Decimal(0);
+      const saved = await tx.moneyEntry.update({
+        where: { id: row.id },
+        data: {
+          journalEntryId: entryId,
+          paymentMethodId: inFull ? to.method!.id : null,
+          paidAmount: paid.toFixed(4),
+          paymentStatus: paymentStatusFor(total, paid),
+        },
+        include,
+      });
+      await this.record(tx, AuditAction.UPDATED, row, saved);
+      if (inFull) return null;
+      row = saved;
+    }
+    if (to.amount.isZero()) return null;
+    assertDue(row, to.amount);
+    if (row.contact) {
+      return this.payments.payDocumentIn(
+        tx,
+        user,
+        {
+          type: row.kind,
+          id: row.id,
+          direction: PaymentDirection.OUT,
+          branchId: row.branchId,
+          contact: row.contact,
+        },
+        to,
+      );
+    }
+    await this.payIn(tx, user, row, { ...to, method: to.method! });
+    return null;
   }
 
   // ------------------------------------------------------------ attachments
@@ -871,9 +1003,11 @@ export class MoneyEntriesService implements OnModuleInit {
     user: AuthenticatedUser,
     row: MoneyEntryRow,
     why: 'changed' | 'deleted',
+    on?: Date,
   ): Promise<void> {
     await this.posting.reverse(tx, row.journalEntryId, {
-      date: row.date,
+      // Its own day, which is later than the document's once corrected.
+      date: on ?? (await entryDate(tx, row.journalEntryId)),
       sourceType: JournalSource.MoneyEntryReversal,
       sourceId: row.id,
       reference: row.number,

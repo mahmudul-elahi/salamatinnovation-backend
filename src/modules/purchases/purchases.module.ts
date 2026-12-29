@@ -33,6 +33,6 @@ import { PurchasesService } from './services/purchases.service.js';
     PurchaseInvoiceDocument,
     PurchaseReturnInvoiceDocument,
   ],
-  exports: [PurchasesService, PurchaseSupport],
+  exports: [PurchasesService, PurchaseReturnsService, PurchaseSupport],
 })
 export class PurchasesModule {}

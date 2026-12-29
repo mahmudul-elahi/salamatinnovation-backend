@@ -190,6 +190,9 @@ export class SiteContent {
     });
     return {
       ...this.content.toDto(PAGES, row),
+      // Who made it is for staff.
+      createdBy: undefined,
+      createdById: undefined,
       blocks: shownBlocks(row.blocks as PageBlock[]),
     };
   }

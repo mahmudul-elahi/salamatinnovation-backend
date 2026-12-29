@@ -44,6 +44,8 @@ import type {
 } from '../dto/attendance.dto.js';
 import {
   AttendanceSupport,
+  breakTimeRef,
+  breakTimeSelect,
   dayInclude,
   type DayRow,
   employeeName,
@@ -57,7 +59,7 @@ import { PunchesService } from './punches.service.js';
 type Tx = Prisma.TransactionClient;
 
 const breakInclude = {
-  breakTime: { select: { id: true, name: true, durationMinutes: true } },
+  breakTime: { select: breakTimeSelect },
   day: {
     select: {
       employee: { select: employeeRefSelect },
@@ -437,7 +439,7 @@ const toBreakDto = (
   row: Prisma.AttendanceBreakGetPayload<{ include: typeof breakInclude }>,
 ): EmployeeBreakDto => ({
   id: row.id,
-  breakTime: row.breakTime,
+  breakTime: row.breakTime && breakTimeRef(row.breakTime),
   startedAt: row.startedAt,
   endedAt: row.endedAt,
   employee: employeeRef(row.day.employee),

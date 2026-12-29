@@ -136,6 +136,15 @@ export class ShiftRefDto {
 
 export class BreakOptionDto extends ShiftRefDto {
   @ApiProperty() durationMinutes!: number;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '13:00',
+    description: 'A fixed break: the same time for everyone, paid',
+  })
+  startTime!: string | null;
+  @ApiProperty({ type: String, nullable: true, example: '14:00' })
+  endTime!: string | null;
 }
 
 export class AttendanceBreakDto {
@@ -165,7 +174,10 @@ export class TodayDto {
   @ApiProperty() workFromHome!: boolean;
   @ApiProperty({ ...STATUS, nullable: true }) status!: AttendanceStatus | null;
   @ApiProperty({ ...BEHAVIOR, nullable: true }) behavior!: PunchBehavior | null;
-  @ApiProperty({ description: 'Finished sessions' }) workedSeconds!: number;
+  @ApiProperty({
+    description: 'Finished sessions, and fixed breaks between them',
+  })
+  workedSeconds!: number;
   @ApiProperty({ description: 'Finished breaks' }) breakSeconds!: number;
   @ApiProperty({ type: AttendanceBreakDto, nullable: true })
   currentBreak!: AttendanceBreakDto | null;
@@ -244,11 +256,22 @@ export class AttendanceDto {
   @ApiProperty({ type: Date, nullable: true }) firstInAt!: Date | null;
   @ApiProperty({ type: Date, nullable: true }) lastOutAt!: Date | null;
   @ApiProperty() scheduledMinutes!: number;
-  @ApiProperty() workedSeconds!: number;
+  @ApiProperty({ description: 'Finished sessions and paidBreakSeconds' })
+  workedSeconds!: number;
+  @ApiProperty({
+    description:
+      'Fixed breaks spent punched out between two sessions: they count as worked',
+  })
+  paidBreakSeconds!: number;
   @ApiProperty({ description: 'Not taken off the worked time' })
   breakSeconds!: number;
   @ApiProperty({ description: 'Worked beyond the shift' })
   overtimeSeconds!: number;
+  @ApiProperty({
+    description:
+      "Worked at least the shift's halfDayHours but less than its fullDayHours; from the next day on",
+  })
+  isHalfDay!: boolean;
   @ApiProperty({ type: String, nullable: true }) note!: string | null;
   @ApiProperty({ type: [AttendanceSessionDto] })
   sessions!: AttendanceSessionDto[];

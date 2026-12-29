@@ -596,7 +596,13 @@ export const PERMISSIONS = [
     name: 'payments:void',
     module: 'accounting',
     description:
-      'Void payments: the money is taken back out and what they paid is due again',
+      'Void payments: the money is taken back out and what they paid is due again. Also corrects a payment on an open day',
+  },
+  {
+    name: 'payments:approve_corrections',
+    module: 'accounting',
+    description:
+      "Approve or reject corrections of payments on locked days, other people's only",
   },
   {
     name: 'ledgers:read',

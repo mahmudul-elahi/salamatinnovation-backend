@@ -21,6 +21,7 @@ import {
   IsString,
   IsUUID,
   Max,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -114,6 +115,21 @@ export class CreateHolidayDto {
   @Ids('Only for these departments; none: everyone')
   departmentIds?: string[];
 
+  @ApiPropertyOptional({
+    example: '2',
+    default: '2',
+    description:
+      'What hours worked on the holiday pay in all, times the normal rate: from 1 (nothing extra) to 10. The holiday itself is paid either way, so 2 adds one more time the rate',
+  })
+  @IsOptionalNotNull()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'number' ? String(value) : value,
+  )
+  @Matches(/^([1-9](\.\d{1,2})?|10(\.0{1,2})?)$/, {
+    message: 'payMultiplier must be from 1 to 10 with up to 2 decimals',
+  })
+  payMultiplier?: string;
+
   @OptionalText(1000)
   description?: string | null;
 }
@@ -129,6 +145,7 @@ export class HolidayDto {
   @ApiProperty({ example: '2026-12-16' }) startDate!: string;
   @ApiProperty({ example: '2026-12-16' }) endDate!: string;
   @ApiProperty() repeatsYearly!: boolean;
+  @ApiProperty({ example: '2' }) payMultiplier!: string;
   @ApiProperty({ type: [NamedRefDto] }) departments!: NamedRefDto[];
   @ApiProperty({ type: String, nullable: true }) description!: string | null;
 }

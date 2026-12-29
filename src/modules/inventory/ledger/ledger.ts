@@ -457,6 +457,16 @@ export async function postStock(
   for (const [unitId, data] of unitUpdates) {
     await tx.serialUnit.update({ where: { id: unitId }, data });
   }
+  // Really sold now, so a return lists a used device again.
+  const sold = [...unitUpdates]
+    .filter(([, data]) => data.status === SerialStatus.SOLD)
+    .map(([unitId]) => unitId);
+  if (sold.length > 0) {
+    await tx.preOwned.updateMany({
+      where: { serialUnitId: { in: sold }, soldByHand: true },
+      data: { soldByHand: false },
+    });
+  }
   for (const id of [...dirty].sort()) {
     const [branchId, variantId] = id.split('|');
     const level = levels.get(id)!;

@@ -14,6 +14,7 @@ import {
   ReturnCondition,
   SaleItemKind,
   StockReason,
+  type SaleReturnSettlement,
   SystemAccount,
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
@@ -40,6 +41,7 @@ import {
 import { JournalSource } from '../../accounting/ledger/journal-sources.js';
 import { credit, debit } from '../../accounting/ledger/posting-rules.js';
 import { PostingService } from '../../accounting/ledger/posting.service.js';
+import type { MoneyCorrection } from '../../accounting/services/payments.service.js';
 import { AccountingSupport } from '../../accounting/services/accounting-support.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
@@ -612,37 +614,74 @@ export class SaleReturnsService {
       if (!settlement) {
         throw new NotFoundException('Refund or deduction not found.');
       }
-      if (settlement.status !== PaymentStatus.POSTED) {
-        throw new ConflictException('It is already voided.');
-      }
-      const amount = decimal(settlement.amount);
-      if (settlement.saleId) {
-        const [sale] = await saleSettlement.lock(tx, [settlement.saleId]);
-        const paid = sale.paid.minus(amount);
-        await saleSettlement.setPaid(
-          tx,
-          sale.id,
-          paid,
-          statusFor(sale.total, paid),
-        );
-      }
-      if (settlement.journalEntryId) {
-        await this.posting.reverse(tx, settlement.journalEntryId, {
-          date: today < settlement.date ? settlement.date : today,
-          sourceType: JournalSource.SaleRefundVoid,
-          sourceId: id,
-          reference: settlement.number,
-          memo: `Void of a refund for ${locked.number}`,
-          userId: user.id,
-        });
-      }
-      await tx.saleReturnSettlement.update({
-        where: { id: settlementId },
-        data: { status: PaymentStatus.VOIDED },
-      });
-      await this.saveSettled(tx, locked, amount.neg());
+      await this.voidIn(
+        tx,
+        user,
+        locked,
+        settlement,
+        today < settlement.date ? settlement.date : today,
+      );
     });
     return this.findById(scope, id);
+  }
+
+  /** Voids a refund (`settlementId`) and gives it again as it should be. */
+  async correctIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    current: SaleReturnRow,
+    settlementId: string | null,
+    to: MoneyCorrection,
+  ): Promise<void> {
+    let row = await this.lock(tx, current, false);
+    await this.sequences.lock(tx, [DocumentType.SALE_RETURN_REFUND]);
+    if (settlementId) {
+      const settlement = await tx.saleReturnSettlement.findUniqueOrThrow({
+        where: { id: settlementId },
+      });
+      await this.voidIn(tx, user, row, settlement, to.date);
+      row = (await this.row(row.id, tx))!;
+    }
+    if (to.amount.isZero()) return;
+    await this.payBack(tx, user, row, { ...to, method: to.method! });
+  }
+
+  private async voidIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    row: SaleReturnRow,
+    settlement: SaleReturnSettlement,
+    date: Date,
+  ): Promise<void> {
+    if (settlement.status !== PaymentStatus.POSTED) {
+      throw new ConflictException('It is already voided.');
+    }
+    const amount = decimal(settlement.amount);
+    if (settlement.saleId) {
+      const [sale] = await saleSettlement.lock(tx, [settlement.saleId]);
+      const paid = sale.paid.minus(amount);
+      await saleSettlement.setPaid(
+        tx,
+        sale.id,
+        paid,
+        statusFor(sale.total, paid),
+      );
+    }
+    if (settlement.journalEntryId) {
+      await this.posting.reverse(tx, settlement.journalEntryId, {
+        date,
+        sourceType: JournalSource.SaleRefundVoid,
+        sourceId: row.id,
+        reference: settlement.number,
+        memo: `Void of a refund for ${row.number}`,
+        userId: user.id,
+      });
+    }
+    await tx.saleReturnSettlement.update({
+      where: { id: settlement.id },
+      data: { status: PaymentStatus.VOIDED },
+    });
+    await this.saveSettled(tx, row, amount.neg());
   }
 
   // ---------------------------------------------------------------- helpers
@@ -1025,7 +1064,7 @@ export class SaleReturnsService {
       amount: Decimal;
       date: Date;
       note: string | null;
-      method: Method;
+      method: Pick<Method, 'id' | 'directorId'>;
     },
   ): Promise<void> {
     const { amount, date, note, method } = refund;

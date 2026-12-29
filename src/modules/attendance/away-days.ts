@@ -9,6 +9,7 @@ import {
   toCalendarDate,
 } from '../../common/time/calendar-date.js';
 import {
+  type HolidayOnDay,
   holidaysByDay,
   loadHolidays,
 } from '../communications/holiday-dates.js';
@@ -17,7 +18,7 @@ import {
 export interface AwayDay {
   /** A manager's word, over everything else here. */
   mark?: { code: 'A' | 'OFF' | 'H'; note: string | null };
-  holiday?: string;
+  holiday?: HolidayOnDay;
   leave?: {
     name: string;
     isPaid: boolean;
@@ -70,8 +71,13 @@ export async function loadAwayDays(
   };
   for (const { userId, departmentId } of workers) {
     result.set(userId, new Map());
-    for (const [day, name] of holidaysByDay(holidays, from, to, departmentId)) {
-      at(userId, day).holiday = name;
+    for (const [day, holiday] of holidaysByDay(
+      holidays,
+      from,
+      to,
+      departmentId,
+    )) {
+      at(userId, day).holiday = holiday;
     }
   }
   for (const leave of leaves) {

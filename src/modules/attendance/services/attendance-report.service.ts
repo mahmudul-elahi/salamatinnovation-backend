@@ -22,7 +22,7 @@ import {
   type WorkedDay,
 } from '../attendance-month.js';
 import { loadAwayDays } from '../away-days.js';
-import { closedSeconds, localClock } from '../attendance-rules.js';
+import { localClock } from '../attendance-rules.js';
 import type {
   AttendanceReportDto,
   AttendanceReportQueryDto,
@@ -34,10 +34,11 @@ import {
   AttendanceSupport,
   employeeRef,
   hoursOf,
+  shiftInclude,
   shiftOptions,
   swappedHours,
   type Worker,
-  worked,
+  work,
   workerSelect,
 } from './attendance-support.js';
 
@@ -150,7 +151,10 @@ export class AttendanceReportService {
       workShift: shiftOptions(worker)[0]?.name ?? null,
       lastInAt: day?.sessions[0]?.inAt ?? null,
       lastOutAt: day?.sessions.findLast((s) => s.outAt)?.outAt ?? null,
-      todaySeconds: day && toCalendarDate(day.date) === today ? worked(day) : 0,
+      todaySeconds:
+        day && toCalendarDate(day.date) === today
+          ? work(day, await this.support.zoneOf(day.branch)).workedSeconds
+          : 0,
     };
   }
 
@@ -174,6 +178,8 @@ export class AttendanceReportService {
         date: true,
         behavior: true,
         scheduledMinutes: true,
+        branch: { select: { timezone: true } },
+        workShift: { include: shiftInclude },
         sessions: { select: { inAt: true, outAt: true } },
       },
     });
@@ -189,17 +195,21 @@ export class AttendanceReportService {
       days[0],
       days.at(-1)!,
     );
+    const companyZone = await this.support.companyZone();
     const byWorker = new Map<string, Map<string, WorkedDay>>();
     for (const row of rows) {
       const own = byWorker.get(row.employeeId) ?? new Map<string, WorkedDay>();
       byWorker.set(row.employeeId, own);
+      const { workedSeconds, isHalfDay } = work(
+        row,
+        row.branch?.timezone ?? companyZone,
+      );
       own.set(toCalendarDate(row.date), {
         id: row.id,
         behavior: row.behavior,
         scheduledMinutes: row.scheduledMinutes,
-        workedSeconds: closedSeconds(
-          row.sessions.map((s) => ({ from: s.inAt, to: s.outAt })),
-        ),
+        workedSeconds,
+        isHalfDay: isHalfDay && row.sessions.every((session) => session.outAt),
       });
     }
     return new Map(

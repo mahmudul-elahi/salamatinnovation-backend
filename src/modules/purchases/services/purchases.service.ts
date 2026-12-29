@@ -32,9 +32,13 @@ import {
 } from '../../accounting/dto/common.dto.js';
 import { type OpenDocument, sum } from '../../accounting/ledger/allocation.js';
 import { JournalSource } from '../../accounting/ledger/journal-sources.js';
-import { PostingService } from '../../accounting/ledger/posting.service.js';
+import {
+  entryDate,
+  PostingService,
+} from '../../accounting/ledger/posting.service.js';
 import { AccountingSupport } from '../../accounting/services/accounting-support.js';
 import {
+  type MoneyCorrection,
   PAYMENT_SERIES,
   PaymentsService,
   type PreparedMove,
@@ -536,6 +540,47 @@ export class PurchasesService implements OnModuleInit {
     return this.findById(scope, PurchaseKind.UNRECORDED, id);
   }
 
+  /**
+   * Another method for a purchase without a supplier. It is always paid in
+   * full: nobody could be owed the rest.
+   */
+  async correctIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    current: PurchaseRow,
+    to: MoneyCorrection,
+  ): Promise<void> {
+    const locked = await this.lock(tx, current);
+    const grandTotal = decimal(locked.grandTotal);
+    if (!to.amount.eq(grandTotal)) {
+      throw new BadRequestException(
+        `${locked.number} has no supplier to owe, so it is always paid in full (${grandTotal.toFixed(2)}); only its payment method can change.`,
+      );
+    }
+    await this.reverse(tx, user, locked, 'changed', to.date);
+    const journalEntryId = await this.post(
+      tx,
+      user,
+      {
+        branchId: locked.branchId,
+        supplierId: null,
+        supplierRef: locked.supplierRef,
+        boughtFrom: locked.boughtFrom,
+        method: to.method,
+        date: to.date,
+        note: locked.note,
+        totals: { grandTotal },
+      },
+      locked,
+    );
+    const saved = await tx.purchase.update({
+      where: { id: locked.id },
+      data: { journalEntryId, paymentMethodId: to.method!.id },
+      include,
+    });
+    await this.record(tx, AuditAction.UPDATED, locked, saved);
+  }
+
   /** Takes the goods out of stock and reverses its entry. */
   async remove(
     user: AuthenticatedUser,
@@ -991,7 +1036,13 @@ export class PurchasesService implements OnModuleInit {
   private async post(
     tx: Tx,
     user: AuthenticatedUser,
-    draft: Draft,
+    draft: Pick<
+      Draft,
+      'branchId' | 'supplierId' | 'supplierRef' | 'boughtFrom' | 'date' | 'note'
+    > & {
+      method: { id: string; directorId: string | null } | null;
+      totals: Pick<Totals, 'grandTotal'>;
+    },
     purchase: { id: string; number: string },
   ): Promise<string | null> {
     const lines = purchaseLines(
@@ -1024,10 +1075,12 @@ export class PurchasesService implements OnModuleInit {
     user: AuthenticatedUser,
     row: PurchaseRow,
     why: 'changed' | 'deleted',
+    on?: Date,
   ): Promise<void> {
     if (!row.journalEntryId) return;
     await this.posting.reverse(tx, row.journalEntryId, {
-      date: row.date,
+      // Its own day, which is later than the purchase's once corrected.
+      date: on ?? (await entryDate(tx, row.journalEntryId)),
       sourceType: JournalSource.PurchaseReversal,
       sourceId: row.id,
       reference: row.number,

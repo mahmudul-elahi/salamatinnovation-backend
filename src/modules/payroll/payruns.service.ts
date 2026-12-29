@@ -34,13 +34,16 @@ import { credit, debit } from '../accounting/ledger/posting-rules.js';
 import { PostingService } from '../accounting/ledger/posting.service.js';
 import { AccountingSupport } from '../accounting/services/accounting-support.js';
 import { COUNTED } from '../attendance/attendance-month.js';
-import { closedSeconds } from '../attendance/attendance-rules.js';
+import { dayLimits } from '../attendance/attendance-rules.js';
 import { loadAwayDays } from '../attendance/away-days.js';
 import {
   AttendanceSupport,
   hoursOf,
+  rulesOf,
+  shiftInclude,
   shiftOptions,
   swappedHours,
+  work,
   workerSelect,
 } from '../attendance/services/attendance-support.js';
 import { AuditEntity } from '../audit/audit.constants.js';
@@ -512,23 +515,21 @@ export class PayrunsService {
         date: true,
         behavior: true,
         scheduledMinutes: true,
+        branch: { select: { timezone: true } },
+        workShift: { include: shiftInclude },
         sessions: { select: { inAt: true, outAt: true } },
       },
     });
+    const companyZone = await this.attendance.companyZone();
     const result = new Map<string, Map<string, Attended>>();
     for (const row of rows) {
       const own = result.get(row.employeeId) ?? new Map<string, Attended>();
       result.set(row.employeeId, own);
       own.set(toCalendarDate(row.date), {
-        // Whole minutes of each session, as in Laravel.
-        minutes: row.sessions.reduce(
-          (sum, s) =>
-            sum +
-            Math.floor(closedSeconds([{ from: s.inAt, to: s.outAt }]) / 60),
-          0,
-        ),
+        minutes: work(row, row.branch?.timezone ?? companyZone).payMinutes,
         scheduledMinutes: row.scheduledMinutes,
         late: row.behavior === PunchBehavior.LATE,
+        limits: dayLimits(rulesOf(row.workShift), row.scheduledMinutes),
       });
     }
     return result;

@@ -413,6 +413,11 @@ export class PayWorkDto implements PayWork {
   @ApiProperty({ description: 'Work, paid days and paid leave' })
   countedMinutes!: number;
   @ApiProperty() overtimeMinutes!: number;
+  @ApiProperty({
+    description:
+      'Worked on holidays, in the "Holiday work" line. 0 on payslips from before 2026-12-30',
+  })
+  holidayMinutes!: number;
 }
 
 export class PayrunRefDto {

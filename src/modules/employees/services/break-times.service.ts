@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditAction, type Prisma } from '@prisma/client';
 import { toOrderBy } from '../../../common/pagination/order-by.js';
 import {
@@ -15,6 +19,14 @@ import {
   type CreateBreakTimeDto,
   type UpdateBreakTimeDto,
 } from '../dto/break-time.dto.js';
+import {
+  assertShiftTimes,
+  fromTimeColumn,
+  shiftLength,
+  toTimeColumn,
+} from '../work-shift-time.js';
+
+const MAX_MINUTES = 480;
 
 const include = {
   _count: { select: { shifts: true } },
@@ -66,7 +78,10 @@ export class BreakTimesService {
 
   async create(dto: CreateBreakTimeDto): Promise<BreakTimeDto> {
     const row = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.breakTime.create({ data: dto, include });
+      const created = await tx.breakTime.create({
+        data: { name: dto.name, ...times(dto, null) },
+        include,
+      });
       await this.audit.record(
         {
           entityType: AuditEntity.BreakTime,
@@ -87,7 +102,7 @@ export class BreakTimesService {
     const row = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.breakTime.update({
         where: { id },
-        data: { name: dto.name, durationMinutes: dto.durationMinutes },
+        data: { name: dto.name, ...times(dto, current) },
         include,
       });
       await this.audit.record(
@@ -133,11 +148,48 @@ export class BreakTimesService {
   }
 }
 
+/** A fixed break has both times, and is as long as they say. */
+function times(dto: UpdateBreakTimeDto, current: Row | null) {
+  const kept = (
+    sent: string | null | undefined,
+    was: Date | null | undefined,
+  ) => (sent === undefined ? (was ? fromTimeColumn(was) : null) : sent);
+  const startTime = kept(dto.startTime, current?.startTime);
+  const endTime = kept(dto.endTime, current?.endTime);
+  if (!startTime && !endTime) {
+    return {
+      startTime: null,
+      endTime: null,
+      durationMinutes: dto.durationMinutes ?? current!.durationMinutes,
+    };
+  }
+  if (!startTime || !endTime) {
+    throw new BadRequestException('Send both startTime and endTime, or none.');
+  }
+  assertShiftTimes(startTime, endTime);
+  const { durationMinutes } = shiftLength(startTime, endTime);
+  if (durationMinutes > MAX_MINUTES) {
+    throw new BadRequestException('A break lasts at most 8 hours.');
+  }
+  if (dto.durationMinutes && dto.durationMinutes !== durationMinutes) {
+    throw new BadRequestException(
+      `From ${startTime} to ${endTime} is ${durationMinutes} minutes, not ${dto.durationMinutes}; leave durationMinutes out.`,
+    );
+  }
+  return {
+    startTime: toTimeColumn(startTime),
+    endTime: toTimeColumn(endTime),
+    durationMinutes,
+  };
+}
+
 function toDto(row: Row): BreakTimeDto {
   return {
     id: row.id,
     name: row.name,
     durationMinutes: row.durationMinutes,
+    startTime: row.startTime && fromTimeColumn(row.startTime),
+    endTime: row.endTime && fromTimeColumn(row.endTime),
     workShiftCount: row._count.shifts,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -145,5 +197,10 @@ function toDto(row: Row): BreakTimeDto {
 }
 
 function snapshot(row: Row): AuditSnapshot {
-  return { name: row.name, durationMinutes: String(row.durationMinutes) };
+  return {
+    name: row.name,
+    durationMinutes: String(row.durationMinutes),
+    startTime: row.startTime && fromTimeColumn(row.startTime),
+    endTime: row.endTime && fromTimeColumn(row.endTime),
+  };
 }

@@ -103,7 +103,15 @@ class PageImagesDto extends OfStoreDto {
   @Link() shopBannerUrl!: string | null;
   @Link() infoBannerUrl!: string | null;
 }
-export class PageDto extends IntersectionType(CreatePageDto, PageImagesDto) {}
+class ShownPageDto extends IntersectionType(CreatePageDto, PageImagesDto) {}
+export class PageDto extends ShownPageDto {
+  @ApiProperty({
+    type: ContentRefDto,
+    nullable: true,
+    description: 'Null for pages made before 2026-12-30',
+  })
+  createdBy!: ContentRefDto | null;
+}
 
 export class PageBlockDto {
   @ApiProperty() id!: string;
@@ -134,7 +142,10 @@ export class SavePageBlocksDto {
 export class PageBlocksDto {
   @ApiProperty({ type: [PageBlockDto] }) blocks!: PageBlockDto[];
 }
-export class SitePageDto extends IntersectionType(PageDto, PageBlocksDto) {}
+export class SitePageDto extends IntersectionType(
+  ShownPageDto,
+  PageBlocksDto,
+) {}
 
 // ------------------------------------------------------------ sliders, popups
 

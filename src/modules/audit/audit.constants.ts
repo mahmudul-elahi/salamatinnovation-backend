@@ -64,6 +64,7 @@ export const AuditEntity = {
   SerialUnit: 'SerialUnit',
   /** Money from a customer or to a supplier; label = its number, "CLT-000045". */
   Payment: 'Payment',
+  PaymentCorrection: 'PaymentCorrection',
   /** A manual journal entry or its reversal; label = its number, "JV-000012". */
   JournalEntry: 'JournalEntry',
   /** An expense, other income, deposit or withdrawal; label = its number, "EXP-000012". */

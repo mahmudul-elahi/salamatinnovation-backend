@@ -10,6 +10,8 @@ export interface HolidayDates {
   startDate: Date;
   endDate: Date;
   repeatsYearly: boolean;
+  /** Times the normal rate, for hours worked that day. */
+  payMultiplier: { toString(): string };
   /** None: for everyone. */
   departments: readonly { id: string }[];
 }
@@ -43,14 +45,20 @@ export function occurrences(
   return found;
 }
 
-/** The holidays of a department between two days: day to name. */
+export interface HolidayOnDay {
+  name: string;
+  /** Times the normal rate, "1.5"; the highest when holidays overlap. */
+  payMultiplier: string;
+}
+
+/** The holidays of a department between two days, by day. */
 export function holidaysByDay(
   holidays: readonly HolidayDates[],
   from: string,
   to: string,
   departmentId: string,
-): Map<string, string> {
-  const days = new Map<string, string>();
+): Map<string, HolidayOnDay> {
+  const days = new Map<string, HolidayOnDay>();
   for (const holiday of holidays) {
     const { departments } = holiday;
     if (departments.length && !departments.some((d) => d.id === departmentId)) {
@@ -62,7 +70,13 @@ export function holidaysByDay(
         toCalendarDate(day) <= (end > to ? to : end);
         day = new Date(day.getTime() + 86_400_000)
       ) {
-        days.set(toCalendarDate(day), holiday.name);
+        const key = toCalendarDate(day);
+        const rate = holiday.payMultiplier.toString();
+        const other = days.get(key)?.payMultiplier;
+        days.set(key, {
+          name: holiday.name,
+          payMultiplier: other && Number(other) > Number(rate) ? other : rate,
+        });
       }
     }
   }
@@ -88,6 +102,7 @@ export function loadHolidays(
       startDate: true,
       endDate: true,
       repeatsYearly: true,
+      payMultiplier: true,
       departments: { select: { id: true } },
     },
     orderBy: { startDate: 'asc' },

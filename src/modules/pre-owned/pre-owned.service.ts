@@ -22,6 +22,7 @@ import type { Plain } from '../../common/types/plain.js';
 import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { PublicImagesService } from '../../infrastructure/images/public-images.service.js';
+import { userRefSelect } from '../accounting/dto/common.dto.js';
 import { AuditEntity } from '../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../audit/audit.service.js';
 import { isInUse, isUniqueViolation } from '../catalog/prisma-errors.js';
@@ -75,6 +76,7 @@ const include = {
       },
     },
   },
+  createdBy: { select: userRefSelect },
   orderItems: { where: onOpenOrder(), select: { id: true }, take: 1 },
   images: {
     select: { id: true, fileId: true, sortOrder: true },
@@ -98,7 +100,7 @@ type Tx = Prisma.TransactionClient;
 /**
  * Used devices for sale (Laravel pre_owneds). Each is a serial unit of our
  * stock: selling that unit anywhere sells the device, and a return lists
- * it again.
+ * it again. Someone can also mark it sold by hand.
  */
 @Injectable()
 export class PreOwnedService implements OnModuleInit {
@@ -166,7 +168,10 @@ export class PreOwnedService implements OnModuleInit {
     return this.toDto(await this.load(id));
   }
 
-  async create({ serial, ...dto }: CreatePreOwnedDto): Promise<PreOwnedDto> {
+  async create(
+    actorId: string,
+    { serial, ...dto }: CreatePreOwnedDto,
+  ): Promise<PreOwnedDto> {
     const unit = await this.prisma.serialUnit.findUnique({
       where: { serial: normalizeSerial(serial) },
       select: { id: true, serial: true, status: true },
@@ -181,7 +186,10 @@ export class PreOwnedService implements OnModuleInit {
         `Serial ${unit.serial} is not in stock: it is ${STATUS_WORDS[unit.status]}.`,
       );
     }
-    return this.save(null, dto, unit.id);
+    return this.save(null, dto, {
+      serialUnitId: unit.id,
+      createdById: actorId,
+    });
   }
 
   update(id: string, dto: UpdatePreOwnedDto): Promise<PreOwnedDto> {
@@ -505,9 +513,11 @@ export class PreOwnedService implements OnModuleInit {
   private async save(
     id: string | null,
     dto: UpdatePreOwnedDto,
-    serialUnitId?: string,
+    added?: { serialUnitId: string; createdById: string },
   ): Promise<PreOwnedDto> {
-    const { attributeValueIds, carePlanIds, giftVariantIds, ...data } = dto;
+    const { attributeValueIds, carePlanIds, giftVariantIds, isSold, ...rest } =
+      dto;
+    const data: typeof rest & { soldByHand?: boolean } = rest;
     const lists = {
       ...(attributeValueIds && {
         attributes: {
@@ -532,7 +542,12 @@ export class PreOwnedService implements OnModuleInit {
     };
     try {
       const saved = await this.prisma.$transaction(async (tx) => {
+        // Locked as an order locks it, so it is not sold and ordered at once.
+        if (id) {
+          await tx.$queryRaw`SELECT id FROM pre_owned WHERE id = ${id} FOR NO KEY UPDATE`;
+        }
         const before = id ? await this.load(id, tx) : null;
+        if (isSold !== undefined) data.soldByHand = byHand(before, isSold);
         const after = id
           ? await tx.preOwned.update({
               where: { id },
@@ -543,7 +558,7 @@ export class PreOwnedService implements OnModuleInit {
               data: {
                 ...data,
                 ...lists,
-                serialUnitId,
+                ...added,
               } as Prisma.PreOwnedUncheckedCreateInput,
               include,
             });
@@ -662,6 +677,8 @@ export class PreOwnedService implements OnModuleInit {
       discountType: row.discountType,
       discountValue: moneyText(row.discountValue)!,
       isActive: row.isActive,
+      isSold: stateOf(row) === 'SOLD',
+      createdBy: row.createdBy,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -671,13 +688,17 @@ export class PreOwnedService implements OnModuleInit {
 const STATE_WHERE: Record<DeviceState, Prisma.PreOwnedWhereInput> = {
   AVAILABLE: deviceIsFree(),
   ON_ORDER: {
+    soldByHand: false,
     serialUnit: deviceIsFree().serialUnit,
     orderItems: { some: onOpenOrder() },
   },
-  SOLD: { serialUnit: { status: SerialStatus.SOLD } },
+  SOLD: {
+    OR: [{ soldByHand: true }, { serialUnit: { status: SerialStatus.SOLD } }],
+  },
   AWAY: {
     NOT: {
       OR: [
+        { soldByHand: true },
         { serialUnit: { status: SerialStatus.SOLD } },
         { serialUnit: deviceIsFree().serialUnit },
       ],
@@ -687,9 +708,23 @@ const STATE_WHERE: Record<DeviceState, Prisma.PreOwnedWhereInput> = {
 
 function stateOf(row: Row): DeviceState {
   const { status, branch } = row.serialUnit;
-  if (status === SerialStatus.SOLD) return 'SOLD';
+  if (row.soldByHand || status === SerialStatus.SOLD) return 'SOLD';
   if (status !== SerialStatus.IN_STOCK || !branch?.isActive) return 'AWAY';
   return row.orderItems.length > 0 ? 'ON_ORDER' : 'AVAILABLE';
+}
+
+/** "Sold" as someone sets it; a real sale speaks for itself. */
+function byHand(row: Row | null, isSold: boolean): boolean {
+  if (row?.serialUnit.status === SerialStatus.SOLD) {
+    if (isSold) return row.soldByHand;
+    throw new ConflictException(
+      'It was sold by a sale; a return or deleting that sale lists it again.',
+    );
+  }
+  if (isSold && row?.orderItems.length) {
+    throw new ConflictException('An order has this device; cancel it first.');
+  }
+  return isSold;
 }
 
 const matching = (search?: string): Prisma.PreOwnedWhereInput =>
@@ -762,6 +797,7 @@ const snapshot = (row: Row): AuditSnapshot => ({
   officialWarranty: row.officialWarranty,
   description: row.description,
   isActive: row.isActive ? 'Yes' : 'No',
+  soldByHand: row.soldByHand ? 'Yes' : 'No',
   attributes: row.attributes.map(
     ({ attributeValue: v }) => `${v.attribute.name}: ${v.value}`,
   ),

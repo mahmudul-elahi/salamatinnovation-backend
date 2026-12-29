@@ -12,6 +12,7 @@ import {
   Prisma,
   PurchaseKind,
   StockReason,
+  type PurchaseReturnSettlement,
   SystemAccount,
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
@@ -35,6 +36,7 @@ import {
 import { JournalSource } from '../../accounting/ledger/journal-sources.js';
 import { credit, debit } from '../../accounting/ledger/posting-rules.js';
 import { PostingService } from '../../accounting/ledger/posting.service.js';
+import type { MoneyCorrection } from '../../accounting/services/payments.service.js';
 import { AccountingSupport } from '../../accounting/services/accounting-support.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
@@ -492,38 +494,59 @@ export class PurchaseReturnsService {
     );
     await this.prisma.$transaction(async (tx) => {
       const locked = await this.lock(tx, current, [], false);
-      assertDue(locked, amount);
-      const entry = await this.posting.post(tx, {
-        branchId: locked.branchId,
+      await this.takeRefund(tx, user, locked, {
+        amount,
+        method,
         date,
-        sourceType: JournalSource.PurchaseRefund,
-        sourceId: id,
-        reference: locked.number,
-        memo: dto.note ?? `Refund from ${locked.supplier.name}`,
-        userId: user.id,
-        lines: [
-          debit(await this.posting.moneyAccount(tx, method), amount, {
-            paymentMethodId: method.id,
-          }),
-          credit({ system: SystemAccount.PAYABLES }, amount, {
-            contactId: locked.supplierId,
-          }),
-        ],
+        note: dto.note ?? null,
       });
-      await tx.purchaseReturnSettlement.create({
-        data: {
-          returnId: id,
-          date,
-          amount: amount.toFixed(4),
-          paymentMethodId: method.id,
-          journalEntryId: entry.id,
-          note: dto.note ?? null,
-          createdById: user.id,
-        },
-      });
-      await this.saveSettled(tx, locked, amount);
     });
     return this.findById(scope, id);
+  }
+
+  /** Dr the money account / Cr Payables. */
+  private async takeRefund(
+    tx: Tx,
+    user: AuthenticatedUser,
+    row: PurchaseReturnRow,
+    refund: {
+      amount: Decimal;
+      method: { id: string; directorId: string | null };
+      date: Date;
+      note: string | null;
+    },
+  ): Promise<void> {
+    const { amount, method, date, note } = refund;
+    assertDue(row, amount);
+    const entry = await this.posting.post(tx, {
+      branchId: row.branchId,
+      date,
+      sourceType: JournalSource.PurchaseRefund,
+      sourceId: row.id,
+      reference: row.number,
+      memo: note ?? `Refund from ${row.supplier.name}`,
+      userId: user.id,
+      lines: [
+        debit(await this.posting.moneyAccount(tx, method), amount, {
+          paymentMethodId: method.id,
+        }),
+        credit({ system: SystemAccount.PAYABLES }, amount, {
+          contactId: row.supplierId,
+        }),
+      ],
+    });
+    await tx.purchaseReturnSettlement.create({
+      data: {
+        returnId: row.id,
+        date,
+        amount: amount.toFixed(4),
+        paymentMethodId: method.id,
+        journalEntryId: entry.id,
+        note,
+        createdById: user.id,
+      },
+    });
+    await this.saveSettled(tx, row, amount);
   }
 
   /** Takes the return off purchases we still owe this supplier for. */
@@ -606,39 +629,75 @@ export class PurchaseReturnsService {
       if (!settlement) {
         throw new NotFoundException('Refund or deduction not found.');
       }
-      if (settlement.status !== PaymentStatus.POSTED) {
-        throw new ConflictException('It is already voided.');
-      }
-      const amount = decimal(settlement.amount);
-      if (settlement.journalEntryId) {
-        await this.posting.reverse(tx, settlement.journalEntryId, {
-          date: today < settlement.date ? settlement.date : today,
-          sourceType: JournalSource.PurchaseRefundVoid,
-          sourceId: id,
-          reference: locked.number,
-          memo: `Void of a refund for ${locked.number}`,
-          userId: user.id,
-        });
-      }
-      if (settlement.purchaseId) {
-        const [purchase] = await settlementSource.lock(tx, [
-          settlement.purchaseId,
-        ]);
-        const paid = purchase.paid.minus(amount);
-        await settlementSource.setPaid(
-          tx,
-          purchase.id,
-          paid,
-          statusFor(purchase.total, paid),
-        );
-      }
-      await tx.purchaseReturnSettlement.update({
-        where: { id: settlementId },
-        data: { status: PaymentStatus.VOIDED },
-      });
-      await this.saveSettled(tx, locked, amount.neg());
+      await this.voidIn(
+        tx,
+        user,
+        locked,
+        settlement,
+        today < settlement.date ? settlement.date : today,
+      );
     });
     return this.findById(scope, id);
+  }
+
+  /** Voids a refund (`settlementId`) and records it again as it should be. */
+  async correctIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    current: PurchaseReturnRow,
+    settlementId: string | null,
+    to: MoneyCorrection,
+  ): Promise<void> {
+    let row = await this.lock(tx, current, [], false);
+    if (settlementId) {
+      const settlement = await tx.purchaseReturnSettlement.findUniqueOrThrow({
+        where: { id: settlementId },
+      });
+      await this.voidIn(tx, user, row, settlement, to.date);
+      row = (await this.row(row.id, tx))!;
+    }
+    if (to.amount.isZero()) return;
+    await this.takeRefund(tx, user, row, { ...to, method: to.method! });
+  }
+
+  private async voidIn(
+    tx: Tx,
+    user: AuthenticatedUser,
+    row: PurchaseReturnRow,
+    settlement: PurchaseReturnSettlement,
+    date: Date,
+  ): Promise<void> {
+    if (settlement.status !== PaymentStatus.POSTED) {
+      throw new ConflictException('It is already voided.');
+    }
+    const amount = decimal(settlement.amount);
+    if (settlement.journalEntryId) {
+      await this.posting.reverse(tx, settlement.journalEntryId, {
+        date,
+        sourceType: JournalSource.PurchaseRefundVoid,
+        sourceId: row.id,
+        reference: row.number,
+        memo: `Void of a refund for ${row.number}`,
+        userId: user.id,
+      });
+    }
+    if (settlement.purchaseId) {
+      const [purchase] = await settlementSource.lock(tx, [
+        settlement.purchaseId,
+      ]);
+      const paid = purchase.paid.minus(amount);
+      await settlementSource.setPaid(
+        tx,
+        purchase.id,
+        paid,
+        statusFor(purchase.total, paid),
+      );
+    }
+    await tx.purchaseReturnSettlement.update({
+      where: { id: settlement.id },
+      data: { status: PaymentStatus.VOIDED },
+    });
+    await this.saveSettled(tx, row, amount.neg());
   }
 
   async setBill(

@@ -76,6 +76,8 @@ model PaymentMethod {
   bankRecords           BankRecord[]               @relation("BankRecordBank")
   bankRecordsOther      BankRecord[]               @relation("BankRecordOther")
   salaryPayments        SalaryPayment[]
+  correctionsFrom       PaymentCorrection[]        @relation("PaymentCorrectionOld")
+  correctionsTo         PaymentCorrection[]        @relation("PaymentCorrectionNew")
 
   orderPayments OrderPayment[]
 

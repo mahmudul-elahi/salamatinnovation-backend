@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Weekday, WorkShiftType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
@@ -7,12 +8,16 @@ import {
   IsArray,
   IsEnum,
   IsIn,
+  IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -30,6 +35,26 @@ const trim = ({ value }: { value: unknown }) =>
 
 const TIME_DESCRIPTION =
   '24-hour HH:mm, local time at the branch. An endTime before startTime means the shift ends the next day.';
+
+const trimToNull = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() || null : value;
+
+/** Hours of a day, "4.5"; null clears it. */
+const DayHoursField = (description: string, example: number) =>
+  applyDecorators(
+    ApiPropertyOptional({
+      type: Number,
+      nullable: true,
+      minimum: 0.25,
+      maximum: 24,
+      example,
+      description,
+    }),
+    IsOptional(),
+    IsNumber({ maxDecimalPlaces: 2 }),
+    Min(0.25),
+    Max(24),
+  );
 
 /** The hours of a SCHEDULED shift on one weekday. */
 export class WorkShiftDayDto {
@@ -60,6 +85,45 @@ export class CreateWorkShiftDto {
   @IsNotEmpty()
   @MaxLength(100)
   name!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'GEN-10',
+    description: 'A short name of its own; no two shifts share one',
+  })
+  @Transform(trimToNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  code?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 240,
+    example: 15,
+    description:
+      'Punching in at most this late is not late, and the minutes are paid. null: the tolerance in the HR settings, which only takes the late mark off',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(240)
+  graceMinutes?: number | null;
+
+  @DayHoursField(
+    'Working at least this but less than fullDayHours pays half a day, or the whole day with a paid half-day leave. null: hours are paid as worked',
+    4.5,
+  )
+  halfDayHours?: number | null;
+
+  @DayHoursField(
+    "Working at least this pays the whole day. null: the shift's length. On a shorter day of the week it is that day's length",
+    8.5,
+  )
+  fullDayHours?: number | null;
 
   @ApiPropertyOptional({
     enum: WorkShiftType,
@@ -210,9 +274,26 @@ class NamedRefDto {
 
 export class WorkShiftBreakRefDto extends NamedRefDto {
   @ApiProperty({ example: 30 }) durationMinutes!: number;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '13:00',
+    description: 'A fixed break: the same time for everyone, paid',
+  })
+  startTime!: string | null;
+  @ApiProperty({ type: String, nullable: true, example: '14:00' })
+  endTime!: string | null;
 }
 
 export class WorkShiftDto extends WorkShiftRefDto {
+  @ApiProperty({ type: String, nullable: true, example: 'GEN-10' })
+  code!: string | null;
+  @ApiProperty({ type: Number, nullable: true, example: 15 })
+  graceMinutes!: number | null;
+  @ApiProperty({ type: Number, nullable: true, example: 4.5 })
+  halfDayHours!: number | null;
+  @ApiProperty({ type: Number, nullable: true, example: 8.5 })
+  fullDayHours!: number | null;
   @ApiPropertyOptional({
     type: Number,
     nullable: true,

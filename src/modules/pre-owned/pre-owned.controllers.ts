@@ -23,7 +23,9 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
+import type { RequestUser } from '../../common/types/authenticated-user.js';
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import {
   PublicImageUpload,
@@ -82,18 +84,22 @@ export class PreOwnedController {
   @ApiCreatedResponse({ type: PreOwnedDto })
   @ApiBadRequestResponse()
   @ApiConflictResponse({ description: 'Not in stock, or listed already.' })
-  create(@Body() dto: CreatePreOwnedDto) {
-    return this.devices.create(dto);
+  create(@CurrentUser() user: RequestUser, @Body() dto: CreatePreOwnedDto) {
+    return this.devices.create(user.id, dto);
   }
 
   @Patch(':id')
   @RequirePermissions('pre_owned:write')
   @ApiOperation({
-    summary: 'Change a device: price, details, care plans, gifts, isActive',
+    summary:
+      'Change a device: price, details, care plans, gifts, isActive, isSold',
     description: 'Lists replace the ones it has. Orders keep their price.',
   })
   @ApiOkResponse({ type: PreOwnedDto })
   @ApiBadRequestResponse()
+  @ApiConflictResponse({
+    description: 'isSold: true while an order has it, or false after a sale.',
+  })
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdatePreOwnedDto,

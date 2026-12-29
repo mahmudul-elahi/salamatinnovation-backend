@@ -485,6 +485,10 @@ describe('Website content and catalogue (e2e)', () => {
       }),
       201,
     );
+    expect(page.createdBy).toMatchObject({ name: expect.any(String) });
+    expect(await ok(call('get', `cms/pages/${page.id}`))).toMatchObject({
+      createdBy: page.createdBy,
+    });
     const heading = (id: string, isActive: boolean) => ({
       id,
       type: 'heading',
@@ -507,6 +511,7 @@ describe('Website content and catalogue (e2e)', () => {
     await refuse(send('put', path, { blocks: [{ type: 'x' }] }), 400, 'type');
     const shown = await shop(`pages/about-us?store=${tag}`);
     expect(shown.title).toBe(`${tag} About`);
+    expect(JSON.stringify(shown)).not.toContain('createdBy');
     expect(shown.blocks[0].children.map((b: { id: string }) => b.id)).toEqual([
       'on',
     ]);

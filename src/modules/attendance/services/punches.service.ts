@@ -14,7 +14,12 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
 import { FilesService } from '../../files/files.service.js';
 import type { HrSettings } from '../../settings/definitions/hr.settings.js';
-import { distanceMeters, ipMatches, isRunning } from '../attendance-rules.js';
+import {
+  breakWindow,
+  distanceMeters,
+  ipMatches,
+  isRunning,
+} from '../attendance-rules.js';
 import type {
   PunchDto,
   PunchInDto,
@@ -25,12 +30,13 @@ import {
   AttendanceSupport,
   breakDto,
   breakSeconds,
+  breakTimeRef,
   dayInclude,
   type DayRow,
   hoursOf,
   shiftOptions,
   type Worker,
-  worked,
+  work,
 } from './attendance-support.js';
 
 type Tx = Prisma.TransactionClient;
@@ -67,19 +73,23 @@ export class PunchesService {
     const session = open?.sessions.findLast((s) => !s.outAt);
     const last = session ?? day?.sessions.at(-1);
     const current = open?.breaks.find((b) => !b.endedAt);
+    const timeZone = open
+      ? await this.support.zoneOf(open.branch)
+      : place.timeZone;
     return {
       date,
-      timeZone: open ? await this.support.zoneOf(open.branch) : place.timeZone,
+      timeZone,
       punchedIn: Boolean(session),
       inAt: session?.inAt ?? null,
       workFromHome: last?.workFromHome ?? false,
       status: day?.status ?? null,
       behavior: day?.behavior ?? null,
-      workedSeconds: day ? worked(day) : 0,
+      workedSeconds: day ? work(day, timeZone).workedSeconds : 0,
       breakSeconds: day ? breakSeconds(day) : 0,
       currentBreak: current ? breakDto(current) : null,
       breaks: day?.breaks.map(breakDto) ?? [],
-      breakOptions: day?.workShift?.breaks.map((b) => b.breakTime) ?? [],
+      breakOptions:
+        day?.workShift?.breaks.map((b) => breakTimeRef(b.breakTime)) ?? [],
       workShift: day?.workShift
         ? { id: day.workShift.id, name: day.workShift.name }
         : null,
@@ -213,12 +223,30 @@ export class PunchesService {
       if (before.breaks.some((b) => !b.endedAt)) {
         throw new ConflictException('Already on a break.');
       }
-      if (
-        !before.workShift?.breaks.some((b) => b.breakTimeId === breakTimeId)
-      ) {
+      const option = before.workShift?.breaks.find(
+        (b) => b.breakTimeId === breakTimeId,
+      );
+      if (!option) {
         throw new BadRequestException(
           "breakTimeId is not one of the shift's breaks.",
         );
+      }
+      const { name, startTime, endTime } = breakTimeRef(option.breakTime);
+      if (startTime && endTime) {
+        const { from, to } = breakWindow(
+          hoursOf(before.workShift),
+          toCalendarDate(before.date),
+          await this.support.zoneOf(before.branch),
+          { startTime, endTime },
+        );
+        if (now < from || now >= to) {
+          throw new ConflictException(
+            `${name} is from ${startTime} to ${endTime}.`,
+          );
+        }
+        if (before.breaks.some((b) => b.breakTime?.id === breakTimeId)) {
+          throw new ConflictException(`${name} was taken already.`);
+        }
       }
       const { id } = await tx.attendanceBreak.create({
         data: { dayId: before.id, breakTimeId, startedAt: now },

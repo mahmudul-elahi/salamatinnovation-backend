@@ -8,6 +8,7 @@ const holiday = (start: string, end: string, repeatsYearly = false) => ({
   startDate: new Date(start),
   endDate: new Date(end),
   repeatsYearly,
+  payMultiplier: '2',
   departments: [] as { id: string }[],
 });
 
@@ -47,5 +48,20 @@ describe('holiday dates', () => {
     ];
     expect(days('hr')).toEqual(['2027-01-01', '2027-01-02', '2027-01-03']);
     expect(days('sales')).toHaveLength(4);
+  });
+
+  it('takes the highest rate when holidays overlap', () => {
+    const at = (...rates: string[]) =>
+      holidaysByDay(
+        rates.map((payMultiplier) => ({
+          ...holiday('2027-01-10', '2027-01-10'),
+          payMultiplier,
+        })),
+        '2027-01-01',
+        '2027-01-31',
+        'hr',
+      ).get('2027-01-10')?.payMultiplier;
+    expect(at('3', '1.5')).toBe('3');
+    expect(at('1.5', '10')).toBe('10');
   });
 });

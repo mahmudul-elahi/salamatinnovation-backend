@@ -26,6 +26,7 @@ interface Case {
   worked?: string[];
   minutes?: number;
   late?: boolean;
+  limits?: Attended['limits'];
   extra?: [string, Attended][];
   away?: [string, AwayDay][];
   basis?: 'HOURLY' | 'DAILY_LOG' | 'NONE';
@@ -49,6 +50,7 @@ const run = (c: Case) =>
             minutes: c.minutes ?? 480,
             scheduledMinutes: 480,
             late: c.late ?? false,
+            limits: c.limits ?? null,
           },
         ]),
         ...(c.extra ?? []),
@@ -63,6 +65,7 @@ const run = (c: Case) =>
     latesPerLostDay: c.latesPerLostDay ?? 0,
     components: c.components ?? [],
   });
+const FEAST = { name: 'Feast', payMultiplier: '2' };
 const net = (c: Case) => (run(c) as PayResult).netSalary.toFixed(2);
 const items = (c: Case) =>
   (run(c) as PayResult).items.map(
@@ -85,11 +88,11 @@ describe('calculatePay', () => {
       const [last] = WORKDAYS.slice(-1);
       const at = (away: AwayDay) =>
         net({ basis, worked: first(25), away: [[last, away]] });
-      expect(at({ holiday: 'Feast' })).toBe('30000.00');
+      expect(at({ holiday: FEAST })).toBe('30000.00');
       expect(at(leave('full'))).toBe('30000.00');
       expect(at(leave('full', false))).toBe('29000.00');
       expect(at({ mark: { code: 'OFF', note: null } })).toBe('30000.00');
-      expect(at({ holiday: 'Feast', mark: { code: 'A', note: null } })).toBe(
+      expect(at({ holiday: FEAST, mark: { code: 'A', note: null } })).toBe(
         '29000.00',
       );
     });
@@ -108,9 +111,88 @@ describe('calculatePay', () => {
       expect(at(7200, false)).toBe('29250.00');
     });
 
+    it('pays whole and half days by the rule of the shift', () => {
+      const [last] = WORKDAYS.slice(-1);
+      const at = (minutes: number, away?: AwayDay) =>
+        net({
+          basis,
+          worked: first(25),
+          extra: [
+            [
+              last,
+              {
+                minutes,
+                scheduledMinutes: 480,
+                late: false,
+                limits: { half: 240, full: 450 },
+              },
+            ],
+          ],
+          away: away && [[last, away]],
+        });
+      expect(at(450)).toBe('30000.00');
+      expect(at(449)).toBe('29500.00');
+      expect(at(240)).toBe('29500.00');
+      // Too short for half a day: only what was worked.
+      expect(at(120)).toBe('29250.00');
+      expect(at(300, leave('half'))).toBe('30000.00');
+      expect(at(300, leave('half', false))).toBe('29500.00');
+      expect(at(120, leave('half'))).toBe('29750.00');
+    });
+
+    it('keeps extra hours apart from a day cut to half', () => {
+      const day = (minutes: number): Attended => ({
+        minutes,
+        scheduledMinutes: 480,
+        late: false,
+        limits: { half: 240, full: 450 },
+      });
+      const c: Case = {
+        basis,
+        worked: first(24),
+        extra: [
+          [WORKDAYS[24], day(720)],
+          [WORKDAYS[25], day(240)],
+        ],
+      };
+      expect(net(c)).toBe('29500.00');
+      // Four hours more, at 125 an hour and a half.
+      expect(net({ ...c, considerOvertime: true })).toBe('30250.00');
+    });
+
+    it('pays hours worked on a holiday by its multiplier', () => {
+      const [last] = WORKDAYS.slice(-1);
+      const at = (minutes: number, rate: string, considerOvertime = false) =>
+        items({
+          basis,
+          considerOvertime,
+          worked: first(25),
+          extra: [
+            [
+              last,
+              { minutes, scheduledMinutes: 480, late: false, limits: null },
+            ],
+          ],
+          away: [[last, { holiday: { name: 'Feast', payMultiplier: rate } }]],
+        });
+      const basic = 'BASIC Basic salary (earned) 30000.00';
+      expect(at(480, '2')).toEqual([basic, 'EARNING Holiday work 1000.00']);
+      expect(at(240, '1.5')).toEqual([basic, 'EARNING Holiday work 250.00']);
+      expect(at(480, '1')).toEqual([basic]);
+      // Two hours past the shift, only when overtime counts.
+      expect(at(600, '2')).toEqual([basic, 'EARNING Holiday work 1000.00']);
+      expect(at(600, '2', true)).toEqual([
+        basic,
+        'EARNING Holiday work 1500.00',
+      ]);
+    });
+
     it('pays nothing extra for work on a day off', () => {
       const extra: [string, Attended][] = [
-        [FRIDAYS[0], { minutes: 480, scheduledMinutes: 0, late: false }],
+        [
+          FRIDAYS[0],
+          { minutes: 480, scheduledMinutes: 0, late: false, limits: null },
+        ],
       ];
       expect(net({ basis, extra, considerOvertime: true })).toBe('30000.00');
     });
