@@ -2,10 +2,9 @@
 
 This answers every id in `API_CONNECTION_REPORT_2026-12-25.md` and `BACKEND_ISSUES.md`.
 
-**None of this is live yet.** It needs a deploy with a database migration. After that, fetch the spec again
-(`npm run api:types -- --fetch`). We'll tell you when it is up.
+**This is live on the staging API since 2026-12-29.** Fetch the spec again first (`npm run api:types -- --fetch`).
 
-## Do these after the deploy
+## Do these now
 
 1. **Lists:** send `limit=1000` and drop the "10 pages of 100" loop (DATA-LIST-1).
 2. **Deposits:** show `row.number` instead of `INV-{row.id}` (DATA-DEP-1). This one is on your side.
@@ -19,13 +18,16 @@ This answers every id in `API_CONNECTION_REPORT_2026-12-25.md` and `BACKEND_ISSU
 
 ## Fix first
 
-### DATA-FILE-1 · uploaded images answer 404 — **open (server side)**
-- The API gives out an address only for a file that finished uploading, and the 404 comes from our app. So the most
-  likely cause is that the picture itself is missing from the server's storage. We can't confirm that from the code.
-- We added a check that lists every missing file. We'll run it on the server and then restore the storage.
-- Pictures that can't be restored must be uploaded again. Nothing to change on your side.
-- **Fixed on the way:** director photos were deleted by a cleanup job about a day after upload. Upload those again
-  after the deploy.
+### DATA-FILE-1 · uploaded images answer 404 — **answer (please send us a page)**
+We checked the live server. Every file on record is in the storage, and the public images we opened answer 200.
+About your three examples:
+- `67ff0e51-…` works. It is the logo of "ZZ Test Cat": a 40 x 40 test picture of 78 bytes, so it can look broken.
+- `58c2a668-…` and `ff78d29c-…` have no file record any more, and nothing in the database links to them. A new upload
+  gets a new address, and the old address then answers 404. This is on purpose.
+- **On your side:** after an upload, use the address in the response, and don't keep an old one in state or cache.
+- If you still see a broken picture, send us the page and the record. We'd like to look at it.
+- **Fixed on the way:** director photos were deleted by a cleanup job about a day after upload. Upload any missing one
+  again.
 
 ### DATA-HR-7 · employee requests by id — **fixed**
 - Opening, editing, approving, rejecting and deleting attendance and leave requests by id works for HR and the super
@@ -82,7 +84,7 @@ Your shape is fine. We still need one real sample file per bank (CSV or XLSX, pr
 
 | Id | Status | What |
 |---|---|---|
-| DATA-ORD-1 | **fixed** | `ORDER_MEDIA` and `CHANNEL` in `OrderConfirmationOptionType`. `sourceMedia` stays text. |
+| DATA-ORD-1 | **fixed** | `ORDER_MEDIA` and `CHANNEL` in `OrderConfirmationOptionType`. `sourceMedia` stays text. Both lists start empty on staging: add the options in the panel. |
 | DATA-ORD-3 | **fixed** | See below. |
 | DATA-ORD-4 | **fixed** (price), **question** (payment status) | `unitPrice` and `unitDiscount` on `PATCH /orders/{id}/items/{itemId}`. |
 | DATA-PUR-1 | **fixed** | `PurchaseReturnLookupItemDto` and `PurchaseVariantLookupItemDto` are in `LookupItemsByKind`. `filters[supplierId]` is supported. |
@@ -163,7 +165,7 @@ tick it. `unitDiscount` is per unit and can't be more than `unitPrice`.
 
 ## Clearing the test data
 
-After the deploy, delete these from the panel: "ZZ Result", "ZZ Test Cat", "ZZ test request" and "ZZ test leave".
+You can now delete these from the panel: "ZZ Result", "ZZ Test Cat", "ZZ test request" and "ZZ test leave".
 
 These stay:
 - **EXP-000003 and EXP-000004:** their journal entries were reversed and cancel out. The books never lose an entry.
