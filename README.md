@@ -136,7 +136,7 @@ test/
 ## Authentication model
 
 - **Access token**: short-lived JWT (`JWT_EXPIRES_IN`, default 15m), signed with `JWT_SECRET`.
-- **Refresh token**: JWT signed with a separate `JWT_REFRESH_SECRET`, tracked in Redis by `jti`. Each refresh consumes it and returns a new pair (rotation); reuse is rejected. `POST /api/auth/logout` revokes it.
+- **Refresh token**: JWT signed with a separate `JWT_REFRESH_SECRET`, tracked in Redis by `jti`. Each refresh uses it up and returns a new pair (rotation). The old one still works for 30 seconds, for a page that was left before it got the answer; after that it is rejected, and the session goes on. Signing out or a password change ends it at once. `POST /api/auth/logout` revokes it.
 - **Revocation**: every token carries the user's `tokenVersion`. Password reset, password change and `POST /api/auth/logout-all` bump it, which invalidates all earlier tokens.
 - **Super admin**: exactly one user, enforced by the database. Has no role, passes every permission check and works in every branch. In login and `/api/auth/me` it reads as `role: { name: "Super Admin", isSuperAdmin: true }`; every other user gets `{ name, isSuperAdmin: false }`. Decide what to show from `permissions`, not from the role.
 - **Roles**: created at runtime by the super admin (`/api/roles`, `GET /api/permissions` lists what a role can contain) and given to employees with `PATCH /api/employees/:id` (`roleId`), to other accounts with `PATCH /api/users/:id`, or to several accounts at once with `POST /api/roles/:id/members`. Every account but the super admin has exactly one role. `GET /api/roles/:id/member-candidates` lists who could be given a role (the picker for adding members); `GET /api/users?roleId=` lists its members. Changes apply on the user's next request. Nobody but the super admin can grant a permission they do not hold.
@@ -172,6 +172,7 @@ Staff are managed as employees: a sign-in account plus an HR profile.
 - Fields: name, email, phone, gender (`MALE`, `FEMALE`, `OTHER`), designation, department, employee status, joining date (`YYYY-MM-DD`), base salary (string with up to 2 decimals), optional work shift, account status (`isActive`), role, and assigned shops (branches, optional for users who work in every branch).
 - Work shifts have working hours as 24-hour `HH:mm`, local time at the branch. A `REGULAR` shift has one `startTime`/`endTime` for every working day (`08:00` to `16:00`; an end before the start is an overnight shift, `22:00` to `06:00`); a `SCHEDULED` shift has `days` with its own hours per weekday. Both can have `weekendDays`, break times (`/api/break-times`) and `departmentIds`. Responses add `durationMinutes`, `crossesMidnight` and `weeklyMinutes`. An employee works their own shift (`workShiftId` on the employee), else their department's shift when it has exactly one.
 - A work shift can have a `code`, `graceMinutes` (a start that late is not late, and is paid), `halfDayHours` and `fullDayHours` (between them a day pays half, or whole with a paid half-day leave; under `halfDayHours` only the hours worked). A break time with `startTime` and `endTime` is fixed: once per shift in that window, and paid. The rules are in `src/modules/attendance/attendance-rules.ts` and `src/modules/payroll/payroll-calculator.ts`.
+- **Weekly days off** are the `weekendDays` of the shift, unless the employee has their own (`weekendDays` on the employee; `[]` is none, null the shift's). `weekendDaysFrom` says from which day, from the joining date to today; what was set for later days is replaced, and earlier days stay. They are kept in `employee_days_off`. Days already worked that become a day off, or stop being one, get their hours and lateness anew; payslips stay.
 - Employee statuses are a managed list with a label and a unique code key (`PERMANENT` and `PROBATION` exist from the start). Departments, designations, statuses and work shifts cannot be deleted while an employee uses them.
 - A new active employee gets an email with a link to `${APP_URL}/set-password?token=...` (valid 7 days, single use). The frontend page posts `{ token, newPassword }` to `POST /api/auth/reset-password`. Until then they cannot sign in; afterwards "Forgot password" works as usual. `POST /api/employees/:id/invite` sends a fresh link.
 - Setting `isActive: false` (account status Inactive) signs the employee out everywhere and blocks sign-in at once; they stay in lists (filter with `isActive`). Nobody can deactivate or delete themselves.
@@ -460,7 +461,7 @@ Every sign-in account, whether or not it has an employee profile. Directors (own
 - **Trade-ins** are an `EXCHANGE` purchase that only changes with its sale. Worth more than the goods sold, they make `grandTotal` negative: payments then go to the customer.
 - **Editing** moves stock only for lines whose goods changed. A sale with payments can't be deleted until they are voided. Journal reversals carry the sale's own date.
 - **Credit limit:** a sale that leaves the customer owing more than their limit is refused (409).
-- **Lookups:** `pos-variants` (with stock and price) and `pos-serials`, both with `customerId=` for that customer's price.
+- **Lookups:** `pos-variants` (with stock and price) and `pos-serials`, both with `customerId=` for that customer's price, and `cost` for holders of `inventory:costs`.
 
 ## Sale returns
 
@@ -691,6 +692,7 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 - **Managers** can't change their own attendance or decide their own requests.
 - **Corrections:** one waiting request per day. Approval changes the session or adds one, `LATE` excuses a late start, `REMOTE_WORK` marks it as from home. Taking approval back restores the old times. The employee is notified.
 - **Report codes:** `P`, `L` (late), `A`, `OFF`, `H` (holiday), `LV` (leave), or null: today before the first punch, the future, before joining, after leaving, no shift. When several apply: attendance, a manager's mark, day off, holiday, leave, absent.
+- **Shift swaps** exchange the shift and the day off of that day, so two people on the same shift can swap when one of them is off.
 - **Marks** (`ABSENT`, `DAY_OFF`, `HOLIDAY`) set the code of a day without attendance.
 - **Balance hours** are scheduled, minus worked, minus paid leave.
 
@@ -752,6 +754,7 @@ For the website, under `/api/storefront`. Customers are not staff users: their t
 
 - **Running:** `POST /api/payruns` with no body pays the last month or week that is over, by the `hr` settings. Or send `from`, `to`, `departmentIds`, `employeeIds`, `basis`, `considerOvertime`, `components`. It covers the branch in `X-Branch-Id`, else all of yours. The result is a draft; `skipped` says who got no payslip and why.
 - **`HOURLY`** pays counted hours over scheduled hours, **`DAILY_LOG`** each day with attendance, **`NONE`** the plain salary. Days off, holidays and paid leave are paid.
+- **Work on a holiday or a weekly day off** adds its hours again, up to the holiday's `payMultiplier` or `dayOffPayMultiplier` in the `hr` settings (both `2` by default: two times the rate in all). A day that is both pays the higher one, once.
 - **Drafts** take bonuses and deductions by hand (`PUT /lines`), never on your own payslip.
 - **Approving** posts the cost on the period's last day (today if that day is closed), and employees see their payslip. `reopen` undoes it while nothing is paid.
 - **`send` and `pay`** take `payrunId` (what is left to do) or `payslipIds`. Paying makes one payment per branch; voiding it unpays all its payslips.

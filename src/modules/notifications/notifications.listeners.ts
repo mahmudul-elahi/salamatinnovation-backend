@@ -41,6 +41,9 @@ import { NOTIFICATION_SETTINGS } from '../settings/definitions/notifications.set
 import { SettingsService } from '../settings/settings.service.js';
 import { NotificationsService } from './notifications.service.js';
 
+const correctionLink = (id: string): string =>
+  `/admin/accounting/daily-closing/payment-corrections?correction=${encodeURIComponent(id)}`;
+
 /** Turns other modules' events into notifications. */
 @Injectable()
 export class NotificationsListeners {
@@ -143,6 +146,7 @@ export class NotificationsListeners {
         type: 'payments.correction_requested',
         title: `${event.requestedBy} asks to correct the payment of ${event.documentNumber} on ${event.date}`,
         body: event.reason,
+        link: correctionLink(event.correctionId),
         data: { paymentCorrectionId: event.correctionId },
       },
       { branchId: event.branchId, exceptUserId: event.requestedById },
@@ -163,6 +167,7 @@ export class NotificationsListeners {
       type: 'payments.correction_reviewed',
       title: `The payment correction of ${event.documentNumber} on ${event.date} was ${outcome}`,
       body: event.comment ?? undefined,
+      link: correctionLink(event.correctionId),
       data: { paymentCorrectionId: event.correctionId, status: event.status },
     });
   }

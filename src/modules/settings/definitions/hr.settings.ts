@@ -43,6 +43,16 @@ export const HR_SETTINGS = defineSettingsGroup({
       .describe(
         'Paid leave of some hours pays the whole day, as in Laravel; off: only those hours, next to the time worked',
       ),
+    dayOffPayMultiplier: z
+      .string()
+      .regex(
+        /^([1-9](\.\d{1,2})?|10(\.0{1,2})?)$/,
+        'Must be from "1" to "10" with up to 2 decimals',
+      )
+      .default('2')
+      .describe(
+        'What hours worked on a weekly day off pay in all, times the normal rate: from "1" (nothing extra) to "10". The day itself is paid either way, so "2" adds one more time the rate',
+      ),
     leaveYearStartMonth: z
       .number()
       .int()

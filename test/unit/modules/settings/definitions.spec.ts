@@ -57,6 +57,17 @@ describe('settings groups', () => {
     expect(company.safeParse({ currency: 'bdt' }).success).toBe(false);
   });
 
+  it('take a day off rate from 1 to 10', () => {
+    const hr = HR_SETTINGS.schema.partial();
+    const valid = (rate: unknown) =>
+      hr.safeParse({ dayOffPayMultiplier: rate }).success;
+    expect(HR_SETTINGS.schema.parse({}).dayOffPayMultiplier).toBe('2');
+    expect(['1', '1.5', '2.25', '10', '10.00'].map(valid)).not.toContain(false);
+    expect(['0.5', '10.5', '2.255', '', '-2', 2].map(valid)).not.toContain(
+      true,
+    );
+  });
+
   it('send mail through the settings only with a host and a sender', () => {
     const email = EMAIL_SETTINGS.schema.parse({});
     expect(hasSmtp(email)).toBe(false);

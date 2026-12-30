@@ -22,6 +22,7 @@ import { userRefSelect } from '../../accounting/dto/common.dto.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
+import { daysOffSelect } from '../../employees/days-off.js';
 import {
   accessScope,
   listScope,
@@ -45,6 +46,7 @@ import {
   employeeRef,
   employeeRefSelect,
   hoursOf,
+  shiftFor,
   shiftInclude,
   shiftOptions,
   type ShiftRow,
@@ -53,9 +55,11 @@ import {
 
 type Tx = Prisma.TransactionClient;
 
+const swapperSelect = { ...employeeRefSelect, daysOff: daysOffSelect } as const;
+
 const include = {
-  employee: { select: employeeRefSelect },
-  otherEmployee: { select: employeeRefSelect },
+  employee: { select: swapperSelect },
+  otherEmployee: { select: swapperSelect },
   employeeShift: { include: shiftInclude },
   otherShift: { include: shiftInclude },
   requestedBy: { select: userRefSelect },
@@ -64,7 +68,7 @@ const include = {
 
 type Row = Prisma.ShiftSwapGetPayload<{ include: typeof include }>;
 
-/** Two employees working each other's shift for a day. */
+/** Two employees working each other's shift, or day off, for a day. */
 @Injectable()
 export class ShiftSwapsService {
   constructor(
@@ -133,7 +137,12 @@ export class ShiftSwapsService {
       'employeeShiftId',
     );
     const otherShift = usualShift(other, dto.otherShiftId, 'otherShiftId');
-    if (employeeShift.id === otherShift.id) {
+    const worksThatDay = (who: Worker, shift: ShiftRow) =>
+      shiftDto(shiftFor(who, shift, dto.date), dto.date).startTime !== null;
+    if (
+      employeeShift.id === otherShift.id &&
+      worksThatDay(worker, employeeShift) === worksThatDay(other, otherShift)
+    ) {
       throw new BadRequestException(
         `Both work the shift "${employeeShift.name}": there is nothing to swap.`,
       );
@@ -252,7 +261,7 @@ export class ShiftSwapsService {
         include,
       });
       if (approve || before.status === ReviewStatus.APPROVED) {
-        const { employeeShift, otherShift } = before;
+        const { employeeShift, otherShift } = ownShifts(before);
         await this.moveDay(
           tx,
           before,
@@ -451,6 +460,18 @@ function usualShift(
   return options[0]!;
 }
 
+/** What each of the two works that day without the swap. */
+function ownShifts(row: Row): {
+  employeeShift: ShiftRow;
+  otherShift: ShiftRow;
+} {
+  const date = toCalendarDate(row.date);
+  return {
+    employeeShift: shiftFor(row.employee, row.employeeShift, date),
+    otherShift: shiftFor(row.otherEmployee, row.otherShift, date),
+  };
+}
+
 function shiftDto(shift: ShiftRow, date: string): SwapShiftDto {
   const hours = hoursOfDay(hoursOf(shift), date);
   return {
@@ -463,13 +484,14 @@ function shiftDto(shift: ShiftRow, date: string): SwapShiftDto {
 
 function toDto(row: Row): ShiftSwapDto {
   const date = toCalendarDate(row.date);
+  const { employeeShift, otherShift } = ownShifts(row);
   return {
     id: row.id,
     date,
     employee: employeeRef(row.employee),
-    employeeShift: shiftDto(row.employeeShift, date),
+    employeeShift: shiftDto(employeeShift, date),
     otherEmployee: employeeRef(row.otherEmployee),
-    otherShift: shiftDto(row.otherShift, date),
+    otherShift: shiftDto(otherShift, date),
     reason: row.reason,
     status: row.status,
     comment: row.comment,

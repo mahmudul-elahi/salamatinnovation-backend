@@ -5,10 +5,12 @@ import {
 } from '@nestjs/common';
 import { type Prisma, SaleItemKind, SerialStatus } from '@prisma/client';
 import { isUUID } from 'class-validator';
+import { hasPermission } from '../../common/authorization/can-grant.js';
 import { moneyText } from '../../common/validation/money.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { PricingService } from '../catalog/pricing/pricing.service.js';
 import { VariantUsageRegistry } from '../catalog/variant-usage.registry.js';
+import { costText } from '../inventory/dto/common.dto.js';
 import {
   PosSerialLookupItemDto,
   PosVariantLookupItemDto,
@@ -85,9 +87,11 @@ export class SalesLookups implements OnModuleInit {
     limit,
     ids,
     filters,
+    user,
     scope,
   }: LookupRequest): Promise<LookupItem[]> {
     const branchId = scope.require();
+    const costs = hasPermission(user, 'inventory:costs');
     const rows = await this.prisma.productVariant.findMany({
       where: {
         product: { deletedAt: null },
@@ -104,7 +108,10 @@ export class SalesLookups implements OnModuleInit {
       },
       select: {
         ...variantSelect,
-        stockLevels: { where: { branchId }, select: { quantity: true } },
+        stockLevels: {
+          where: { branchId },
+          select: { quantity: true, avgCost: true },
+        },
       },
       orderBy: [{ product: { name: 'asc' } }, { sortOrder: 'asc' }],
       take: limit,
@@ -119,6 +126,7 @@ export class SalesLookups implements OnModuleInit {
       stock: row.stockLevels[0]?.quantity ?? 0,
       price: prices.get(row.id)?.price ?? null,
       mrp: prices.get(row.id)?.maxRetailPrice ?? null,
+      cost: costs ? costText(row.stockLevels[0]?.avgCost) : null,
     }));
   }
 
@@ -127,9 +135,11 @@ export class SalesLookups implements OnModuleInit {
     limit,
     ids,
     filters,
+    user,
     scope,
   }: LookupRequest): Promise<LookupItem[]> {
     const branchId = scope.require();
+    const costs = hasPermission(user, 'inventory:costs');
     const rows = await this.prisma.serialUnit.findMany({
       where: {
         branchId,
@@ -150,7 +160,13 @@ export class SalesLookups implements OnModuleInit {
         id: true,
         serial: true,
         mrp: true,
-        variant: { select: variantSelect },
+        unitCost: true,
+        variant: {
+          select: {
+            ...variantSelect,
+            stockLevels: { where: { branchId }, select: { avgCost: true } },
+          },
+        },
       },
       orderBy: { serial: 'asc' },
       take: limit,
@@ -169,6 +185,10 @@ export class SalesLookups implements OnModuleInit {
         serial: row.serial,
         price: price?.price ?? null,
         mrp: moneyText(row.mrp) ?? price?.maxRetailPrice ?? null,
+        // As the stock ledger costs it when it is sold.
+        cost: costs
+          ? costText(row.unitCost ?? row.variant.stockLevels[0]?.avgCost)
+          : null,
       };
     });
   }

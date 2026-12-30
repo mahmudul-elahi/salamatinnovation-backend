@@ -4,7 +4,7 @@ import {
   PartialType,
   PickType,
 } from '@nestjs/swagger';
-import { Gender } from '@prisma/client';
+import { Gender, Weekday } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -34,6 +34,7 @@ import {
 import {
   FormArray,
   FormBoolean,
+  FormNullableArray,
   FormNullable,
 } from '../../../common/validation/form-data.js';
 
@@ -99,6 +100,37 @@ export class CreateEmployeeDto {
   @IsOptional()
   @IsUUID()
   workShiftId?: string | null;
+
+  @ApiPropertyOptional({
+    enum: Weekday,
+    enumName: 'Weekday',
+    isArray: true,
+    nullable: true,
+    example: ['MONDAY'],
+    description:
+      'Their own weekly days off, in place of those of the shift; [] for none. null (or an empty form field): the days off of the shift.',
+  })
+  @FormNullableArray()
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsEnum(Weekday, { each: true })
+  weekendDays?: Weekday[] | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01',
+    description:
+      'The first day weekendDays counts, YYYY-MM-DD: from the joining date to today. Default: today, for a new employee the joining date. What was set for later days is replaced.',
+  })
+  @IsOptionalNotNull()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'weekendDaysFrom must be YYYY-MM-DD',
+  })
+  @IsISO8601(
+    { strict: true },
+    { message: 'weekendDaysFrom must be a real date' },
+  )
+  weekendDaysFrom?: string;
 
   @ApiPropertyOptional({
     default: true,
@@ -182,6 +214,8 @@ export class MakeEmployeeDto extends PickType(CreateEmployeeDto, [
   'departmentId',
   'statusId',
   'workShiftId',
+  'weekendDays',
+  'weekendDaysFrom',
   'joiningDate',
   'salary',
 ] as const) {}
@@ -305,6 +339,24 @@ export class EmployeeDto {
   @ApiProperty({ type: NamedRefDto }) department!: NamedRefDto;
   @ApiPropertyOptional({ type: WorkShiftRefDto, nullable: true })
   workShift!: WorkShiftRefDto | null;
+  @ApiPropertyOptional({
+    enum: Weekday,
+    enumName: 'Weekday',
+    isArray: true,
+    nullable: true,
+    example: ['MONDAY'],
+    description:
+      'Their own weekly days off, [] for none; null: the weekendDays of the shift',
+  })
+  weekendDays!: Weekday[] | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2026-12-01',
+    description:
+      'Since when weekendDays is as it is; null when it was never set',
+  })
+  weekendDaysSince!: string | null;
   @ApiPropertyOptional({ type: NamedRefDto, nullable: true })
   role!: NamedRefDto | null;
   @ApiProperty({ type: [BranchSummaryDto] }) branches!: BranchSummaryDto[];

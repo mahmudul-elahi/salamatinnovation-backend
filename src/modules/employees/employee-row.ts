@@ -1,8 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { fileLinkSelect } from '../files/files.service.js';
 import { activeBranchesInclude } from '../users/users.service.js';
+import { daysOffSelect } from './days-off.js';
 import type { EmployeeDto } from './dto/employee.dto.js';
-import { fromTimeColumn } from './work-shift-time.js';
+import { fromTimeColumn, WEEKDAYS } from './work-shift-time.js';
 
 /** What every employee read loads: the account, its role and the lookups. */
 export const employeeInclude = {
@@ -37,6 +38,8 @@ export const employeeInclude = {
     },
   },
   photo: { select: fileLinkSelect },
+  // The last change; none starts in the future.
+  daysOff: { ...daysOffSelect, orderBy: { startDate: 'desc' }, take: 1 },
   // The current status row: when the employee got their present status.
   jobHistory: {
     where: { type: 'STATUS', endDate: null },
@@ -102,6 +105,7 @@ export function toEmployeeDto(
         ? fromTimeColumn(row.workShift.endTime)
         : null,
     },
+    ...ownDaysOff(row),
     joiningDate: row.joiningDate.toISOString().slice(0, 10),
     salary: showSalary && row.salary ? row.salary.toFixed(2) : null,
     designation: row.designation,
@@ -116,6 +120,18 @@ export function toEmployeeDto(
   };
 }
 
+function ownDaysOff({
+  daysOff: [row],
+}: EmployeeRow): Pick<EmployeeDto, 'weekendDays' | 'weekendDaysSince'> {
+  return {
+    weekendDays:
+      !row || row.followsShift
+        ? null
+        : WEEKDAYS.filter((day) => row.weekendDays.includes(day)),
+    weekendDaysSince: row ? row.startDate.toISOString().slice(0, 10) : null,
+  };
+}
+
 /** The fields the change history tracks, as people read them. */
 export const TRACKED_FIELDS = [
   'name',
@@ -127,6 +143,7 @@ export const TRACKED_FIELDS = [
   'department',
   'designation',
   'workShift',
+  'weekendDays',
   'joiningDate',
   'salary',
   'accountStatus',
@@ -143,6 +160,7 @@ export type EmployeeSnapshot = Record<TrackedField, string | null>;
  */
 export function snapshotEmployee(row: EmployeeRow): EmployeeSnapshot {
   const shift = row.workShift;
+  const { weekendDays, weekendDaysSince } = ownDaysOff(row);
   return {
     name: row.user.name,
     email: row.user.email,
@@ -156,6 +174,9 @@ export function snapshotEmployee(row: EmployeeRow): EmployeeSnapshot {
       ? shift.startTime && shift.endTime
         ? `${shift.name} (${fromTimeColumn(shift.startTime)}-${fromTimeColumn(shift.endTime)})`
         : `${shift.name} (hours per weekday)`
+      : null,
+    weekendDays: weekendDaysSince
+      ? `${weekendDays ? weekendDays.join(', ') || 'None' : 'As the shift'} (from ${weekendDaysSince})`
       : null,
     joiningDate: row.joiningDate.toISOString().slice(0, 10),
     salary: row.salary ? row.salary.toFixed(2) : null,

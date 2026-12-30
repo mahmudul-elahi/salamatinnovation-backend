@@ -1,4 +1,5 @@
 import type { AwayDay } from '../../../../src/modules/attendance/away-days.js';
+import type { DaysOffRow } from '../../../../src/modules/employees/days-off.js';
 import type { ShiftHours } from '../../../../src/modules/employees/work-shift-time.js';
 import {
   type Attended,
@@ -37,12 +38,17 @@ interface Case {
   latesPerLostDay?: number;
   days?: string[];
   shift?: ShiftHours | null;
+  swapped?: [string, ShiftHours][];
+  daysOff?: DaysOffRow[];
+  dayOffRate?: string;
 }
 
 const run = (c: Case) =>
   calculatePay({
     days: payDays(c.days ?? NOVEMBER, {
       shift: c.shift === undefined ? shift : c.shift,
+      swapped: new Map(c.swapped),
+      daysOff: c.daysOff,
       attended: new Map([
         ...(c.worked ?? WORKDAYS).map((day): [string, Attended] => [
           day,
@@ -58,6 +64,7 @@ const run = (c: Case) =>
       away: new Map(c.away),
       joined: c.joined ?? '2020-01-01',
       hourLeavePaysWholeDay: c.hourLeavePaysWholeDay ?? true,
+      dayOffRate: c.dayOffRate ?? '2',
     }),
     monthlySalary: 30000,
     basis: c.basis ?? 'HOURLY',
@@ -187,14 +194,118 @@ describe('calculatePay', () => {
       ]);
     });
 
-    it('pays nothing extra for work on a day off', () => {
-      const extra: [string, Attended][] = [
-        [
-          FRIDAYS[0],
-          { minutes: 480, scheduledMinutes: 0, late: false, limits: null },
+    describe('work on a day off', () => {
+      const basic = 'BASIC Basic salary (earned) 30000.00';
+      const onFriday = (minutes: number): Case => ({
+        basis,
+        extra: [
+          [
+            FRIDAYS[0],
+            { minutes, scheduledMinutes: 0, late: false, limits: null },
+          ],
         ],
-      ];
-      expect(net({ basis, extra, considerOvertime: true })).toBe('30000.00');
+      });
+
+      it('pays its hours again, by the setting', () => {
+        const day = onFriday(480);
+        expect(items(day)).toEqual([basic, 'EARNING Day off work 1000.00']);
+        expect(items(onFriday(240))).toContain('EARNING Day off work 500.00');
+        expect(items({ ...day, dayOffRate: '1.5' })).toContain(
+          'EARNING Day off work 500.00',
+        );
+        expect(items({ ...day, dayOffRate: '1' })).toEqual([basic]);
+        // Two hours past the shift, only when overtime counts.
+        expect(items(onFriday(600))).toContain('EARNING Day off work 1000.00');
+        expect(items({ ...onFriday(600), considerOvertime: true })).toEqual([
+          basic,
+          'EARNING Day off work 1500.00',
+        ]);
+        expect((run(day) as PayResult).work).toMatchObject({
+          paidDays: 4,
+          dayOffMinutes: 480,
+          holidayMinutes: 0,
+        });
+      });
+
+      it('pays a holiday on it once, by the higher rate', () => {
+        const at = (holiday: string, dayOffRate: string) =>
+          items({
+            ...onFriday(480),
+            dayOffRate,
+            away: [
+              [FRIDAYS[0], { holiday: { ...FEAST, payMultiplier: holiday } }],
+            ],
+          }).slice(1);
+        expect(at('2', '2')).toEqual(['EARNING Holiday work 1000.00']);
+        expect(at('3', '2')).toEqual(['EARNING Holiday work 2000.00']);
+        expect(at('1.5', '2')).toEqual(['EARNING Day off work 1000.00']);
+      });
+
+      it("keeps to a manager's mark", () => {
+        const at = (day: string, code: 'A' | 'OFF') =>
+          items({
+            basis,
+            worked: WORKDAYS.filter((d) => d !== day),
+            extra: [
+              [
+                day,
+                {
+                  minutes: 480,
+                  scheduledMinutes: 480,
+                  late: false,
+                  limits: null,
+                },
+              ],
+            ],
+            away: [[day, { mark: { code, note: null } }]],
+          });
+        // Marked off on their day off anyway: it still is one.
+        expect(at(FRIDAYS[0], 'OFF')).toHaveLength(2);
+        expect(at(FRIDAYS[0], 'A')).toEqual([basic]);
+        // A mark alone makes no weekly day off.
+        expect(at(WORKDAYS[0], 'OFF')).toEqual([basic]);
+      });
+
+      it('goes by their own days off, from the day they changed', () => {
+        // Mondays off from the 9th on; the Fridays after it are worked.
+        const daysOff: DaysOffRow[] = [
+          {
+            startDate: new Date('2026-11-09T00:00:00Z'),
+            followsShift: false,
+            weekendDays: ['MONDAY'],
+          },
+        ];
+        const mondays = ['09', '16', '23', '30'].map((d) => `2026-11-${d}`);
+        const worked = NOVEMBER.filter(
+          (d) => d !== FRIDAYS[0] && !mondays.includes(d),
+        );
+        expect(items({ basis, daysOff, worked })).toEqual([basic]);
+        // The 2nd is a Monday before the change.
+        expect(
+          net({
+            basis,
+            daysOff,
+            worked: worked.filter((d) => !d.endsWith('02')),
+          }),
+        ).toBe('29000.00');
+        expect(
+          items({ basis, daysOff, worked: [...worked, mondays[0]] }),
+        ).toEqual([basic, 'EARNING Day off work 1000.00']);
+        // Without any: every Friday counts.
+        expect(
+          net({ basis, daysOff: [{ ...daysOff[0], weekendDays: [] }] }),
+        ).toBe('27000.00');
+      });
+
+      it('swapped for a working day pays as usual', () => {
+        const swapped: [string, ShiftHours][] = [
+          [FRIDAYS[0], { ...shift, weekendDays: [] }],
+          [WORKDAYS[0], { ...shift, weekendDays: ['SUNDAY'] }],
+        ];
+        expect(
+          items({ basis, swapped, worked: [FRIDAYS[0], ...WORKDAYS.slice(1)] }),
+        ).toEqual([basic]);
+      });
     });
 
     it('pays nothing before the joining date, days off included', () => {

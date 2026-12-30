@@ -561,6 +561,70 @@ describe('Payroll (e2e)', () => {
     await prisma.holiday.delete({ where: { id: holiday.id } });
   });
 
+  it('pays more for a day off worked, once when it is a holiday', async () => {
+    // Fridays off, and the 5th of September 2025 is one.
+    await prisma.employeeDaysOff.create({
+      data: {
+        employeeId: ids.worker,
+        startDate: new Date('2025-09-01'),
+        weekendDays: ['FRIDAY'],
+      },
+    });
+    await prisma.attendanceDay.create({
+      data: {
+        employeeId: ids.worker,
+        date: new Date('2025-09-05'),
+        branchId: ids.a,
+        workShiftId: ids.shift,
+        scheduledMinutes: 0,
+        behavior: 'REGULAR',
+        sessions: {
+          create: {
+            inAt: new Date('2025-09-05T10:00:00+06:00'),
+            outAt: new Date('2025-09-05T18:00:00+06:00'),
+          },
+        },
+      },
+    });
+    const paid = async () => {
+      const draft = await ok(
+        runPayroll({ from: '2025-09-01', to: '2025-09-30' }),
+        201,
+      );
+      const [row] = await slips(draft.id);
+      const detail = await ok(send('get', `payslips/${row.id}`, 'manager'));
+      await ok(send('delete', `payruns/${draft.id}`, 'manager'), 204);
+      return detail;
+    };
+    // Four Fridays of 1000 each, and the one worked once more.
+    expect(await paid()).toMatchObject({
+      earnings: '5000.00',
+      items: [
+        { type: 'BASIC', amount: '4000.00' },
+        { type: 'EARNING', label: 'Day off work', amount: '1000.00' },
+      ],
+      work: { attendedDays: 1, dayOffMinutes: 480, holidayMinutes: 0 },
+    });
+    const holiday = await prisma.holiday.create({
+      data: {
+        name: `${tag} Friday feast`,
+        startDate: new Date('2025-09-05'),
+        endDate: new Date('2025-09-05'),
+        payMultiplier: 3,
+        departments: { connect: { id: ids.department } },
+      },
+    });
+    expect(await paid()).toMatchObject({
+      earnings: '6000.00',
+      items: [{ type: 'BASIC' }, { label: 'Holiday work', amount: '2000.00' }],
+      work: { dayOffMinutes: 0, holidayMinutes: 480 },
+    });
+    await prisma.holiday.delete({ where: { id: holiday.id } });
+    await prisma.employeeDaysOff.deleteMany({
+      where: { employeeId: ids.worker },
+    });
+  });
+
   it('shows what a plain payrun would do', async () => {
     expect(await ok(send('get', 'payruns/defaults', 'manager'))).toMatchObject({
       basis: 'HOURLY',

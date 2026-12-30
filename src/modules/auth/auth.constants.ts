@@ -18,6 +18,13 @@ export const RECOVERY_CODE_COUNT = 10;
 /** Name shown in authenticator apps next to the account. */
 export const TOTP_ISSUER = 'Salamat POS & ERP';
 
+/**
+ * How long a refresh token still works after it was replaced. A page that is
+ * left while it refreshes never stores the new token, so the next page sends
+ * the old one again.
+ */
+export const REFRESH_REUSE_GRACE_MS = 30_000;
+
 /** How long the per-request "is this session still active?" answer is cached. */
 export const SESSION_STATE_CACHE_TTL_MS = 60_000;
 /** Ended sessions are kept in the user's history for this long. */

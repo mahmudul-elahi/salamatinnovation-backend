@@ -27,6 +27,14 @@ export class PosVariantLookupItemDto extends VariantLookupItemDto {
   price!: string | null;
   @ApiProperty({ type: String, nullable: true, example: '3999.00' })
   mrp!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '3100.0000',
+    description:
+      "What the next unit sold costs: the selected branch's average cost. null without inventory:costs, or when it was never in stock there",
+  })
+  cost!: string | null;
 }
 
 /**
@@ -50,6 +58,14 @@ export class PosSerialLookupItemDto extends VariantLookupItemDto {
     description: "The unit's own MRP, else the variant's",
   })
   mrp!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '3100.0000',
+    description:
+      "What this unit cost, else the branch's average cost. null without inventory:costs",
+  })
+  cost!: string | null;
 }
 
 class LookupCustomerDto {

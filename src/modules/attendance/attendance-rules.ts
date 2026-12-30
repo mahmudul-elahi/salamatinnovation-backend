@@ -7,6 +7,11 @@ import {
   utcOffset,
 } from '../../common/time/calendar-date.js';
 import {
+  daysOffOn,
+  type DaysOffRow,
+  withDaysOff,
+} from '../employees/days-off.js';
+import {
   type DayHours,
   hoursOn,
   type ShiftHours,
@@ -57,6 +62,33 @@ export const scheduledMinutes = (
     ? shiftLength(hours.startTime, hours.endTime).durationMinutes
     : 0;
 };
+
+/** What someone is meant to work, as far as the rules need to know. */
+export interface Schedule {
+  shift: ShiftHours | null;
+  /** Shifts swapped with someone, by day, with that person's days off. */
+  swapped?: ReadonlyMap<string, ShiftHours>;
+  /** Their own weekly days off over time, oldest first. */
+  daysOff?: readonly DaysOffRow[];
+}
+
+/** The shift of a day with the days off that count, and whether it is one. */
+export function plannedDay(
+  { shift, swapped, daysOff }: Schedule,
+  day: string,
+): { shift: ShiftHours | null; off: boolean } {
+  const other = swapped?.get(day);
+  if (other) return { shift: other, off: !hoursOfDay(other, day) };
+  const own = daysOffOn(daysOff ?? [], day);
+  const planned = shift && withDaysOff(shift, own);
+  return {
+    shift: planned,
+    off: planned
+      ? !hoursOfDay(planned, day)
+      : // Their own day off counts without a shift as well.
+        (own?.includes(WEEKDAYS[fromCalendarDate(day).getUTCDay()]) ?? false),
+  };
+}
 
 const isOvernight = (hours: DayHours | null): hours is DayHours =>
   hours !== null && shiftLength(hours.startTime, hours.endTime).crossesMidnight;

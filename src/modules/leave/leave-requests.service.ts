@@ -23,7 +23,7 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user.js
 import type { FileToUpload } from '../../common/types/file-to-upload.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { userRefSelect } from '../accounting/dto/common.dto.js';
-import { hoursOfDay } from '../attendance/attendance-rules.js';
+import { plannedDay } from '../attendance/attendance-rules.js';
 import {
   AttendanceSupport,
   employeeName,
@@ -389,7 +389,9 @@ export class LeaveRequestsService {
       dto.duration,
       start,
       end,
-      (day) => holidays.has(day) || (shift !== null && !hoursOfDay(shift, day)),
+      (day) =>
+        holidays.has(day) ||
+        plannedDay({ shift, daysOff: worker.daysOff }, day).off,
     );
     if (days === 0) {
       throw new BadRequestException(

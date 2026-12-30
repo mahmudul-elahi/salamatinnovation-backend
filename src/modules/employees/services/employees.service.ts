@@ -51,6 +51,7 @@ import {
 } from '../dto/employee.dto.js';
 import type { AddJobChangeDto } from '../dto/employee-details.dto.js';
 import { jobChangeDateError } from '../job-history-rules.js';
+import { DaysOffService } from './days-off.service.js';
 import {
   JOB_TYPE_NAMES,
   JobHistoryService,
@@ -127,6 +128,7 @@ export class EmployeesService {
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly jobHistory: JobHistoryService,
+    private readonly daysOff: DaysOffService,
   ) {}
 
   async list(
@@ -190,6 +192,7 @@ export class EmployeesService {
     dto: CreateEmployeeDto,
     photo?: FileToUpload,
   ): Promise<EmployeeDto> {
+    assertDaysOffSent(dto);
     const branchIds = dto.branchIds ?? [];
     const isActive = dto.isActive ?? true;
     if (dto.salary !== undefined) {
@@ -233,6 +236,7 @@ export class EmployeesService {
           },
           select: { id: true, email: true, name: true },
         });
+        await this.startDaysOff(tx, created.id, dto, actor.id);
         const row = await tx.employee.findUniqueOrThrow({
           where: { userId: created.id },
           include: employeeInclude,
@@ -279,6 +283,7 @@ export class EmployeesService {
     if (id === actor.id) {
       assertSelfEditable(dto);
     }
+    assertDaysOffSent(dto);
     if (photo && dto.removePhoto) {
       throw new BadRequestException(
         'Send either a new photo or removePhoto, not both.',
@@ -347,6 +352,24 @@ export class EmployeesService {
           await this.accounts.replaceBranches(tx, id, branchIds);
         }
 
+        // The update above holds the employee row until the end.
+        if (joiningDateMoves) {
+          await this.daysOff.moveJoiningDate(
+            tx,
+            id,
+            current.joiningDate,
+            joiningDate,
+          );
+        }
+        if (dto.weekendDays !== undefined) {
+          await this.daysOff.set(
+            tx,
+            { userId: id, joiningDate: joiningDate ?? current.joiningDate },
+            dto.weekendDays,
+            dto.weekendDaysFrom,
+            actor.id,
+          );
+        }
         const after = await tx.employee.findUniqueOrThrow({
           where: { userId: id },
           include: employeeInclude,
@@ -508,6 +531,7 @@ export class EmployeesService {
         'You cannot make yourself an employee. Ask another administrator.',
       );
     }
+    assertDaysOffSent(dto);
     if (dto.salary !== undefined && dto.salary !== null) {
       requirePermission(actor, 'salaries:write', 'set a salary');
     }
@@ -537,7 +561,7 @@ export class EmployeesService {
     await this.assertReferences(dto);
 
     await this.prisma.$transaction(async (tx) => {
-      const row = await tx.employee.create({
+      await tx.employee.create({
         data: {
           userId,
           gender: dto.gender,
@@ -548,6 +572,10 @@ export class EmployeesService {
           departmentId: dto.departmentId,
           designationId: dto.designationId,
         },
+      });
+      await this.startDaysOff(tx, userId, dto, actor.id);
+      const row = await tx.employee.findUniqueOrThrow({
+        where: { userId },
         include: employeeInclude,
       });
       await this.jobHistory.start(tx, userId, row, actor.id);
@@ -564,6 +592,26 @@ export class EmployeesService {
       );
     });
     return this.findById(actor, scope, userId);
+  }
+
+  /** Days off of a new employee count from the joining date on. */
+  private async startDaysOff(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    dto: Pick<
+      CreateEmployeeDto,
+      'joiningDate' | 'weekendDays' | 'weekendDaysFrom'
+    >,
+    actorId: string,
+  ): Promise<void> {
+    if (!dto.weekendDays) return;
+    await this.daysOff.set(
+      tx,
+      { userId, joiningDate: fromCalendarDate(dto.joiningDate) },
+      dto.weekendDays,
+      dto.weekendDaysFrom ?? dto.joiningDate,
+      actorId,
+    );
   }
 
   /** Your own job history, salary included. */
@@ -915,6 +963,14 @@ export class EmployeesService {
         throw new BadRequestException(message);
       }
     }
+  }
+}
+
+function assertDaysOffSent(
+  dto: Pick<UpdateEmployeeDto, 'weekendDays' | 'weekendDaysFrom'>,
+): void {
+  if (dto.weekendDaysFrom && dto.weekendDays === undefined) {
+    throw new BadRequestException('weekendDaysFrom: send weekendDays with it.');
   }
 }
 

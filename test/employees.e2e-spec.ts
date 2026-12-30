@@ -1151,6 +1151,93 @@ describe('Employees (e2e)', () => {
     });
   });
 
+  it('keeps weekly days off of their own, over time', async () => {
+    const created = await http()
+      .post('/api/employees')
+      .set(auth('superAdmin'))
+      .send(newEmployee('daysoff', { weekendDays: ['MONDAY', 'SUNDAY'] }));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(data(created)).toMatchObject({
+      weekendDays: ['SUNDAY', 'MONDAY'],
+      weekendDaysSince: '2026-10-01',
+    });
+    const { id } = data(created);
+    const patch = (body: object, who: Who = 'superAdmin') =>
+      http().patch(`/api/employees/${id}`).set(auth(who)).send(body);
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+    }).format(new Date());
+
+    const none = await patch({ weekendDays: [] });
+    expect(data(none)).toMatchObject({
+      weekendDays: [],
+      weekendDaysSince: today,
+    });
+    const dated = await patch({
+      weekendDays: ['FRIDAY'],
+      weekendDaysFrom: '2026-11-01',
+    });
+    expect(data(dated)).toMatchObject({
+      weekendDays: ['FRIDAY'],
+      weekendDaysSince: '2026-11-01',
+    });
+    // What comes after the first change was replaced, what was before stays.
+    const rows = () =>
+      prisma.employeeDaysOff.count({ where: { employeeId: id } });
+    expect(await rows()).toBe(2);
+    // The whole form again, and other fields alone, change nothing.
+    await patch({ weekendDays: ['FRIDAY'], name: 'E2E days off' });
+    await patch({ phone: '+8801722222222' });
+    expect(await rows()).toBe(2);
+
+    const shift = await patch({ weekendDays: null });
+    expect(data(shift)).toMatchObject({
+      weekendDays: null,
+      weekendDaysSince: today,
+    });
+    const list = await http()
+      .get(`/api/employees?search=${emailFor('daysoff')}`)
+      .set(auth('superAdmin'));
+    expect(data(list).items[0]).toHaveProperty('weekendDays', null);
+
+    for (const body of [
+      { weekendDays: ['FUNDAY'] },
+      { weekendDays: ['FRIDAY', 'FRIDAY'] },
+      { weekendDays: 'x' },
+      { weekendDays: ['FRIDAY'], weekendDaysFrom: '2026-09-30' },
+      { weekendDays: ['FRIDAY'], weekendDaysFrom: '2999-01-01' },
+      { weekendDays: ['FRIDAY'], weekendDaysFrom: '2026-13-01' },
+      { weekendDaysFrom: '2026-11-01' },
+    ]) {
+      const res = await patch(body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    const history = await http()
+      .get(`/api/employees/${id}/history`)
+      .set(auth('superAdmin'));
+    expect(JSON.stringify(data(history))).toContain('FRIDAY (from 2026-11-01)');
+
+    // An earlier joining date takes the first days off with it.
+    expect((await patch({ joiningDate: '2026-09-01' })).status).toBe(200);
+    expect(
+      await prisma.employeeDaysOff.findFirst({
+        where: { employeeId: id },
+        orderBy: { startDate: 'asc' },
+      }),
+    ).toMatchObject({ startDate: new Date('2026-09-01') });
+
+    // As a form: empty is the shift's, [] is none.
+    const form = (value: string) =>
+      http()
+        .patch(`/api/employees/${id}`)
+        .set(auth('superAdmin'))
+        .field('weekendDays', value);
+    expect(data(await form('["SUNDAY"]')).weekendDays).toEqual(['SUNDAY']);
+    expect(data(await form('')).weekendDays).toBeNull();
+    expect(data(await form('[]')).weekendDays).toEqual([]);
+    expect(data(await form('MONDAY')).weekendDays).toEqual(['MONDAY']);
+  });
+
   it('creates an employee from multipart/form-data with a photo, in one request', async () => {
     const PNG = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',

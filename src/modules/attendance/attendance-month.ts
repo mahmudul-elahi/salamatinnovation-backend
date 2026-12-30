@@ -1,8 +1,12 @@
 import { AttendanceStatus, PunchBehavior } from '@prisma/client';
 import { fromCalendarDate } from '../../common/time/calendar-date.js';
 import type { AwayDay } from './away-days.js';
-import type { ShiftHours } from '../employees/work-shift-time.js';
-import { hoursOfDay, nextDay, scheduledMinutes } from './attendance-rules.js';
+import {
+  nextDay,
+  plannedDay,
+  type Schedule,
+  scheduledMinutes,
+} from './attendance-rules.js';
 
 /**
  * One day of an employee on the report. Codes: P present, L present but
@@ -57,10 +61,7 @@ export const overtime = (workedSeconds: number, minutes: number): number =>
 
 export function monthDays(
   days: readonly string[],
-  input: {
-    shift: ShiftHours | null;
-    /** Shifts swapped with someone, by day. */
-    swapped?: ReadonlyMap<string, ShiftHours>;
+  input: Schedule & {
     /** By day, rejected and cancelled ones left out. */
     worked: ReadonlyMap<string, WorkedDay>;
     away?: ReadonlyMap<string, AwayDay>;
@@ -72,7 +73,7 @@ export function monthDays(
 ): MonthDay[] {
   const { worked, joined, left, today } = input;
   return days.map((date) => {
-    const shift = input.swapped?.get(date) ?? input.shift;
+    const { shift, off } = plannedDay(input, date);
     const employed = date >= joined && (!left || date <= left);
     const away = employed ? input.away?.get(date) : undefined;
     const leave = away?.leave;
@@ -102,11 +103,10 @@ export function monthDays(
         label,
       };
     }
-    const off = employed && shift && !hoursOfDay(shift, date);
     const missed = employed && shift && date < today;
     const code: DayCode =
       away?.mark?.code ??
-      (off
+      (employed && off
         ? 'OFF'
         : away?.holiday
           ? 'H'

@@ -491,6 +491,34 @@ describe('Leave, communications and assets (e2e)', () => {
       expect(saved.days).toBe(2);
     });
 
+    it('count next to the days off of the person asking', async () => {
+      const types = await ok(send('get', 'leave-types', 'worker'));
+      const { id: leaveTypeId } = types.items.find(
+        (t: { name: string }) => t.name === `${tag} Unpaid`,
+      );
+      await prisma.employeeDaysOff.create({
+        data: {
+          employeeId: ids.worker,
+          startDate: new Date('2031-08-01'),
+          weekendDays: ['MONDAY'],
+        },
+      });
+      const request = (startDate: string, endDate: string) =>
+        send('post', 'leave-requests', 'worker', {
+          leaveTypeId,
+          duration: 'MULTI_DAY',
+          startDate,
+          endDate,
+        });
+      // 4 August 2031 is a Monday.
+      await ok(request('2031-08-04', '2031-08-04'), 400);
+      const saved = await ok(request('2031-08-03', '2031-08-05'), 201);
+      expect(saved.days).toBe(2);
+      await prisma.employeeDaysOff.deleteMany({
+        where: { employeeId: ids.worker },
+      });
+    });
+
     it('can be overruled for one person by a mark', async () => {
       const path = `attendance/marks/${ids.worker}/2031-07-06`;
       await ok(send('put', path, 'worker', { code: 'ABSENT' }), 403);

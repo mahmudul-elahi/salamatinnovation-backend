@@ -6,11 +6,11 @@ import {
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import {
-  hoursOfDay,
+  plannedDay,
+  type Schedule,
   scheduledMinutes,
 } from '../attendance/attendance-rules.js';
 import type { AwayDay } from '../attendance/away-days.js';
-import type { ShiftHours } from '../employees/work-shift-time.js';
 
 /** Overtime pays this many times the normal rate, as in Laravel. */
 export const OVERTIME_RATE = 1.5;
@@ -36,30 +36,32 @@ export interface PayDay {
   onLeave: boolean;
   /** Paid leave for a part of a working day. */
   leaveMinutes: number;
-  /** Worked on a holiday: the hours pay this many times the rate. */
-  holidayRate: string | null;
+  /** Worked on a holiday or day off: the hours pay this many times the rate. */
+  extra: { for: ExtraWork; rate: string } | null;
 }
+
+/** A day that is paid anyway, and pays its hours again when worked. */
+type ExtraWork = 'holiday' | 'dayOff';
 
 /**
  * What each day of the period counts as. Days off, holidays and whole days
- * of paid leave are paid in full. Work on them adds nothing (Laravel),
- * except on a holiday, which pays its hours again by its multiplier.
+ * of paid leave are paid in full. Work on a holiday or a day off pays its
+ * hours again by a multiplier; when a day is both, by the higher one only.
  */
 export function payDays(
   days: readonly string[],
-  input: {
-    shift: ShiftHours | null;
-    /** Shifts swapped with someone, by day. */
-    swapped?: ReadonlyMap<string, ShiftHours>;
+  input: Schedule & {
     attended: ReadonlyMap<string, Attended>;
     away: ReadonlyMap<string, AwayDay>;
     joined: string;
     hourLeavePaysWholeDay: boolean;
+    /** Times the normal rate for work on a day off, 1: nothing extra. */
+    dayOffRate: string;
   },
 ): PayDay[] {
   const { joined } = input;
   return days.map((date) => {
-    const shift = input.swapped?.get(date) ?? input.shift;
+    const { shift, off } = plannedDay(input, date);
     const away = input.away.get(date);
     const attended = input.attended.get(date) ?? null;
     const pattern = scheduledMinutes(
@@ -73,17 +75,13 @@ export function payDays(
       attended,
       onLeave: false,
       leaveMinutes: 0,
-      holidayRate:
-        attended && !away?.mark ? (away?.holiday?.payMultiplier ?? null) : null,
+      extra: attended && extraFor(away, off ? input.dayOffRate : null),
     };
     if (date < joined) {
-      return { ...day, kind: 'before', attended: null, holidayRate: null };
+      return { ...day, kind: 'before', attended: null, extra: null };
     }
     if (away?.mark && away.mark.code !== 'A') return { ...day, kind: 'paid' };
-    if (!away?.mark) {
-      const off = shift !== null && !hoursOfDay(shift, date);
-      if (off || away?.holiday) return { ...day, kind: 'paid' };
-    }
+    if (!away?.mark && (off || away?.holiday)) return { ...day, kind: 'paid' };
     // Without a shift now, the days not attended have no hours to compare
     // with, so the attended ones must not count alone.
     const scheduled = pattern > 0 ? attended?.scheduledMinutes || pattern : 0;
@@ -106,6 +104,23 @@ export function payDays(
       ),
     };
   });
+}
+
+/**
+ * What work on a day pays extra for. A manager's mark stands in for the
+ * holiday, and marking the day absent takes the day off away too.
+ */
+function extraFor(
+  away: AwayDay | undefined,
+  dayOffRate: string | null,
+): PayDay['extra'] {
+  if (away?.mark?.code === 'A') return null;
+  const holidayRate = away?.mark ? null : away?.holiday?.payMultiplier;
+  if (!holidayRate)
+    return dayOffRate ? { for: 'dayOff', rate: dayOffRate } : null;
+  return dayOffRate && Number(dayOffRate) > Number(holidayRate)
+    ? { for: 'dayOff', rate: dayOffRate }
+    : { for: 'holiday', rate: holidayRate };
 }
 
 export interface ComponentValue {
@@ -136,6 +151,8 @@ export interface PayWork {
   overtimeMinutes: number;
   /** Worked on holidays, paid extra. */
   holidayMinutes: number;
+  /** Worked on days off, paid extra. */
+  dayOffMinutes: number;
 }
 
 export type SkipReason =
@@ -214,6 +231,7 @@ export function calculatePay(input: {
     countedMinutes: 0,
     overtimeMinutes: 0,
     holidayMinutes: 0,
+    dayOffMinutes: 0,
   };
   if (basis === PayBasis.NONE) {
     const items = [
@@ -272,23 +290,24 @@ export function calculatePay(input: {
       }
     }
   }
-  // The holiday is paid already, so its hours add the rest of the multiple;
+  // The day is paid already, so its hours add the rest of the multiple;
   // hours beyond the shift are not, and count when overtime does.
-  let holiday = new Decimal(0);
+  const extras = { holiday: new Decimal(0), dayOff: new Decimal(0) };
   for (const d of days) {
-    if (!d.holidayRate || !d.attended || scheduled === 0) continue;
+    if (!d.extra || !d.attended || scheduled === 0) continue;
     const { minutes } = d.attended;
     const within = d.scheduled > 0 ? Math.min(minutes, d.scheduled) : minutes;
     const after = input.considerOvertime ? minutes - within : 0;
-    work.holidayMinutes += within + after;
-    holiday = holiday.plus(
+    const { for: reason, rate } = d.extra;
+    work[`${reason}Minutes`] += within + after;
+    extras[reason] = extras[reason].plus(
       basic
         .div(scheduled)
         .times(
-          new Decimal(d.holidayRate)
+          new Decimal(rate)
             .minus(1)
             .times(within)
-            .plus(new Decimal(d.holidayRate).times(after)),
+            .plus(new Decimal(rate).times(after)),
         ),
     );
   }
@@ -310,12 +329,17 @@ export function calculatePay(input: {
       amount: money(overtime),
     });
   }
-  if (holiday.gt(0)) {
-    items.push({
-      type: PayslipItemType.EARNING,
-      label: 'Holiday work',
-      amount: money(holiday),
-    });
+  for (const [label, amount] of [
+    ['Holiday work', extras.holiday],
+    ['Day off work', extras.dayOff],
+  ] as const) {
+    if (amount.gt(0)) {
+      items.push({
+        type: PayslipItemType.EARNING,
+        label,
+        amount: money(amount),
+      });
+    }
   }
   const add = (value: ComponentValue, gross: Decimal) => {
     const amount = new Decimal(value.amount);

@@ -52,6 +52,7 @@ import {
   employeeRef,
   employeeRefSelect,
   hoursOf,
+  shiftOfDay,
   type Worker,
 } from './attendance-support.js';
 
@@ -271,7 +272,7 @@ export class CorrectionsService {
     const branch = day ? day.branch : (worker.user.branches[0]?.branch ?? null);
     const zone = await this.support.zoneOf(branch);
     const shift = day
-      ? day.workShift
+      ? shiftOfDay(day)
       : await this.support.shiftOn(tx, worker, date);
     if (session || row.inAt) {
       const times = {
@@ -407,7 +408,7 @@ export class CorrectionsService {
     }
     const branch = day ? day.branch : (worker.user.branches[0]?.branch ?? null);
     const shift = day
-      ? day.workShift
+      ? shiftOfDay(day)
       : await this.support.shiftOn(tx, worker, date);
     const { inAt, outAt } = typedTimes(
       hoursOf(shift),

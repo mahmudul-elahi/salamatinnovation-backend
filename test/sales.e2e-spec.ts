@@ -626,6 +626,26 @@ describe('Sales (e2e)', () => {
         tracking: 'SERIAL',
         mrp: expect.any(String),
       });
+      // DATA-SAL-5: what a unit cost, for holders of inventory:costs.
+      const unit = await prisma.serialUnit.findUniqueOrThrow({
+        where: { serial: S(1) },
+      });
+      expect(serials.items[0].cost).toBe(unit.unitCost!.toFixed(4));
+      const level = await prisma.stockLevel.findUniqueOrThrow({
+        where: {
+          branchId_variantId: { branchId: ids.a, variantId: ids.charger },
+        },
+      });
+      expect(variants.items[0].cost).toBe(level.avgCost.toFixed(4));
+      const asClerk = data(
+        await get(
+          'lookups/pos-variants',
+          { search: `${TAG}-CHARGER` },
+          'clerk',
+          ids.b,
+        ),
+      );
+      expect(asClerk.items[0].cost).toBeNull();
       const kinds = data(await get('lookups')).items as {
         kind: string;
         itemSchema: string | null;

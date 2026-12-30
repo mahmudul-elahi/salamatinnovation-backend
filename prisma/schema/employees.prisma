@@ -29,6 +29,7 @@ model Employee {
   contacts              EmployeeContact[]
   documents             EmployeeDocument[]
   jobHistory            EmployeeJobHistory[]
+  daysOff               EmployeeDaysOff[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   attendanceDays        AttendanceDay[]
@@ -271,6 +272,24 @@ model EmployeeDocument {
   @@index([employeeId, createdAt])
   @@index([fileId])
   @@map("employee_documents")
+}
+
+/// An employee's weekly days off from startDate on, until the next row.
+/// Without a row the weekendDays of the shift count.
+model EmployeeDaysOff {
+  employeeId   String
+  employee     Employee  @relation(fields: [employeeId], references: [userId], onDelete: Cascade)
+  startDate    DateTime  @db.Date
+  /// Back to the weekendDays of the shift; the list below is empty then.
+  followsShift Boolean   @default(false)
+  /// e.g. [MONDAY]; empty: works every day.
+  weekendDays  Weekday[] @default([])
+  createdById  String?
+  createdBy    User?     @relation("DaysOffCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+
+  @@id([employeeId, startDate])
+  @@map("employee_days_off")
 }
 
 /// Dated job history (Laravel employee_departments, employee_designations,

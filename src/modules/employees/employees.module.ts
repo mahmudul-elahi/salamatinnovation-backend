@@ -17,6 +17,7 @@ import { EmployeesService } from './services/employees.service.js';
 import { EmployeeDetailsController } from './controllers/employee-details.controller.js';
 import { UserEmployeeController } from './controllers/user-employee.controller.js';
 import { EmployeeDetailsService } from './services/employee-details.service.js';
+import { DaysOffService } from './services/days-off.service.js';
 import { JobHistoryService } from './services/job-history.service.js';
 import { EmployeesListDocument } from './employees-list.document.js';
 
@@ -42,6 +43,7 @@ import { EmployeesListDocument } from './employees-list.document.js';
     EmployeesService,
     EmployeeDetailsService,
     JobHistoryService,
+    DaysOffService,
     DepartmentsService,
     DesignationsService,
     EmployeeStatusesService,
@@ -49,6 +51,6 @@ import { EmployeesListDocument } from './employees-list.document.js';
     BreakTimesService,
     EmployeesListDocument,
   ],
-  exports: [EmployeesService],
+  exports: [EmployeesService, DaysOffService],
 })
 export class EmployeesModule {}

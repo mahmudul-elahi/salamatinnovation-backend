@@ -52,6 +52,7 @@ import {
   employeeRef,
   employeeRefSelect,
   hoursOf,
+  shiftOfDay,
   type ShiftRow,
 } from './attendance-support.js';
 import { PunchesService } from './punches.service.js';
@@ -129,7 +130,12 @@ export class AttendanceService {
       throw new BadRequestException('sessions: add at least one.');
     }
     const shift = dto.workShiftId
-      ? await this.shift(dto.workShiftId)
+      ? await this.support.asWorked(
+          this.prisma,
+          dto.employeeId,
+          await this.shift(dto.workShiftId),
+          dto.date,
+        )
       : await this.support.shiftOn(this.prisma, worker, dto.date);
     const branch =
       worker.user.branches.find((b) => b.branch.id === scope.branchId)
@@ -327,8 +333,13 @@ export class AttendanceService {
     const date = toCalendarDate(row.date);
     const zone = await this.support.zoneOf(row.branch);
     const shift = dto.workShiftId
-      ? await this.shift(dto.workShiftId)
-      : row.workShift;
+      ? await this.support.asWorked(
+          tx,
+          row.employeeId,
+          await this.shift(dto.workShiftId),
+          date,
+        )
+      : shiftOfDay(row);
     if (dto.sessions) {
       await this.writeSessions(tx, row, shift, zone, dto.sessions);
     }

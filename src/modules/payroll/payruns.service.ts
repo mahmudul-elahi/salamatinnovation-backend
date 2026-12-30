@@ -190,10 +190,12 @@ export class PayrunsService {
         days: payDays(days, {
           shift: hoursOf(shiftOptions(worker)[0] ?? null),
           swapped: swappedHours(swapped.get(worker.userId)),
+          daysOff: worker.daysOff,
           attended: attended.get(worker.userId) ?? new Map<string, Attended>(),
           away: away.get(worker.userId)!,
           joined: toCalendarDate(worker.joiningDate),
           hourLeavePaysWholeDay: hr.hourLeavePaysWholeDay,
+          dayOffRate: hr.dayOffPayMultiplier,
         }),
         monthlySalary: salary.toString(),
         basis,

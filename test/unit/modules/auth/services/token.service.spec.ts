@@ -162,7 +162,62 @@ describe('TokenService', () => {
     });
   });
 
-  it('rotates a refresh token exactly once', async () => {
+  it('accepts a replaced refresh token for 30 seconds, then no more', async () => {
+    vi.useFakeTimers();
+    try {
+      const { refreshToken } = await service.startSession(
+        user,
+        LoginMethod.PASSWORD,
+        CLIENT,
+      );
+      const rotate = (token: string) => service.rotateRefreshToken(token);
+      const sid = (token: string) => jwt.decode<{ sid: string }>(token).sid;
+
+      const answers = await Promise.all([
+        rotate(refreshToken),
+        rotate(refreshToken),
+      ]);
+      vi.advanceTimersByTime(29_000);
+      answers.push(await rotate(refreshToken));
+      const tokens = answers.map((a) => a.refreshToken);
+      expect(new Set([refreshToken, ...tokens]).size).toBe(4);
+      expect(new Set(tokens.map(sid))).toEqual(new Set([sid(refreshToken)]));
+
+      // The last use did not make it live longer.
+      vi.advanceTimersByTime(1_000);
+      await expect(rotate(refreshToken)).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      // Being late with it does not end the session.
+      for (const token of tokens) {
+        await expect(rotate(token)).resolves.toBeDefined();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives no extra time after signing out or a password change', async () => {
+    const start = () =>
+      service.startSession(user, LoginMethod.PASSWORD, CLIENT);
+    const out = await start();
+    const { refreshToken: next } = await service.rotateRefreshToken(
+      out.refreshToken,
+    );
+    await service.revokeRefreshToken(next);
+    const changed = await start();
+    await service.rotateRefreshToken(changed.refreshToken);
+    await expect(
+      service.rotateRefreshToken(out.refreshToken),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    users.getAuthUser.mockResolvedValue({ ...user, tokenVersion: 1 });
+    await expect(
+      service.rotateRefreshToken(changed.refreshToken),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('gives a new refresh token each time', async () => {
     const { refreshToken } = await service.startSession(
       user,
       LoginMethod.PASSWORD,
@@ -171,10 +226,6 @@ describe('TokenService', () => {
 
     const rotated = await service.rotateRefreshToken(refreshToken);
     expect(rotated.refreshToken).not.toBe(refreshToken);
-
-    await expect(
-      service.rotateRefreshToken(refreshToken),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
     await expect(
       service.rotateRefreshToken(rotated.refreshToken),
     ).resolves.toBeDefined();

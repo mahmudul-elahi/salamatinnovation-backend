@@ -9,6 +9,15 @@ local value = redis.call('GET', KEYS[1])
 if value then redis.call('DEL', KEYS[1]) end
 return value`;
 
+// The first call marks the value as used and shortens its life; later calls
+// still get it until then, without moving that moment.
+const CONSUME_WITH_GRACE_SCRIPT = `
+local value = redis.call('GET', KEYS[1])
+if not value then return value end
+if string.sub(value, 1, 5) == 'used:' then return string.sub(value, 6) end
+redis.call('SET', KEYS[1], 'used:' .. value, 'PX', ARGV[1])
+return value`;
+
 const INCREMENT_SCRIPT = `
 local count = redis.call('INCR', KEYS[1])
 if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
@@ -79,6 +88,19 @@ export class RedisService implements OnModuleDestroy {
   /** Atomically reads and deletes a key (single-use tokens, challenges). */
   async consume(key: string): Promise<string | null> {
     return (await this.client.eval(CONSUME_SCRIPT, 1, key)) as string | null;
+  }
+
+  /**
+   * Like `consume`, but the key can still be read for `graceMs` after its
+   * first use.
+   */
+  async consumeWithGrace(key: string, graceMs: number): Promise<string | null> {
+    return (await this.client.eval(
+      CONSUME_WITH_GRACE_SCRIPT,
+      1,
+      key,
+      graceMs,
+    )) as string | null;
   }
 
   /** Atomically increments a counter, starting its TTL on first increment. */

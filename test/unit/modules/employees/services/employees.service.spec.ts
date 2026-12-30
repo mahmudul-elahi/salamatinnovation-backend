@@ -167,6 +167,7 @@ describe('EmployeesService', () => {
       audit as never,
       files as never,
       jobHistory as never,
+      { set: vi.fn(), moveJoiningDate: vi.fn() } as never,
     );
   });
 

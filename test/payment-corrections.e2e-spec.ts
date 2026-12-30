@@ -642,7 +642,12 @@ describe('Payment corrections (e2e)', () => {
       await vi.waitFor(async () => {
         expect(
           await inbox(ids.approver, 'payments.correction_requested'),
-        ).toMatchObject([{ body: reason }]);
+        ).toMatchObject([
+          {
+            body: reason,
+            link: `/admin/accounting/daily-closing/payment-corrections?correction=${asked.id}`,
+          },
+        ]);
       });
       expect(
         await inbox(ids.outsider, 'payments.correction_requested'),
@@ -671,8 +676,8 @@ describe('Payment corrections (e2e)', () => {
       await refuse(post(`${path}/reject`, {}, 'approver'), 409, 'decided');
       await vi.waitFor(async () => {
         for (const id of [ids.clerk, ids.approver]) {
-          expect(await inbox(id, 'payments.correction_reviewed')).toHaveLength(
-            1,
+          expect(await inbox(id, 'payments.correction_reviewed')).toMatchObject(
+            [{ link: expect.stringContaining(`?correction=${asked.id}`) }],
           );
         }
       });

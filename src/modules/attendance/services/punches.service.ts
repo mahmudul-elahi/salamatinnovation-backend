@@ -34,6 +34,7 @@ import {
   dayInclude,
   type DayRow,
   hoursOf,
+  shiftOfDay,
   shiftOptions,
   type Worker,
   work,
@@ -234,7 +235,7 @@ export class PunchesService {
       const { name, startTime, endTime } = breakTimeRef(option.breakTime);
       if (startTime && endTime) {
         const { from, to } = breakWindow(
-          hoursOf(before.workShift),
+          hoursOf(shiftOfDay(before)),
           toCalendarDate(before.date),
           await this.support.zoneOf(before.branch),
           { startTime, endTime },
@@ -303,7 +304,7 @@ export class PunchesService {
     });
     for (const day of days) {
       const running = isRunning(
-        hoursOf(day.workShift),
+        hoursOf(shiftOfDay(day)),
         toCalendarDate(day.date),
         await this.support.zoneOf(day.branch),
         day.sessions.findLast((s) => !s.outAt)!.inAt,

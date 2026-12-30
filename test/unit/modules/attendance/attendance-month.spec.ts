@@ -58,6 +58,28 @@ describe('attendance month', () => {
     expect(saturday).toMatchObject({ code: 'A', scheduledMinutes: 480 });
   });
 
+  it('counts their own days off, not those of the shift', () => {
+    const daysOff = [
+      {
+        startDate: new Date('2026-12-05T00:00:00Z'),
+        followsShift: false,
+        weekendDays: ['MONDAY' as const],
+      },
+    ];
+    const codesOf = (own: ShiftHours | null) =>
+      monthDays(['2026-12-04', '2026-12-07', '2026-12-11'], {
+        shift: own,
+        daysOff,
+        worked: new Map(),
+        joined: '2026-12-02',
+        left: null,
+        today: '2026-12-20',
+      }).map((d) => d.code);
+    expect(codesOf(shift)).toEqual(['OFF', 'OFF', 'A']);
+    // Also when there is no shift to compare with.
+    expect(codesOf(null)).toEqual([null, 'OFF', null]);
+  });
+
   it('shows a half day once it is over', () => {
     const half = { ...worked('REGULAR', 5), isHalfDay: true };
     const [past, today] = monthDays(['2026-12-07', '2026-12-08'], {

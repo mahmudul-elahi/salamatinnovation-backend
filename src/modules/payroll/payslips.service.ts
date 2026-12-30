@@ -549,10 +549,14 @@ const toDto = (row: Row): PayslipDto => ({
     amount: item.amount.toFixed(2),
     isManual: item.isManual,
   })),
-  // Payslips from before holiday work was paid don't have it.
+  // Payslips from before this work was paid extra don't have these.
   work: {
     holidayMinutes: 0,
-    ...(row.work as unknown as Omit<PayWorkDto, 'holidayMinutes'>),
+    dayOffMinutes: 0,
+    ...(row.work as unknown as Omit<
+      PayWorkDto,
+      'holidayMinutes' | 'dayOffMinutes'
+    >),
   },
   sentAt: row.sentAt,
   payment: row.payment && {

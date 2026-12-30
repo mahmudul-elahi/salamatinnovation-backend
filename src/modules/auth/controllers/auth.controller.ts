@@ -72,7 +72,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Exchange a refresh token for a new token pair',
     description:
-      'Refresh tokens are single use: store the new refreshToken from the response. At most 60 a minute per login session; over that 429 with Retry-After (seconds).',
+      'Refresh tokens are single use: store the new refreshToken from the response. The old one still works for 30 seconds, for a page that was left before it got the answer. At most 60 a minute per login session; over that 429 with Retry-After (seconds).',
   })
   @ApiOkResponse({ type: TokenPairDto })
   refresh(@Body() dto: RefreshTokenDto) {

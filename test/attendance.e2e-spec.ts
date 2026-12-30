@@ -594,6 +594,174 @@ describe('Attendance (e2e)', () => {
     });
   });
 
+  describe('weekly days off', () => {
+    const weekday = (date: string) =>
+      new Date(`${date}T00:00:00Z`)
+        .toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
+        .toUpperCase();
+    const daysOff = (body: object) =>
+      ok(send('patch', `employees/${ids.worker}`, 'admin', body));
+    const codeOf = async (who: 'worker' | 'manager', date: string) =>
+      (
+        await ok(
+          send('get', `attendance/me/calendar?month=${date.slice(0, 7)}`, who),
+        )
+      ).days.find((d: { date: string }) => d.date === date).code;
+
+    beforeAll(async () => {
+      await prisma.employee.updateMany({
+        where: { userId: { in: [ids.worker, ids.manager] } },
+        data: { workShiftId: ids.shift },
+      });
+    });
+    afterAll(async () => {
+      const employeeId = { in: [ids.worker, ids.manager] };
+      await prisma.shiftSwap.deleteMany({ where: { employeeId } });
+      await prisma.employeeDaysOff.deleteMany({ where: { employeeId } });
+      await prisma.employee.updateMany({
+        where: { userId: employeeId },
+        data: { workShiftId: null },
+      });
+    });
+
+    it('change the days worked since then, and no others', async () => {
+      const enter = (ago: number) =>
+        ok(
+          send('post', 'attendance', 'admin', {
+            employeeId: ids.worker,
+            date: day(ago),
+            sessions: [{ in: '10:20', out: '18:00' }],
+          }),
+          201,
+        );
+      // The same weekday, a week apart, and the day after.
+      const entered = [await enter(18), await enter(11), await enter(10)];
+      const shown = async () =>
+        Promise.all(
+          entered.map(async ({ id }) => {
+            const row = await ok(send('get', `attendance/${id}`, 'admin'));
+            return [row.behavior, row.scheduledMinutes, row.overtimeSeconds];
+          }),
+        );
+      const usual = ['LATE', 480, 0];
+      expect(await shown()).toEqual([usual, usual, usual]);
+
+      await daysOff({
+        weekendDays: [weekday(day(11))],
+        weekendDaysFrom: day(14),
+      });
+      const off = ['REGULAR', 0, 460 * 60];
+      expect(await shown()).toEqual([usual, off, usual]);
+      // Entered now, on a day that is off already.
+      await ok(send('delete', `attendance/${entered[1].id}`, 'admin'), 204);
+      expect(await codeOf('worker', day(11))).toBe('OFF');
+      entered[1] = await enter(11);
+      expect(await shown()).toEqual([usual, off, usual]);
+      // Its times can be changed; it stays a day off.
+      const [session] = entered[1].sessions;
+      const edited = await ok(
+        send('patch', `attendance/${entered[1].id}`, 'admin', {
+          workShiftId: ids.otherShift,
+          sessions: [{ id: session.id, in: '11:00', out: '15:00' }],
+        }),
+      );
+      expect(edited).toMatchObject({
+        behavior: 'REGULAR',
+        scheduledMinutes: 0,
+        overtimeSeconds: 4 * 3600,
+      });
+
+      await daysOff({ weekendDays: null, weekendDaysFrom: day(14) });
+      expect((await shown())[1]).toEqual(['LATE', 480, 0]);
+      for (const { id } of entered) {
+        await ok(send('delete', `attendance/${id}`, 'admin'), 204);
+      }
+    });
+
+    it('can be swapped by two people on one shift', async () => {
+      // Off a week ago for the worker; the manager works every day.
+      await daysOff({
+        weekendDays: [weekday(day(11))],
+        weekendDaysFrom: day(14),
+      });
+      expect(await codeOf('worker', day(11))).toBe('OFF');
+      expect(await codeOf('manager', day(11))).toBe('A');
+      const ask = (date: string) =>
+        send('post', 'shift-swaps', 'worker', {
+          date,
+          otherEmployeeId: ids.manager,
+          reason: 'A wedding',
+        });
+      await ok(ask(day(10)), 400);
+      const swap = await ok(ask(day(11)), 201);
+      expect(swap).toMatchObject({
+        employeeShift: { startTime: null },
+        otherShift: { startTime: '10:00' },
+      });
+      // The manager came that day, and turns out to have been off.
+      const came = await ok(
+        send('post', 'attendance', 'admin', {
+          employeeId: ids.manager,
+          date: day(11),
+          sessions: [{ in: '10:20', out: '18:00' }],
+        }),
+        201,
+      );
+      const planned = async () =>
+        (await ok(send('get', `attendance/${came.id}`, 'admin')))
+          .scheduledMinutes;
+      expect(await planned()).toBe(480);
+      await ok(send('post', `shift-swaps/${swap.id}/approve`, 'admin'));
+      expect(await planned()).toBe(0);
+      expect(await codeOf('worker', day(11))).toBe('A');
+
+      // Changing the worker's days off reaches who worked in their place.
+      await daysOff({ weekendDays: [], weekendDaysFrom: day(14) });
+      expect(await planned()).toBe(480);
+      await daysOff({
+        weekendDays: [weekday(day(11))],
+        weekendDaysFrom: day(14),
+      });
+      expect(await planned()).toBe(0);
+      await ok(send('post', `shift-swaps/${swap.id}/reject`, 'admin'));
+      expect(await planned()).toBe(480);
+      expect(await codeOf('worker', day(11))).toBe('OFF');
+      await ok(send('delete', `attendance/${came.id}`, 'admin'), 204);
+      expect(await codeOf('manager', day(11))).toBe('A');
+    });
+
+    it('make a punch a day off, whatever the shift says', async () => {
+      const before = await prisma.attendanceDay.findMany({
+        where: { employeeId: ids.manager },
+      });
+      expect(before).toEqual([]);
+      await prisma.workShift.update({
+        where: { id: ids.shift },
+        data: { weekendDays: [weekday(day(0)) as 'FRIDAY'] },
+      });
+      const punch = async () => {
+        await ok(send('post', 'attendance/me/punch-in', 'manager', {}));
+        const row = await prisma.attendanceDay.findFirstOrThrow({
+          where: { employeeId: ids.manager },
+        });
+        await prisma.attendanceDay.deleteMany({
+          where: { employeeId: ids.manager },
+        });
+        return row.scheduledMinutes;
+      };
+      expect(await punch()).toBe(0);
+      // Works on the shift's day off, and has none.
+      await prisma.employeeDaysOff.create({
+        data: { employeeId: ids.manager, startDate: new Date(day(1)) },
+      });
+      expect(await punch()).toBe(480);
+      await prisma.workShift.update({
+        where: { id: ids.shift },
+        data: { weekendDays: [] },
+      });
+    });
+  });
+
   describe('corrections', () => {
     const review = (id: string, status: string, who: Who = 'manager') =>
       send('patch', `attendance-corrections/${id}/status`, who, {

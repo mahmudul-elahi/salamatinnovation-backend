@@ -117,19 +117,52 @@ describe('Authentication (e2e)', () => {
       expect(wrongType.status).toBe(401);
     });
 
-    it('rotates refresh tokens and rejects reuse', async () => {
+    it('rotates refresh tokens; a replaced one works for 30 seconds more', async () => {
       const { refreshToken } = payload(await login());
+      const refresh = (token: string) =>
+        http().post('/api/auth/refresh').send({ refreshToken: token });
+      const works = async (accessToken: string) =>
+        (
+          await http()
+            .get('/api/auth/me')
+            .set('Authorization', `Bearer ${accessToken}`)
+        ).status;
 
-      const first = await http()
-        .post('/api/auth/refresh')
-        .send({ refreshToken });
-      expect(first.status).toBe(200);
-      expect(payload(first).refreshToken).not.toBe(refreshToken);
+      // Several pages at once, none of which waits for the others.
+      const pages = await Promise.all(
+        Array.from({ length: 5 }, () => refresh(refreshToken)),
+      );
+      expect(pages.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+      const pairs = pages.map((res) => payload(res));
+      expect(
+        new Set([refreshToken, ...pairs.map((p) => p.refreshToken)]).size,
+      ).toBe(6);
+      for (const { accessToken } of pairs) {
+        expect(await works(accessToken)).toBe(200);
+      }
 
-      const reused = await http()
-        .post('/api/auth/refresh')
-        .send({ refreshToken });
-      expect(reused.status).toBe(401);
+      const { jti } = JSON.parse(
+        Buffer.from(refreshToken.split('.')[1], 'base64url').toString(),
+      );
+      const key = `refresh_token:${jti}`;
+      const left = await redis.client.pttl(key);
+      expect(left).toBeGreaterThan(20_000);
+      expect(left).toBeLessThanOrEqual(30_000);
+      // Its time is over: refused, and the session lives on.
+      await redis.client.pexpire(key, 1);
+      await vi.waitFor(async () => expect(await redis.get(key)).toBeNull());
+      expect((await refresh(refreshToken)).status).toBe(401);
+      const last = await refresh(pairs[0].refreshToken);
+      expect(last.status).toBe(200);
+
+      // Signing out ends all of them at once, the extra time too.
+      await http()
+        .post('/api/auth/logout')
+        .send({ refreshToken: payload(last).refreshToken });
+      for (const pair of pairs) {
+        expect((await refresh(pair.refreshToken)).status).toBe(401);
+        expect(await works(pair.accessToken)).toBe(401);
+      }
     });
 
     it('revokes the refresh token on logout', async () => {

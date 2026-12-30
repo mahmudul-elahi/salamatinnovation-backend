@@ -46,6 +46,7 @@ model User {
   documentsAdded                EmployeeDocument[]
   /// Job history entries this user recorded.
   jobHistoryRecorded            EmployeeJobHistory[]
+  daysOffRecorded               EmployeeDaysOff[]          @relation("DaysOffCreatedBy")
   /// Payment methods this director owns.
   paymentMethods                PaymentMethod[]            @relation("PaymentMethodDirector")
   filesUploaded                 File[]                     @relation("FileUploadedBy")

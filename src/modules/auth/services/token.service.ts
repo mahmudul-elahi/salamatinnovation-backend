@@ -12,7 +12,7 @@ import {
 } from '../../users/users.service.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService } from '../../audit/audit.service.js';
-import { RedisKeys } from '../auth.constants.js';
+import { REFRESH_REUSE_GRACE_MS, RedisKeys } from '../auth.constants.js';
 import { describeDevice } from '../utils/device-name.js';
 import type {
   AuthResponseDto,
@@ -61,8 +61,9 @@ interface TokenUser {
  *
  * - Access and refresh tokens use different secrets and carry a `type` claim,
  *   so neither can stand in for the other.
- * - Every refresh token has a `jti` stored in Redis. Refreshing consumes it
- *   atomically (rotation), so a refresh token works exactly once; logout
+ * - Every refresh token has a `jti` stored in Redis. Refreshing marks it as
+ *   used (rotation); it can be sent again for REFRESH_REUSE_GRACE_MS, for a
+ *   page that never got the answer, and is refused after that. Logout
  *   deletes it.
  * - Both carry `tv` (tokenVersion). Bumping the user's tokenVersion revokes
  *   everything issued earlier.
@@ -137,15 +138,20 @@ export class TokenService {
     return this.withUser(tokens, user);
   }
 
-  /** Validates and consumes a refresh token, returning a fresh token pair. */
+  /**
+   * Validates and uses up a refresh token, returning a fresh token pair. Each
+   * use within the grace time gets its own pair of the same session, so
+   * ending the session ends them all.
+   */
   async rotateRefreshToken(refreshToken: string): Promise<TokenPairDto> {
     const payload = await this.verifyRefreshToken(refreshToken);
 
-    const ownerId = await this.redis.consume(
+    const ownerId = await this.redis.consumeWithGrace(
       RedisKeys.refreshToken(payload.jti),
+      REFRESH_REUSE_GRACE_MS,
     );
     if (ownerId !== payload.sub) {
-      // Already used, logged out, or expired from the store.
+      // Used longer ago, logged out, or expired from the store.
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
 
@@ -262,7 +268,7 @@ export class TokenService {
     };
   }
 
-  /** Records the refresh token's jti so it can be used exactly once. */
+  /** Records the refresh token's jti; without it the token is refused. */
   private async storeRefreshToken(
     jti: string,
     userId: string,

@@ -46,6 +46,13 @@ export class FakeRedis {
     return value;
   }
 
+  async consumeWithGrace(key: string, graceMs: number) {
+    const value = this.read(key);
+    if (value?.startsWith('used:')) return value.slice(5);
+    if (value !== null) await this.set(key, `used:${value}`, graceMs);
+    return value;
+  }
+
   async increment(key: string, ttlMs: number) {
     const current = this.read(key);
     const next = (current === null ? 0 : Number(current)) + 1;

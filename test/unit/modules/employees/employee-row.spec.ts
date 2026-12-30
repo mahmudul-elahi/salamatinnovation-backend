@@ -73,6 +73,39 @@ describe('history snapshots', () => {
     ).toBe('file-abc');
   });
 
+  it('says which days off, and since when', () => {
+    const shown = (followsShift: boolean, weekendDays: string[]) => {
+      const row = makeEmployeeRow({
+        daysOff: [
+          {
+            startDate: new Date('2026-12-01T00:00:00Z'),
+            followsShift,
+            weekendDays,
+          },
+        ] as never,
+      });
+      const { weekendDays: days, weekendDaysSince } = toEmployeeDto(row, {
+        showSalary: false,
+        photoUrl: null,
+        photoThumbUrl: null,
+      });
+      return [snapshotEmployee(row).weekendDays, days, weekendDaysSince];
+    };
+    const since = '2026-12-01';
+    expect(shown(false, ['FRIDAY', 'MONDAY'])).toEqual([
+      `MONDAY, FRIDAY (from ${since})`,
+      ['MONDAY', 'FRIDAY'],
+      since,
+    ]);
+    expect(shown(false, [])).toEqual([`None (from ${since})`, [], since]);
+    expect(shown(true, [])).toEqual([
+      `As the shift (from ${since})`,
+      null,
+      since,
+    ]);
+    expect(snapshotEmployee(makeEmployeeRow()).weekendDays).toBeNull();
+  });
+
   it('names the employee by code and name', () => {
     expect(employeeLabel(makeEmployeeRow())).toBe('EMP-0007 Nusrat Jahan');
   });

@@ -418,6 +418,11 @@ export class PayWorkDto implements PayWork {
       'Worked on holidays, in the "Holiday work" line. 0 on payslips from before 2026-12-30',
   })
   holidayMinutes!: number;
+  @ApiProperty({
+    description:
+      'Worked on days off, in the "Day off work" line. 0 on older payslips',
+  })
+  dayOffMinutes!: number;
 }
 
 export class PayrunRefDto {

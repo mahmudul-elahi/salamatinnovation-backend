@@ -2,6 +2,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  type OnModuleInit,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -20,13 +21,21 @@ import { branchRefSelect } from '../../accounting/dto/common.dto.js';
 import { AuditEntity } from '../../audit/audit.constants.js';
 import { AuditService, type AuditSnapshot } from '../../audit/audit.service.js';
 import type { BranchScope } from '../../branches/branch-scope.js';
+import {
+  daysOffOn,
+  daysOffSelect,
+  withDaysOff,
+} from '../../employees/days-off.js';
 import { formatEmployeeCode } from '../../employees/employee-row.js';
+import { DaysOffService } from '../../employees/services/days-off.service.js';
 import { EmployeesService } from '../../employees/services/employees.service.js';
 import { toShiftHours } from '../../employees/services/work-shifts.service.js';
 import {
   fromTimeColumn,
   resolveWorkShift,
   type ShiftHours,
+  type WeekdayName,
+  WEEKDAYS,
 } from '../../employees/work-shift-time.js';
 import { FilesService, fileLinkSelect } from '../../files/files.service.js';
 import { COMPANY_SETTINGS } from '../../settings/definitions/company.settings.js';
@@ -87,6 +96,7 @@ export const workerSelect = {
   },
   designation: { select: { name: true } },
   workShift: { include: shiftInclude },
+  daysOff: daysOffSelect,
   user: {
     select: {
       name: true,
@@ -138,14 +148,21 @@ export type DayRow = Prisma.AttendanceDayGetPayload<{
 
 /** What the attendance services share. */
 @Injectable()
-export class AttendanceSupport {
+export class AttendanceSupport implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
     private readonly files: FilesService,
     private readonly employees: EmployeesService,
+    private readonly daysOff: DaysOffService,
   ) {}
+
+  onModuleInit(): void {
+    this.daysOff.onChange((tx, employeeId, from) =>
+      this.replanDays(tx, employeeId, from),
+    );
+  }
 
   hr() {
     return this.settings.get(HR_SETTINGS);
@@ -185,7 +202,10 @@ export class AttendanceSupport {
     return this.worker(id);
   }
 
-  /** The shifts of approved swaps, by employee and day. */
+  /**
+   * The shifts of approved swaps, by employee and day, with the days off of
+   * the person they swapped with.
+   */
   async swapped(
     db: Tx,
     employeeIds: string[],
@@ -204,18 +224,118 @@ export class AttendanceSupport {
       include: {
         employeeShift: { include: shiftInclude },
         otherShift: { include: shiftInclude },
+        employee: { select: { daysOff: daysOffSelect } },
+        otherEmployee: { select: { daysOff: daysOffSelect } },
       },
     });
     const swapped = new Map<string, Map<string, ShiftRow>>();
-    const put = (id: string, date: Date, shift: ShiftRow) => {
+    const put = (id: string, date: string, shift: ShiftRow) => {
       const own = swapped.get(id) ?? new Map<string, ShiftRow>();
-      swapped.set(id, own.set(toCalendarDate(date), shift));
+      swapped.set(id, own.set(date, shift));
     };
     for (const row of rows) {
-      put(row.employeeId, row.date, row.otherShift);
-      put(row.otherEmployeeId, row.date, row.employeeShift);
+      const date = toCalendarDate(row.date);
+      put(
+        row.employeeId,
+        date,
+        shiftFor(row.otherEmployee, row.otherShift, date),
+      );
+      put(
+        row.otherEmployeeId,
+        date,
+        shiftFor(row.employee, row.employeeShift, date),
+      );
     }
     return swapped;
+  }
+
+  /** A shift picked for someone on a day, with the days off that count. */
+  async asWorked(
+    db: Tx,
+    employeeId: string,
+    shift: ShiftRow | null,
+    date: string,
+  ): Promise<ShiftRow | null> {
+    if (!shift) return null;
+    const swapped = (await this.swapped(db, [employeeId], date, date))
+      .get(employeeId)
+      ?.get(date);
+    if (swapped) return withDaysOff(shift, swapped.weekendDays);
+    const rows = await db.employeeDaysOff.findMany({
+      where: { employeeId },
+      ...daysOffSelect,
+    });
+    return shiftFor({ daysOff: rows }, shift, date);
+  }
+
+  /**
+   * After someone's days off changed: days already worked that became a day
+   * off, or stopped being one, get their hours and lateness anew. So does
+   * who worked that person's shift in a swap. Other days stay as recorded.
+   */
+  private async replanDays(tx: Tx, employeeId: string, from: Date) {
+    const swaps = await tx.shiftSwap.findMany({
+      where: {
+        status: ReviewStatus.APPROVED,
+        date: { gte: from },
+        OR: [{ employeeId }, { otherEmployeeId: employeeId }],
+      },
+      select: { date: true, employeeId: true, otherEmployeeId: true },
+    });
+    const days = await tx.attendanceDay.findMany({
+      where: {
+        OR: [
+          { employeeId, date: { gte: from } },
+          ...swaps.map((swap) => ({
+            date: swap.date,
+            employeeId:
+              swap.employeeId === employeeId
+                ? swap.otherEmployeeId
+                : swap.employeeId,
+          })),
+        ],
+      },
+      include: dayInclude,
+      orderBy: { date: 'asc' },
+    });
+    if (days.length === 0) return;
+    const swapped = await this.swapped(
+      tx,
+      [...new Set(days.map((day) => day.employeeId))],
+      toCalendarDate(from),
+      toCalendarDate(days.at(-1)!.date),
+    );
+    const daysOff = await tx.employeeDaysOff.findMany({
+      where: { employeeId },
+      ...daysOffSelect,
+    });
+    for (const day of days) {
+      if (!day.workShift) continue;
+      const date = toCalendarDate(day.date);
+      const swap = swapped.get(day.employeeId)?.get(date);
+      const shift = swap
+        ? withDaysOff(day.workShift, swap.weekendDays)
+        : shiftFor({ daysOff }, day.workShift, date);
+      const minutes = scheduledMinutes(hoursOf(shift), date);
+      const wasOff = day.scheduledMinutes === 0;
+      if (wasOff === (minutes === 0)) continue;
+      const first = day.sessions[0];
+      await tx.attendanceDay.update({
+        where: { id: day.id },
+        data: {
+          scheduledMinutes: minutes,
+          behavior:
+            first &&
+            (await this.behavior(
+              shift,
+              date,
+              await this.zoneOf(day.branch),
+              first.inAt,
+            )),
+        },
+      });
+      await this.record(tx, day, await this.day(tx, day.employeeId, date));
+    }
   }
 
   /** The shift of a day: swapped, else the usual one. */
@@ -225,8 +345,10 @@ export class AttendanceSupport {
     date: string,
   ): Promise<ShiftRow | null> {
     const swapped = await this.swapped(db, [worker.userId], date, date);
+    const [usual] = shiftOptions(worker);
     return (
-      swapped.get(worker.userId)?.get(date) ?? shiftOptions(worker)[0] ?? null
+      swapped.get(worker.userId)?.get(date) ??
+      (usual ? shiftFor(worker, usual, date) : null)
     );
   }
 
@@ -244,10 +366,18 @@ export class AttendanceSupport {
     const swapped = (
       await this.swapped(db, [worker.userId], yesterday, today)
     ).get(worker.userId);
-    const late = swapped?.get(yesterday) ?? chosen ?? own[0] ?? null;
+    const usual = chosen ?? own[0];
+    const late =
+      swapped?.get(yesterday) ??
+      (usual ? shiftFor(worker, usual, yesterday) : null);
     const date = punchDay(hoursOf(late), timeZone, now);
     const swap = swapped?.get(date);
-    return { date, options: swap ? [swap] : own };
+    return {
+      date,
+      options: swap
+        ? [swap]
+        : own.map((shift) => shiftFor(worker, shift, date)),
+    };
   }
 
   /** One punch or edit of an employee at a time. */
@@ -379,6 +509,27 @@ export class AttendanceSupport {
   }
 }
 
+/** A shift with this person's own days off on that day, if they have any. */
+export const shiftFor = (
+  { daysOff }: Pick<Worker, 'daysOff'>,
+  shift: ShiftRow,
+  date: string,
+): ShiftRow => withDaysOff(shift, daysOffOn(daysOff, date));
+
+/**
+ * The shift of a day on record. Whether that was a day off is on record as
+ * well: it has no scheduled minutes then, whatever the shift or the
+ * employee's days off are now.
+ */
+export const shiftOfDay = (
+  row: Pick<DayRow, 'workShift' | 'scheduledMinutes'>,
+): ShiftRow | null =>
+  row.workShift &&
+  withDaysOff<ShiftRow>(
+    row.workShift,
+    row.scheduledMinutes > 0 ? [] : (WEEKDAYS as readonly WeekdayName[]),
+  );
+
 export const hoursOf = (shift: ShiftRow | null): ShiftHours | null =>
   shift && toShiftHours(shift);
 
@@ -436,7 +587,7 @@ export const work = (
   timeZone: string,
 ): DayWork =>
   dayWork(
-    rulesOf(row.workShift),
+    rulesOf(shiftOfDay(row)),
     toCalendarDate(row.date),
     timeZone,
     row.sessions,

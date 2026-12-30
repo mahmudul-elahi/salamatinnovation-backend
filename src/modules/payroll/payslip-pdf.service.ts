@@ -84,6 +84,9 @@ export class PayslipPdfService {
           work.holidayMinutes > 0
             ? ` ${hours(work.holidayMinutes)} hours worked on holidays.`
             : '',
+          work.dayOffMinutes > 0
+            ? ` ${hours(work.dayOffMinutes)} hours worked on days off.`
+            : '',
         ].join(''),
         color: MUTED,
       });

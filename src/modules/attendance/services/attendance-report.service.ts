@@ -228,6 +228,7 @@ export class AttendanceReportService {
           monthDays(days, {
             shift: hoursOf(shiftOptions(worker)[0] ?? null),
             swapped: swappedHours(swapped.get(worker.userId)),
+            daysOff: worker.daysOff,
             worked: ownDays,
             away: away.get(worker.userId),
             joined: toCalendarDate(worker.joiningDate),
