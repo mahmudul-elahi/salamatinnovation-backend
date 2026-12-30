@@ -2,7 +2,7 @@
 
 This answers the four open asks in your `BACKEND_ISSUES.md`, checked against your commit `deba5ae`.
 
-**Built and tested, not on staging yet.** This line changes when it is live. No route or field was removed or renamed.
+**Live on staging** since 2026-12-30, 11:38 Bangladesh time. No route or field was removed or renamed.
 
 | Id | Answer | What you do |
 |---|---|---|
@@ -71,7 +71,7 @@ Your reading was right. A refresh token now works for **30 seconds** after it wa
 
 - `pos-serials`: what that unit cost. `pos-variants`: the average cost at the selected branch, which is what the next unit sold will cost.
 - It has 4 decimals (`"3100.0000"`), the same as `cost` on `GET /sales/{id}`. Please round it for the screen.
-- `null` without `inventory:costs`, and for goods that were never in stock at the branch.
+- `null` without `inventory:costs` (on staging the Director and General Manager roles have it), and for goods that were never in stock at the branch.
 
 ## DATA-CLS-2 · Notification link
 
